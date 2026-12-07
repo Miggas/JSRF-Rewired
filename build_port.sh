@@ -82,11 +82,14 @@ echo "compiled: $(wc -l < "$B/objects.txt") objects"
 if grep -q "Resolving _.*@[0-9]* by linking to" "$B/link.txt"; then
 	echo "calling-convention mismatch:"; grep "Resolving" "$B/link.txt"; exit 1
 fi
-# set IMAGE_FILE_LARGE_ADDRESS_AWARE (0x20) in the PE header (zig's linker has no switch for it)
+# set IMAGE_FILE_LARGE_ADDRESS_AWARE (0x20) in the PE header (zig's linker has no switch for it),
+# and make it a Windows program (subsystem 2, no console window): it still starts at main, and its
+# output goes to jsrf_port.log
 python3 - "$B/jsrf_port.exe" <<'PY'
 import struct, sys
 f = open(sys.argv[1], 'r+b'); d = f.read(0x400)
 pe = struct.unpack_from('<I', d, 0x3c)[0]; c = struct.unpack_from('<H', d, pe + 22)[0] | 0x20
-f.seek(pe + 22); f.write(struct.pack('<H', c)); f.close()
+f.seek(pe + 22); f.write(struct.pack('<H', c))
+f.seek(pe + 24 + 68); f.write(struct.pack('<H', 2)); f.close()
 PY
 echo "built $B/jsrf_port.exe"

@@ -407,6 +407,11 @@ Changes inside `port/jet2/` (all marked `// port:`):
   - Not yet: the F9 draw log and the frame trace live in the executor and no longer see the
     native draws; the window title's draw count is the native path's.
   Confirmed: everything looks as before.
+- (2026-12-04) p104: no console window. The exe is a Windows program (subsystem 2, set in the PE
+  header by `build_port.sh`, as the large-address flag is); it still starts at main, and all its
+  output goes to `jsrf_port.log` (stdout is given a descriptor first, as a program without a
+  console has none).
+  Confirmed: no console, the log as before.
 
 ## Next
 

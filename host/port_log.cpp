@@ -11,6 +11,9 @@ static int g_logOpen;
 static void port_log_open(void) {
 	g_logOpen = 1;
 	if (freopen("jsrf_port.log", "w", stderr)) {
+		// without a console (the exe is a Windows program) stdout has no descriptor to point at
+		// the log: it is given one first
+		if (_fileno(stdout) < 0) freopen("NUL", "w", stdout);
 		_dup2(_fileno(stderr), _fileno(stdout));
 		setvbuf(stdout, NULL, _IONBF, 0);
 	}
