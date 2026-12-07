@@ -1,7 +1,7 @@
 /* port/host/d3d_draw.c -- a draw straight to the renderer, from Direct3D's description of it.
 
-   A draw (DrawVertices, DrawIndexedVertices, and the UP draws, their vertices copied at the call
-   by d3d_native.c) whose vertex shader the renderer runs:
+   A draw (DrawVertices, DrawIndexedVertices, the UP draws, Begin/End and the swap's copy:
+   d3d_native.c) whose vertex shader the renderer runs:
    the state (d3d_state.c), the program or fixed-function pipeline, the constants and the attributes'
    values (d3d_vertex.c, d3d_constants.c), and the vertex arrays copied as the game stored them
    into the renderer's vertex ring (nv2a_gl_map_native), then nv2a_gl_draw_raw. An indexed draw
@@ -173,7 +173,7 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     static NvGlVsState vs;
     const uint32_t (*prog)[4] = NULL;
     const float (*aval)[4];
-    const uint8_t *gm = (const uint8_t *)xbox_GetMemoryOffset(), *base = gm;
+    const uint8_t *gm = (const uint8_t *)xbox_GetMemoryOffset(), *base = d->data ? d->data : gm;
     uint32_t need, present = 0, aever, a, i, k = 0, lo = 0xFFFFFFFFu, hi = 0, used, m, ns = 0, nk = 0;
     int run;
     size_t gat = 0;
@@ -210,8 +210,6 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
         return D3DN_PROGRAM;
 
     /* the inputs: an array, or one value for the whole draw */
-    if (!d3dn_constants_apply(d->cpos))
-        return D3DN_LOST;
     aval = d3dn_attributes(&aever);
     for (a = 0; a < 16; a++) {
         if (d->has_off & (1u << a))
@@ -270,8 +268,6 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
             ns++;
         }
     }
-    if (d->up && !(base = d3dn_up_data(d)))
-        return D3DN_LOST;
     if (run == 2) {
         size_t bytes = 0;
         for (i = 0; i < ns; i++)
@@ -290,10 +286,6 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     }
     if (!nv2a_gl_map_native(k, at, (const float (*)[4])cval, ns, src, len, str))
         return D3DN_RING;
-    if (d->up && !d3dn_up_data(d)) {         /* overwritten while it was copied */
-        nv2a_gl_unmap_raw();
-        return D3DN_LOST;
-    }
 
     /* the state */
     st = d->st;

@@ -88,7 +88,7 @@ static inline float F(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
 
 /* One draw as Direct3D describes it, taken at the game's call */
 typedef struct {
-    uint32_t tag, kind;              /* kind: 1 DrawVerticesUP ... 5 Begin (draw.cpp), 6 the swap's copy */
+    uint32_t kind;                   /* 1 DrawVerticesUP ... 5 Begin (draw.cpp), 6 the swap's copy */
     int      ok, has_ps;
     NvGlState st;                    /* d3d_state.c */
     /* the vertex side (d3d_vertex.c) */
@@ -102,11 +102,11 @@ typedef struct {
     float    fog_param[2];
     PortFF   ff;                     /* fixed function only */
     /* the call (d3d_native.c) */
-    uint32_t prim, count, first, idx_pos, cpos;
-    uint8_t  taken;                  /* the native path holds its vertices */
+    uint32_t prim, count, first;
+    const uint16_t *index;           /* the call's indices, or NULL: a run from first */
+    const uint8_t *data;             /* vertices not in the game's buffers (UP, Begin/End, the
+                                        swap's copy): off[] is within one; NULL: off[] is an address */
     uint8_t  cxt_write;              /* the program may write constants (VERTEXSHADER_WRITE) */
-    uint8_t  up;                     /* an UP draw: its vertices copied here, off[] within one */
-    uint32_t up_pos;                 /* ...where in the copy ring (d3dn_up_data) */
 } NativeDraw;
 
 /* d3d_state.c */
@@ -120,22 +120,18 @@ const uint32_t (*d3dn_program(const NativeDraw *d, uint32_t *gen))[4];
 uint32_t d3dn_ff_need(const PortFF *ff);
 void d3dn_passthrough(NativeDraw *d);              /* the game's thread, after SetStateVB */
 
-/* d3d_constants.c */
+/* d3d_constants.c: as the game has set them so far */
 int  d3dn_constants_init(void);
-uint32_t d3dn_constants_mark(void);                 /* the game's thread: the log's end */
-int  d3dn_constants_apply(uint32_t upto);           /* up to a draw's mark: 0 when the log was overrun */
 const float *d3dn_constants(uint32_t *gen);         /* the 192 constants */
 int  d3dn_constants_changed(uint32_t since, uint32_t *lo, uint32_t *hi);
 const float (*d3dn_attributes(uint32_t *ever))[4];  /* the 16 attributes' values */
-const float (*d3dn_attributes_now(void))[4];        /* the game's thread: as set so far */
 
 /* d3d_draw.c: D3DN_DRAWN or D3DN_EMPTY (no triangle: nothing to draw), or why it is not drawn */
 enum { D3DN_DRAWN, D3DN_NO_GPU, D3DN_CXT_WRITE, D3DN_PROGRAM, D3DN_FF_DIRECT,
-       D3DN_LOST, D3DN_SPREAD, D3DN_FORMAT, D3DN_RING, D3DN_EMPTY, D3DN_WHY };
+       D3DN_SPREAD, D3DN_FORMAT, D3DN_RING, D3DN_EMPTY, D3DN_LARGE, D3DN_WHY };
 int  d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tris);
 
 /* d3d_native.c */
-const uint8_t *d3dn_up_data(const NativeDraw *d);  /* an UP draw's vertices; NULL: overwritten */
 int  d3dn_on(void);                                 /* set up on first use; 0: out of memory */
 void d3dn_present(uint32_t surf_va, uint32_t pitch, uint32_t draws);   /* d3d_present.c */
 

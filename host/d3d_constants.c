@@ -1,5 +1,5 @@
-/* port/host/d3d_constants.c -- the vertex constants and the attributes' current values, kept in
-   the order they are set.
+/* port/host/d3d_constants.c -- the vertex constants and the attributes' current values, as the game
+   has set them.
 
    The library hands each write here as it sends it (port_native_constants): SetVertexShaderConstant
    and ShadowVertexShaderState, the fixed-function table SetShaderConstantMode loads, the
@@ -9,87 +9,44 @@
    shader's vertices lack, vshader.cpp). Dwords 0-767 are the 192 constants, 768-831 the 16
    attributes.
 
-   Each draw applies the log, up to its place in it, to an image with a
-   generation per constant, so the renderer sends a program only the constants changed since it
-   last ran (NvGlVsState.const_changed). */
+   A draw is made within its call (d3d_native.c), so each write goes straight into the image the
+   draws read, with a generation per constant: the renderer sends a program only the constants
+   changed since it last ran (NvGlVsState.const_changed). */
 #include <stdlib.h>
 #include "d3d_native.h"
 
-#define CLOG (1u << 20)                     /* dwords: 4 MB */
 #define WORDS (208 * 4)
-static uint32_t *g_log;
-static volatile uint32_t g_put;             /* dwords written, all told (the game's thread) */
-static uint32_t g_get;                      /* ...applied (at the draws) */
 static float g_img[208][4];
 static uint32_t g_gen[192];
-static uint32_t g_now = 0x80000000u;        /* far from the executor's own generations: a program
+static uint32_t g_now = 0x80000000u;        /* far from the renderer's other generations: a program
                                                moving between the two is sent all of them */
 static uint32_t g_aever;                    /* the attributes given a value so far */
-static float g_now_attr[16][4];             /* the attributes' values as the game has set them
-                                               (the game's thread: Begin/End's vertices) */
-static int g_overrun;
 
 int d3dn_constants_init(void)
 {
     int a;
-    g_log = (uint32_t *)malloc(CLOG * sizeof(uint32_t));
     for (a = 0; a < 16; a++)
-        g_img[192 + a][3] = g_now_attr[a][3] = 1.0f;   /* as the GPU resets them */
-    return g_log != NULL;
+        g_img[192 + a][3] = 1.0f;           /* as the GPU resets them */
+    return 1;
 }
 
 void __cdecl port_native_constants(uint32_t first, const void *data, uint32_t n)
 {
     const uint32_t *w = (const uint32_t *)data;
-    uint32_t p, i;
-    if (!d3dn_on() || !g_log || !n || first >= WORDS)
+    uint32_t i;
+    if (!d3dn_on() || !n || first >= WORDS)  /* set up first: the attributes' reset values */
         return;
     if (first + n > WORDS)
         n = WORDS - first;
-    p = g_put;
-    g_log[p & (CLOG - 1)] = first | (n << 16);
-    for (i = 0; i < n; i++)
-        g_log[(p + 1 + i) & (CLOG - 1)] = w[i];
-    g_put = p + 1 + n;
-    for (i = 0; i < n; i++)
-        if (first + i >= 192 * 4)
-            memcpy(&g_now_attr[0][0] + (first + i - 192 * 4), &w[i], 4);
-}
-
-const float (*d3dn_attributes_now(void))[4]
-{
-    return (const float (*)[4])g_now_attr;
-}
-
-uint32_t d3dn_constants_mark(void)
-{
-    return g_put;
-}
-
-int d3dn_constants_apply(uint32_t upto)
-{
-    while (g_get != upto && !g_overrun) {
-        uint32_t h, first, n, i;
-        if (g_put - g_get > CLOG) {
-            g_overrun = 1;
-            port_log("native: the constant log was overrun\n");
-            break;
-        }
-        h = g_log[g_get & (CLOG - 1)];
-        first = h & 0xFFFF;
-        n = h >> 16;
-        g_now++;
-        for (i = 0; i < n; i++) {
-            uint32_t d = first + i;
-            ((uint32_t *)g_img)[d] = g_log[(g_get + 1 + i) & (CLOG - 1)];
-            if (d < 192 * 4)
-                g_gen[d >> 2] = g_now;
-            else
-                g_aever |= 1u << ((d - 192 * 4) >> 2);
-        }
-        g_get += 1 + n;
+    g_now++;
+    for (i = 0; i < n; i++) {
+        uint32_t d = first + i;
+        ((uint32_t *)g_img)[d] = w[i];
+        if (d < 192 * 4)
+            g_gen[d >> 2] = g_now;
+        else
+            g_aever |= 1u << ((d - 192 * 4) >> 2);
     }
-    return !g_overrun;
 }
 
 const float *d3dn_constants(uint32_t *gen)

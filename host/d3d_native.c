@@ -1,105 +1,125 @@
 /* port/host/d3d_native.c -- the draws, clears and swaps, from the library straight to the renderer.
 
    At each of the game's draws, clears and swaps the library calls in here (XDK/D3D: draw.cpp,
-   clear.cpp, present.cpp). The draw's state is taken from Direct3D (d3d_state.c, d3d_vertex.c),
-   and the draw goes to the renderer at once (d3d_draw.c), when the library has finished setting
-   it up; a clear goes at Clear, and the frame is shown at Swap (d3d_present.c). Nothing reads the
-   push buffer: the library runs in its null-hardware mode (src/XDK/nv2a_bridge.cpp), so every
-   command counts as done when given. A draw the renderer cannot take is not drawn; the counts
-   say why (report). */
+   clear.cpp, present.cpp). The draw's state is taken from Direct3D (d3d_state.c, d3d_vertex.c)
+   at the start of the call (port_native_draw), and the draw goes to the renderer (d3d_draw.c)
+   once the library has flushed its state, before the call returns: a draw is never kept past
+   its call, so there is one at a time. A clear goes at Clear, and the frame is shown at Swap
+   (d3d_present.c). Nothing reads the push buffer: the library runs in its null-hardware mode
+   (src/XDK/nv2a_bridge.cpp), so every command counts as done when given. A draw the renderer
+   cannot take is not drawn; the counts say why (report).
+
+   F9 logs the next draws, each with its state (RECOMP_GL_DRAWLOG_N of them, 1500 by default). */
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <windows.h>
 #include "d3d_native.h"
 
-#define SEQ_MAX      0x00FFFFFFu
-
-#define RING 8192                            /* the draws, by number */
-static NativeDraw *g_ring;
-static uint32_t g_seq;
-
-#define IDX_RING (1u << 22)                  /* indices of draws not yet drawn: 16 MB */
-static uint32_t *g_idx;
-static uint32_t g_idx_put;                   /* indices written, all told */
-
-/* UP draws' vertices, copied at the call (the game's buffer is its own again once the call
-   returns); a draw's copy is one piece, never across the end */
-#define UP_RING  (4u << 20)
-#define UP_CHUNK (UP_RING / 4)                /* the largest copy */
-static uint8_t *g_up;
-static volatile uint32_t g_up_put;           /* bytes written, all told (the game's thread) */
+static NativeDraw g_draw;                    /* the draw of the call in progress */
+static int g_drawing;                        /* ...recorded and not yet drawn */
 
 static int g_on = -1;
-static unsigned long g_draws, g_lost, g_clears, g_flips;
+static unsigned long g_draws, g_clears, g_flips;
 static unsigned long g_why[D3DN_WHY];      /* draws: drawn here, or why not */
 static uint32_t g_frame_draws;             /* drawn since the last swap (the window's title) */
+static uint32_t g_log_left, g_log_n;       /* the draw log (F9): draws still to log, logged so far */
 
-static uint32_t next_seq(uint32_t *seq)
+static const char *const g_why_name[D3DN_WHY] = { "drawn", "no GPU", "constant writes", "program",
+    "SetModelView", "spread", "format", "ring full", "no triangles", "over 131072 vertices" };
+
+/* The draw log's line for a draw: what it is and the state it is drawn with */
+static void log_draw(const NativeDraw *d, int why, uint32_t n)
 {
-    if (++*seq > SEQ_MAX)
-        *seq = 1;
-    return *seq;
+    static const char *const mode[] = { "fixed", "program", "?", "passthrough" };
+    const NvGlState *s = &d->st;
+    char b[640];
+    int o, t;
+    o = snprintf(b, sizeof b, "[DRAWLOG] %5u: kind %u prim %u n %u %s", g_log_n, d->kind, d->prim, n,
+                 mode[d->mode & 3]);
+    if (d->mode != NV_GL_VS_FF)
+        o += snprintf(b + o, sizeof b - (size_t)o, " %u ins", d->nins);
+    o += snprintf(b + o, sizeof b - (size_t)o, " | rt %08X %ux%u z %08X", s->surf_va, s->width, s->height,
+                  s->zeta_key);
+    for (t = 0; t < 4; t++)
+        if (s->tex[t].valid)
+            o += snprintf(b + o, sizeof b - (size_t)o, " | t%d %08X f%02X %ux%u", t, s->tex[t].offset,
+                          s->tex[t].color, s->tex[t].width, s->tex[t].height);
+    o += snprintf(b + o, sizeof b - (size_t)o,
+                  " | depth %u func %u write %u bias %u | blend %u %u %u | stencil %u func %u ref %u"
+                  " | alpha %u func %u ref %u | cull %u | %s\n",
+                  s->depth_test, s->depth_func, s->depth_mask, s->poly_offset, s->blend_enable,
+                  s->blend_sfactor, s->blend_dfactor, s->stencil_test, s->stencil_func, s->stencil_ref,
+                  s->alpha_test, s->alpha_func, s->alpha_ref, s->cull_enable, g_why_name[why]);
+    port_log("%s", b);
+    g_log_n++;
+    if (!--g_log_left)
+        port_log("[DRAWLOG] done\n");
 }
 
-/* A draw's vertex numbers: an indexed draw's indices, a vertex buffer draw's run */
-static int vertex_numbers(const NativeDraw *d, uint32_t *idx, uint32_t max, uint32_t *n)
-{
-    uint32_t i, count = d->count < max ? d->count : max;
-    if (d->kind == 4) {
-        if (g_idx_put - d->idx_pos > IDX_RING)
-            goto lost;
-        for (i = 0; i < count; i++)
-            idx[i] = g_idx[(d->idx_pos + i) & (IDX_RING - 1)];
-        if (g_idx_put - d->idx_pos > IDX_RING)   /* overwritten while copied */
-            goto lost;
-    } else
-        for (i = 0; i < count; i++)
-            idx[i] = d->first + i;
-    *n = count;
-    return 1;
-lost:
-    g_lost++;
-    return 0;
-}
-
-/* A draw, to the renderer now (d3d_draw.c): 1 drawn, or nothing in it to draw; 0 not drawn */
-static int draw_now(const NativeDraw *d)
+/* The draw of the call, to the renderer now (d3d_draw.c): its vertex numbers are the call's own
+   indices (16-bit, DrawIndexedVertices and DrawIndexedVerticesUP), or a run from `first`.
+   1 drawn, or nothing in it to draw; 0 not drawn */
+static int draw_now(NativeDraw *d)
 {
     static uint32_t idx[131072];
-    uint32_t n, tris;
+    uint32_t i, n = d->count, tris;
     int why;
-    if (!vertex_numbers(d, idx, 131072u, &n) || !n)
-        return 0;
-    why = d3dn_draw(d, idx, n, &tris);
+    g_drawing = 0;
+    if (n > 131072u)
+        why = D3DN_LARGE;                    /* more than the triangle list holds */
+    else {
+        if (d->index)
+            for (i = 0; i < n; i++)
+                idx[i] = d->index[i];
+        else
+            for (i = 0; i < n; i++)
+                idx[i] = d->first + i;
+        why = n ? d3dn_draw(d, idx, n, &tris) : D3DN_EMPTY;
+    }
     g_why[why]++;
     if (why == D3DN_DRAWN)
         g_frame_draws++;
+    if (g_log_left)
+        log_draw(d, why, n);
     return why == D3DN_DRAWN || why == D3DN_EMPTY;
 }
 
 /* The counts, once a minute of frames: closing the window ends the process without atexit */
 static void report(void)
 {
-    static const char *const why[D3DN_WHY] = { "drawn", "no GPU", "constant writes",
-        "program", "SetModelView", "constants lost", "spread", "format", "ring full", "no triangles" };
     char b[512];
     int i, o;
-    o = snprintf(b, sizeof b, "native: %lu draws, %lu clears, %lu swaps, %lu lost;", g_draws, g_clears,
-                 g_flips, g_lost);
+    o = snprintf(b, sizeof b, "native: %lu draws, %lu clears, %lu swaps;", g_draws, g_clears, g_flips);
     for (i = 0; i < D3DN_WHY && o < (int)sizeof b; i++)
         if (g_why[i])
-            o += snprintf(b + o, sizeof b - (size_t)o, " %s %lu", why[i], g_why[i]);
+            o += snprintf(b + o, sizeof b - (size_t)o, " %s %lu", g_why_name[i], g_why[i]);
     port_log("%s\n", b);
+}
+
+/* F9 (looked at once a frame): the next draws to the log */
+static void draw_log_key(void)
+{
+    static int was, n = -1;
+    int down = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
+    if (n < 0) {
+        const char *e = getenv("RECOMP_GL_DRAWLOG_N");
+        n = e && atoi(e) > 0 ? atoi(e) : 1500;
+        port_log("[DRAWLOG] F9 logs the next %d draws (RECOMP_GL_DRAWLOG_N)\n", n);
+    }
+    if (down && !was && !g_log_left) {
+        g_log_left = (uint32_t)n;
+        g_log_n = 0;
+        port_log("[DRAWLOG] the next %d draws, from swap %lu\n", n, g_flips);
+    }
+    was = down;
 }
 
 int d3dn_on(void)
 {
     if (g_on >= 0)
         return g_on;
-    g_ring = (NativeDraw *)calloc(RING, sizeof(NativeDraw));
-    g_idx = (uint32_t *)malloc(IDX_RING * sizeof(uint32_t));
-    g_up = (uint8_t *)malloc(UP_RING);
-    g_on = g_ring && g_idx && g_up && d3dn_vertex_init() && d3dn_constants_init();
+    g_on = d3dn_vertex_init() && d3dn_constants_init();
     if (!g_on)
         port_log("native: out of memory, nothing will be drawn\n");
     return g_on;
@@ -109,7 +129,7 @@ int d3dn_on(void)
 
 /* What the library computes while it flushes its state (SetStateVB), after port_native_draw: the
    shader stage program (LazySetShaderStageProgram) and the bump environment it sent, kept here
-   as sent and given to the draw at port_native_draw_vertices */
+   as sent and given to the draw when it is drawn */
 static uint32_t g_stage_program, g_bump[4][6];
 
 void __cdecl port_native_stage_program(uint32_t program)
@@ -124,26 +144,21 @@ void __cdecl port_native_bump_env(uint32_t unit, uint32_t first, const uint32_t 
         g_bump[unit][first + i] = v[i];
 }
 
-/* A new draw in the ring, with the device's state as it is now */
+/* The call's draw, with the device's state as it is now */
 static NativeDraw *record(void *dev, uint32_t kind, uint32_t prim, uint32_t count, uint32_t start)
 {
-    NativeDraw *d;
-    uint32_t seq;
+    NativeDraw *d = &g_draw;
     g_draws++;
-    seq = next_seq(&g_seq);
-    d = &g_ring[seq % RING];
-    d->tag = 0;                              /* not a match while it is being filled */
     d->kind = kind;
-    d->up = 0;
+    d->data = NULL;
+    d->index = NULL;
     d->ok = d3dn_state(dev, &d->st);
     d->has_ps = DEV_PTR(dev, DEV_PIXELSHADER) != NULL;
     d3dn_vertex(dev, d);
-    d->cpos = d3dn_constants_mark();
     d->prim = prim;
     d->count = count;
     d->first = start;
-    d->taken = 0;
-    d->tag = seq;
+    g_drawing = 1;
     return d;
 }
 
@@ -155,26 +170,10 @@ void __cdecl port_native_draw(void *dev, uint32_t kind, uint32_t prim, uint32_t 
         record(dev, kind, prim, count, start);
 }
 
-/* Room in the copy ring for a draw's vertices, in one piece; the copy is the caller's, then
-   up_done */
-static uint8_t *up_room(NativeDraw *d, uint32_t bytes)
+/* The call's draw, if it is one of this kind (else none: its record was not made) */
+static NativeDraw *drawing(uint32_t kind)
 {
-    uint32_t p = g_up_put;
-    if ((p % UP_RING) + bytes > UP_RING)
-        p += UP_RING - p % UP_RING;          /* to the start: one piece */
-    d->up_pos = p;
-    return g_up + p % UP_RING;
-}
-
-/* The copy made: the draw takes its vertices from it, a run from 0 */
-static void up_done(NativeDraw *d, uint32_t count, uint32_t bytes)
-{
-    g_up_put = d->up_pos + bytes;
-    d->up = 1;
-    d->layout = 2;
-    d->first = 0;
-    d->count = count;
-    d->taken = 1;
+    return g_on > 0 && g_drawing && g_draw.kind == kind ? &g_draw : NULL;
 }
 
 /* What the draw takes after the library's state flush */
@@ -189,78 +188,54 @@ static void after_state(NativeDraw *d)
     }
 }
 
+/* After SetStateVB: DrawVertices (3) and DrawIndexedVertices (4, the call's 16-bit indices) */
 uint32_t __cdecl port_native_draw_vertices(uint32_t kind, uint32_t count, uint32_t start, const void *pindex)
 {
-    NativeDraw *d;
-    uint32_t i;
-    if (g_on <= 0)
+    NativeDraw *d = drawing(kind);
+    if (!d || !count || (kind == 4 && !pindex))
         return 0;
-    d = &g_ring[g_seq % RING];
-    if (d->tag != g_seq || d->kind != kind || !count || count > 131072u)
-        return 0;
-    if (kind == 4) {
-        const uint16_t *w = (const uint16_t *)pindex;
-        uint32_t p = g_idx_put;
-        if (!w)
-            return 0;
-        for (i = 0; i < count; i++)
-            g_idx[(p + i) & (IDX_RING - 1)] = w[i];
-        d->idx_pos = p;
-        g_idx_put = p + count;
-    } else
-        d->first = start;
+    d->index = kind == 4 ? (const uint16_t *)pindex : NULL;
+    d->first = start;
     d->count = count;
     after_state(d);
-    d->taken = 1;
     return draw_now(d);
 }
 
-/* After SetStateUP: an UP draw's vertices copied here (an indexed one's in index order, so it
-   draws as a run) and drawn; 0 not drawn */
+/* After SetStateUP: DrawVerticesUP (1) and DrawIndexedVerticesUP (2), their vertices the call's
+   own, `stride` bytes apart, read where they are */
 uint32_t __cdecl port_native_draw_up(uint32_t kind, uint32_t count, const void *pindex, const void *data,
                                      uint32_t stride)
 {
-    NativeDraw *d;
-    uint32_t i, bytes;
-    uint8_t *dst;
-    if (g_on <= 0)
+    NativeDraw *d = drawing(kind);
+    uint32_t i;
+    if (!d || d->layout != 1 || !count || !data || !stride || stride > 255 || (kind == 2 && !pindex))
         return 0;
-    d = &g_ring[g_seq % RING];
-    bytes = count * stride;
-    if (d->tag != g_seq || d->kind != kind || d->layout != 1 || !count || count > 131072u
-            || !data || !stride || stride > 255 || bytes > UP_CHUNK || (kind == 2 && !pindex))
-        return 0;
-    dst = up_room(d, bytes);
-    if (kind == 1)
-        memcpy(dst, data, bytes);
-    else
-        for (i = 0; i < count; i++)
-            memcpy(dst + i * stride, (const uint8_t *)data + ((const uint16_t *)pindex)[i] * stride, stride);
     for (i = 0; i < 16; i++)
         d->fmt[i] = (d->fmt[i] & 0xFF) | (stride << 8);
+    d->layout = 2;
+    d->data = (const uint8_t *)data;
+    d->index = kind == 2 ? (const uint16_t *)pindex : NULL;
+    d->first = 0;
+    d->count = count;
     after_state(d);
-    up_done(d, count, bytes);
     return draw_now(d);
 }
 
 /* Begin/End: after Begin's SetState the native path takes the bracket (1), and the library pushes
    nothing until End. Each position given (SetVertexData*, register -1) is a vertex of every input
-   the draw reads, at its current value; at End they are copied like an UP draw's, interleaved
-   float4s, and drawn (port_native_end) */
-#define BRACKET_MAX 4096                     /* vertices; at most 15 inputs: within UP_CHUNK */
-static uint8_t g_bv[BRACKET_MAX * 15 * 16];
+   the draw reads, at its current value, kept here as interleaved float4s; at End they are drawn
+   (port_native_end) */
+#define BRACKET_MAX 4096                     /* vertices */
+static uint8_t g_bv[BRACKET_MAX * 15 * 16];  /* at most 15 inputs: the stride is a byte */
 static uint8_t g_bslot[16];
 static uint32_t g_bk, g_bn;
 static int g_bracket;
 
 uint32_t __cdecl port_native_begin(void)
 {
-    NativeDraw *d;
+    NativeDraw *d = drawing(5);
     uint32_t need, i;
-    if (g_on <= 0 || !nv2a_gl_active())
-        return 0;
-    d = &g_ring[g_seq % RING];
-    if (d->tag != g_seq || d->kind != 5)
+    if (!d || !nv2a_gl_active())
         return 0;
     after_state(d);
     need = d->mode == NV_GL_VS_FF ? d3dn_ff_need(&d->ff) : d->need;
@@ -274,17 +249,17 @@ uint32_t __cdecl port_native_begin(void)
     return 1;
 }
 
-/* A value given inside a bracket the native path holds (in the constant log already): 1, the
-   library pushes nothing; a position adds the vertex */
+/* A value given inside a bracket the native path holds (in the constants already): 1, the library
+   pushes nothing; a position adds the vertex */
 uint32_t __cdecl port_native_vertex_data(int32_t reg)
 {
     const float (*now)[4];
-    uint32_t k;
+    uint32_t k, ever;
     if (!g_bracket)
         return 0;
     if (reg < 0) {
         if (g_bn < BRACKET_MAX) {
-            now = d3dn_attributes_now();
+            now = d3dn_attributes(&ever);
             for (k = 0; k < g_bk; k++)
                 memcpy(g_bv + (g_bn * g_bk + k) * 16, now[g_bslot[k]], 16);
         }
@@ -295,16 +270,16 @@ uint32_t __cdecl port_native_vertex_data(int32_t reg)
 
 uint32_t __cdecl port_native_end(void)
 {
-    NativeDraw *d;
-    uint32_t i, stride = g_bk * 16, bytes = g_bn * stride;
+    NativeDraw *d = drawing(5);
+    uint32_t i, stride = g_bk * 16;
     if (!g_bracket)
         return 0;
     g_bracket = 0;
-    d = &g_ring[g_seq % RING];
-    if (d->tag != g_seq || d->kind != 5 || !g_bn)
+    if (!d || !g_bn)
         return 0;
     if (g_bn > BRACKET_MAX) {
         port_log("native: a Begin/End draw of %u vertices, more than %u: not drawn\n", g_bn, BRACKET_MAX);
+        g_drawing = 0;
         return 0;
     }
     d->has_off = 0;
@@ -315,8 +290,10 @@ uint32_t __cdecl port_native_end(void)
         d->off[g_bslot[i]] = i * 16;
         d->has_off |= 1u << g_bslot[i];
     }
-    memcpy(up_room(d, bytes), g_bv, bytes);
-    up_done(d, g_bn, bytes);
+    d->layout = 2;
+    d->data = g_bv;
+    d->first = 0;
+    d->count = g_bn;
     return draw_now(d);
 }
 
@@ -337,16 +314,9 @@ uint32_t __cdecl port_native_swap_copy(void *dev, const float *v)
     d->fmt[0] = d->fmt[9] = 0x22 | (16u << 8);    /* float, 2 */
     d->off[0] = 0;
     d->off[9] = 8;
-    memcpy(up_room(d, 48), v, 48);
-    up_done(d, 3, 48);
+    d->layout = 2;
+    d->data = (const uint8_t *)v;
     return draw_now(d);
-}
-
-const uint8_t *d3dn_up_data(const NativeDraw *d)
-{
-    if (g_up_put - d->up_pos > UP_RING - UP_CHUNK)   /* the copies since may have reached it */
-        return NULL;
-    return g_up + d->up_pos % UP_RING;
 }
 
 /* Clear: each rectangle cleared now (clear.cpp); 1 done, 0 not (no GPU) */
@@ -366,6 +336,9 @@ uint32_t __cdecl port_native_clear(void *dev, uint32_t flags, uint32_t color, ui
     st.surf_host = (uint8_t *)xbox_GetMemoryOffset() + st.surf_va;
     nv2a_gl_clear_rect(&st, flags, argb, st.zmax == 65535.0f ? (float)(zs & 0xFFFF) : (float)(zs >> 8),
                        zs & 0xFF, (int)(rh & 0xFFFF), (int)(rh >> 16), (int)(rv & 0xFFFF), (int)(rv >> 16));
+    if (g_log_left)
+        port_log("[DRAWLOG]        clear %X colour %08X | rt %08X %ux%u z %08X | x %u..%u y %u..%u\n", flags, argb,
+                 st.surf_va, st.width, st.height, st.zeta_key, rh & 0xFFFF, rh >> 16, rv & 0xFFFF, rv >> 16);
     return 1;
 }
 
@@ -377,6 +350,9 @@ void __cdecl port_native_present(void *dev)
         return;
     if (++g_flips % 3600 == 0)
         report();
+    if (g_log_left)
+        port_log("[DRAWLOG]        swap %lu\n", g_flips);
+    draw_log_key();
     if (!d3dn_state(dev, &st))
         st.surf_va = st.pitch = 0;
     d3dn_present(st.pitch ? st.surf_va : 0, st.pitch, g_frame_draws);

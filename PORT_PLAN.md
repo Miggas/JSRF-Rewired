@@ -428,7 +428,23 @@ Changes inside `port/jet2/` (all marked `// port:`):
   - Gone with it: `RECOMP_D3D_NATIVE`, the 0x7F tag and `native_state`, the bridge's push buffer
     run and semaphore, the F9 draw log (`RECOMP_GL_DRAWLOG`), the executor's flip statistics
     and frame dumps. A draw the renderer cannot take is not drawn; the minute's counts say why.
-- (2026-12-07) p101-p105 were lost with a workspace (committed, not pushed) and recovered from
+- (2026-12-07) p106: the tidy-up after step 3. A draw is made within its call, so what only
+  bridged the call and the push buffer's run is gone:
+  - the ring of draws, its tags and numbers: one draw at a time (`g_draw`, recorded at the
+    start of the call, drawn before it returns);
+  - the index ring: a draw reads the call's own 16-bit indices;
+  - the UP copy ring: an UP draw's vertices are read where the game has them (an indexed one's
+    through its indices, like any indexed draw, gathered when scattered); Begin/End keeps its
+    buffer, and the swap's copy reads its three vertices from the library;
+  - the constant log: each write goes straight into the image (`d3d_constants.c`), so a draw sees
+    every constant written before it, the library's own during its state flush included, as
+    the GPU does; Begin/End reads the attributes from the same image.
+  A draw of more than 131072 vertices is refused (counted) where it was refused before.
+  The F9 draw log is the native path's (`log_draw`, `draw_log_key`): each draw's kind,
+  primitive, count, pipeline and program size, render target and depth surface, textures, and
+  depth, bias, blend, stencil, alpha and cull state, and why it was not drawn; clears and swaps
+  between them. No z or w ranges: the executor's CPU transform is gone.
+ (committed, not pushed) and recovered from
   this plan and the session's edits: each rebuilt build has the same code and data, section by
   section, as the one tested (Zig 0.13.0).
 
