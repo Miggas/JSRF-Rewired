@@ -390,6 +390,23 @@ Changes inside `port/jet2/` (all marked `// port:`):
     draws, Begin/End and the swap's copy.
   The executor now draws nothing; it still keeps the order, clears, flips and fences.
   Confirmed: everything looks as before (title, menus, play).
+- (2026-12-04) p103: stage 3 step 3, first half: the native path works at the game's calls, not
+  at the push buffer's tags. Decided instead of a queue of the port's own: the renderer already
+  queues its GL calls to its own thread, and the executor only stood between the call and it.
+  Like a GPU that runs each command at once; Direct3D's fences make a game wait for the GPU, so
+  nothing may rely on data changed between a call and its push buffer's kickoff.
+  - A draw goes to the renderer when the library has set it up (`draw_now`: DrawVertices and
+    DrawIndexedVertices after SetStateVB, the UP draws after SetStateUP, Begin/End at End, the
+    swap's copy); a clear at Clear; the frame is shown at Swap (`port_native_present`, the
+    render target it is called with, through `nv2a_present`, the executor's present split out of
+    FLIP_STALL). None of their commands are pushed. A draw or clear the renderer cannot take
+    (no GPU yet) is pushed as before and the executor makes it.
+  - The 0x7C/0x7E/0x7D tags, their hooks and the clear and flip rings are gone; the 0x7F tag
+    stays for the executor's own draws' state. The push buffer still carries the rest (state,
+    fences, flips), and the executor still runs it for the fences and FLIP_STALL.
+  - Not yet: the F9 draw log and the frame trace live in the executor and no longer see the
+    native draws; the window title's draw count is the native path's.
+  Confirmed: everything looks as before.
 
 ## Next
 

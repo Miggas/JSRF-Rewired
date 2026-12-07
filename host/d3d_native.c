@@ -1,13 +1,12 @@
-/* port/host/d3d_native.c -- the draws, clears and flips, handed from the library to the executor.
+/* port/host/d3d_native.c -- the draws, clears and swaps, from the library straight to the renderer.
 
-   At each of the game's draws, clears and swaps the library calls in here (port_native_draw,
-   port_native_clear, port_native_flip: XDK/D3D/draw.cpp, clear.cpp, present.cpp). The call's state
-   is taken from Direct3D (d3d_state.c, d3d_vertex.c) and kept in a ring under a number, and the
-   library pushes a NO_OPERATION with the number in place of what the executor would otherwise
-   decode: 0x7F a draw, 0x7E a clear, 0x7D a swap, 0x7C a draw whose vertices are held here
-   (port_native_draw_vertices, in place of BEGIN_END and the indices). When the executor reaches
-   the number it takes the description from here through its g_nv2a_native_* hooks; a 0x7C draw
-   goes from here to the renderer (d3d_draw.c), or back to the executor when it cannot.
+   At each of the game's draws, clears and swaps the library calls in here (XDK/D3D: draw.cpp,
+   clear.cpp, present.cpp). The draw's state is taken from Direct3D (d3d_state.c, d3d_vertex.c),
+   and the draw goes to the renderer at once (d3d_draw.c), when the library has finished setting
+   it up; a clear goes at Clear, and the frame is shown at Swap. The library then pushes none of
+   their commands. A draw the renderer cannot take is left to the library to push, and the
+   executor draws it from the push buffer as before, with Direct3D's state (the 0x7F tag ahead of
+   it: native_state).
 
    RECOMP_D3D_NATIVE=0: the executor's decoding of the commands throughout. */
 #include <stddef.h>
@@ -16,32 +15,15 @@
 #include "d3d_native.h"
 
 extern int (*g_nv2a_native_state)(uint32_t tag, NvGlState *st, NvGlVsState *vs);
-extern int (*g_nv2a_native_clear)(uint32_t tag, NvGlState *st, NvGlClearOp *c);
-extern void (*g_nv2a_native_flip)(uint32_t tag, uint32_t *surf_va, uint32_t *pitch);
-extern int (*g_nv2a_native_draw)(uint32_t tag, uint32_t *tris);
-extern int (*g_nv2a_native_vertices)(uint32_t tag, uint32_t *prim, uint32_t *idx, uint32_t max, uint32_t *n);
-extern int (*g_nv2a_native_layout)(uint32_t tag, uint32_t (*attr)[4], int *mode, const uint32_t (**prog)[4],
-                                   int *nins, uint32_t *need);
+extern int g_nv2a_native_presents;           /* nv2a_pb_exec.c: Swap shows the frame, not FLIP_STALL */
+void nv2a_present(uint32_t show, uint32_t pitch, uint32_t draws);
 
 #define TAG_DRAW     0x7F000000u
-#define TAG_CLEAR    0x7E000000u
-#define TAG_FLIP     0x7D000000u
-#define TAG_VERTICES 0x7C000000u
 #define SEQ_MAX      0x00FFFFFFu
 
 #define RING 8192                            /* draws not yet reached by the executor */
 static NativeDraw *g_ring;
 static uint32_t g_seq;
-
-typedef struct { uint32_t tag, ok; NvGlState st; NvGlClearOp c; } Clear;
-#define CRING 1024
-static Clear *g_cring;
-static uint32_t g_cseq;
-
-typedef struct { uint32_t tag, ok, surf_va, pitch; } Flip;
-#define FRING 64
-static Flip g_fring[FRING];
-static uint32_t g_fseq;
 
 #define IDX_RING (1u << 22)                  /* indices of draws not yet drawn: 16 MB */
 static uint32_t *g_idx;
@@ -56,7 +38,8 @@ static volatile uint32_t g_up_put;           /* bytes written, all told (the gam
 
 static int g_on = -1;
 static unsigned long g_draws, g_lost, g_clears, g_flips;
-static unsigned long g_why[D3DN_WHY];      /* draws at the 0x7C tag: drawn here, or why not */
+static unsigned long g_why[D3DN_WHY];      /* draws: drawn here, or why not */
+static uint32_t g_frame_draws;             /* drawn since the last swap (the window's title) */
 
 static uint32_t next_seq(uint32_t *seq)
 {
@@ -147,7 +130,8 @@ static void vertex_ff(const PortFF *ff, NvGlVsState *vs)
     }
 }
 
-/* A draw's state and vertex shader, over the executor's own */
+/* A draw the executor makes (one the renderer could not take): its state and vertex shader, over
+   the executor's own */
 static int native_state(uint32_t tag, NvGlState *st, NvGlVsState *vs)
 {
     static NativeDraw d;                     /* the executor's thread only */
@@ -193,36 +177,6 @@ static int native_state(uint32_t tag, NvGlState *st, NvGlVsState *vs)
     return 1;
 }
 
-/* A draw's vertex arrays, program and inputs, for the GPU vertex path */
-static int native_layout(uint32_t tag, uint32_t (*attr)[4], int *mode, const uint32_t (**prog)[4], int *nins,
-                         uint32_t *need)
-{
-    static NativeDraw d;
-    uint32_t i;
-    if (!take(tag, &d) || d.layout != 2)
-        return 0;
-    if (d.mode == NV_GL_VS_PROGRAM) {
-        if (!(*prog = d3dn_program(&d, NULL)))
-            return 0;
-        *nins = (int)d.nins;
-        *need = d.need;
-    } else if (d.mode == NV_GL_VS_FF) {
-        *prog = NULL;
-        *nins = 0;
-        *need = d3dn_ff_need(&d.ff);
-    } else
-        return 0;
-    for (i = 0; i < 16; i++) {
-        uint32_t f = d.fmt[i];
-        attr[i][0] = (d.has_off & (1u << i)) ? d.off[i] : 0;
-        attr[i][1] = f & 15;
-        attr[i][2] = (f >> 4) & 15;
-        attr[i][3] = (f >> 8) & 0xFF;
-    }
-    *mode = d.mode;
-    return 1;
-}
-
 /* A draw's vertex numbers: an indexed draw's indices, a vertex buffer draw's run */
 static int vertex_numbers(const NativeDraw *d, uint32_t *idx, uint32_t max, uint32_t *n)
 {
@@ -244,61 +198,20 @@ lost:
     return 0;
 }
 
-/* A draw at the 0x7C tag, to the renderer (d3d_draw.c); 0: the executor draws it */
-static int native_draw(uint32_t tag, uint32_t *tris)
+/* A draw, to the renderer now (d3d_draw.c): 1 drawn, or nothing in it to draw; 0 the library
+   pushes it and the executor draws it */
+static int draw_now(const NativeDraw *d)
 {
-    static NativeDraw d;
     static uint32_t idx[131072];
-    uint32_t n;
+    uint32_t n, tris;
     int why;
-    if (!take(tag, &d) || !d.taken)
+    if (!vertex_numbers(d, idx, 131072u, &n) || !n)
         return 0;
-    if (!vertex_numbers(&d, idx, 131072u, &n) || !n)
-        return 0;
-    why = d3dn_draw(&d, idx, n, tris);
+    why = d3dn_draw(d, idx, n, &tris);
     g_why[why]++;
-    if (d.up)                                /* nothing else to draw it from: not drawn */
-        return 1;
+    if (why == D3DN_DRAWN)
+        g_frame_draws++;
     return why == D3DN_DRAWN || why == D3DN_EMPTY;
-}
-
-/* ...the executor drawing it: its primitive and vertex numbers */
-static int native_vertices(uint32_t tag, uint32_t *prim, uint32_t *idx, uint32_t max, uint32_t *n)
-{
-    static NativeDraw d;
-    if (!take(tag, &d) || !d.taken || d.up || !vertex_numbers(&d, idx, max, n))
-        return 0;
-    *prim = d.prim;
-    return 1;
-}
-
-static int native_clear(uint32_t tag, NvGlState *st, NvGlClearOp *op)
-{
-    const Clear *s = &g_cring[tag % CRING];
-    Clear c;
-    if (!tag || s->tag != tag)
-        return 0;
-    c = *s;
-    if (c.tag != tag || s->tag != tag || !c.ok)
-        return 0;
-    st->surf_va = c.st.surf_va; st->bpp = c.st.bpp; st->pitch = c.st.pitch;
-    st->width = c.st.width; st->height = c.st.height; st->surf_has_alpha = c.st.surf_has_alpha;
-    st->clip_x = c.st.clip_x; st->clip_y = c.st.clip_y; st->clip_w = c.st.clip_w; st->clip_h = c.st.clip_h;
-    st->zeta_key = c.st.zeta_key; st->zmax = c.st.zmax;
-    *op = c.c;
-    return 1;
-}
-
-static void native_flip(uint32_t tag, uint32_t *surf_va, uint32_t *pitch)
-{
-    Flip f;
-    if (!tag)
-        return;
-    f = g_fring[tag % FRING];
-    if (f.tag != tag || !f.ok || !f.surf_va)
-        return;
-    *surf_va = f.surf_va;
-    *pitch = f.pitch;
 }
 
 /* The counts, once a minute of frames: closing the window ends the process without atexit */
@@ -308,8 +221,8 @@ static void report(void)
         "program", "SetModelView", "constants lost", "spread", "format", "ring full", "no triangles" };
     char b[512];
     int i, o;
-    o = snprintf(b, sizeof b, "native: %lu draws, %lu clears, %lu swaps, %lu taken too late; at the"
-                 " 0x7C tag", g_draws, g_clears, g_flips, g_lost);
+    o = snprintf(b, sizeof b, "native: %lu draws, %lu clears, %lu swaps, %lu lost;", g_draws, g_clears,
+                 g_flips, g_lost);
     for (i = 0; i < D3DN_WHY && o < (int)sizeof b; i++)
         if (g_why[i])
             o += snprintf(b + o, sizeof b - (size_t)o, " %s %lu", why[i], g_why[i]);
@@ -325,19 +238,14 @@ int d3dn_on(void)
     g_on = !(e && e[0] == '0');
     if (g_on) {
         g_ring = (NativeDraw *)calloc(RING, sizeof(NativeDraw));
-        g_cring = (Clear *)calloc(CRING, sizeof(Clear));
         g_idx = (uint32_t *)malloc(IDX_RING * sizeof(uint32_t));
         g_up = (uint8_t *)malloc(UP_RING);
-        if (!g_ring || !g_cring || !g_idx || !g_up || !d3dn_vertex_init() || !d3dn_constants_init())
+        if (!g_ring || !g_idx || !g_up || !d3dn_vertex_init() || !d3dn_constants_init())
             g_on = 0;
     }
     if (g_on) {
         g_nv2a_native_state = native_state;
-        g_nv2a_native_layout = native_layout;
-        g_nv2a_native_draw = native_draw;
-        g_nv2a_native_vertices = native_vertices;
-        g_nv2a_native_clear = native_clear;
-        g_nv2a_native_flip = native_flip;
+        g_nv2a_native_presents = 1;
     }
     port_log("native: draws, clears and swaps described by Direct3D (%s)\n",
              g_on ? "RECOMP_D3D_NATIVE=0 for the decoded commands" : "off");
@@ -452,12 +360,11 @@ uint32_t __cdecl port_native_draw_vertices(uint32_t kind, uint32_t count, uint32
     d->count = count;
     after_state(d);
     d->taken = 1;
-    return TAG_VERTICES | g_seq;
+    return draw_now(d);
 }
 
 /* After SetStateUP: an UP draw's vertices copied here (an indexed one's in index order, so it
-   draws as a run), for the library to push the 0x7C tag in place of BEGIN_END and the inline
-   vertices; 0 to push them itself */
+   draws as a run) and drawn; 0 for the library to push them itself */
 uint32_t __cdecl port_native_draw_up(uint32_t kind, uint32_t count, const void *pindex, const void *data,
                                      uint32_t stride)
 {
@@ -481,13 +388,13 @@ uint32_t __cdecl port_native_draw_up(uint32_t kind, uint32_t count, const void *
         d->fmt[i] = (d->fmt[i] & 0xFF) | (stride << 8);
     after_state(d);
     up_done(d, count, bytes);
-    return TAG_VERTICES | g_seq;
+    return draw_now(d);
 }
 
 /* Begin/End: after Begin's SetState the native path takes the bracket (1), and the library pushes
    nothing until End. Each position given (SetVertexData*, register -1) is a vertex of every input
    the draw reads, at its current value; at End they are copied like an UP draw's, interleaved
-   float4s, and End pushes the 0x7C tag (port_native_end) */
+   float4s, and drawn (port_native_end) */
 #define BRACKET_MAX 4096                     /* vertices; at most 15 inputs: within UP_CHUNK */
 static uint8_t g_bv[BRACKET_MAX * 15 * 16];
 static uint8_t g_bslot[16];
@@ -498,7 +405,7 @@ uint32_t __cdecl port_native_begin(void)
 {
     NativeDraw *d;
     uint32_t need, i;
-    if (g_on <= 0)
+    if (g_on <= 0 || !nv2a_gl_active())
         return 0;
     d = &g_ring[g_seq % RING];
     if (d->tag != g_seq || d->kind != 5)
@@ -558,12 +465,12 @@ uint32_t __cdecl port_native_end(void)
     }
     memcpy(up_room(d, bytes), g_bv, bytes);
     up_done(d, g_bn, bytes);
-    return TAG_VERTICES | g_seq;
+    return draw_now(d);
 }
 
 /* Swap's copy of the frame (present.cpp, SwapCopyBlt), after its SetState: one triangle of three
    vertices, each a position and a texture coordinate (inputs 0 and 9, two floats), drawn with
-   the passthrough program; the library pushes the 0x7C tag in place of its own commands */
+   the passthrough program; 1 drawn, 0 the library pushes its own commands */
 uint32_t __cdecl port_native_swap_copy(void *dev, const float *v)
 {
     NativeDraw *d;
@@ -580,7 +487,7 @@ uint32_t __cdecl port_native_swap_copy(void *dev, const float *v)
     d->off[9] = 8;
     memcpy(up_room(d, 48), v, 48);
     up_done(d, 3, 48);
-    return TAG_VERTICES | d->tag;
+    return draw_now(d);
 }
 
 const uint8_t *d3dn_up_data(const NativeDraw *d)
@@ -590,50 +497,37 @@ const uint8_t *d3dn_up_data(const NativeDraw *d)
     return g_up + d->up_pos % UP_RING;
 }
 
+/* Clear: each rectangle cleared now (clear.cpp); 1 done, 0 the library pushes it (no GPU yet) */
 uint32_t __cdecl port_native_clear(void *dev, uint32_t flags, uint32_t color, uint32_t zs, uint32_t rh,
                                    uint32_t rv)
 {
-    Clear *c;
-    uint32_t seq;
-    if (!d3dn_on())
+    static NvGlState st;
+    uint32_t argb = color;
+    if (!d3dn_on() || !nv2a_gl_active() || !d3dn_state(dev, &st))
         return 0;
     g_clears++;
-    seq = next_seq(&g_cseq);
-    c = &g_cring[seq % CRING];
-    c->tag = 0;
-    c->ok = d3dn_state(dev, &c->st);
-    c->c.param = flags;
-    c->c.argb = color;
-    if (c->st.bpp == 2 && !(color & 0xFFFF0000u)) {   /* a 5:6:5 colour, widened */
+    if (st.bpp == 2 && !(color & 0xFFFF0000u)) {   /* a 5:6:5 colour, widened */
         uint32_t r = (color >> 11) & 31, g = (color >> 5) & 63, b = color & 31;
-        c->c.argb = 0xFF000000u | (((r << 3) | (r >> 2)) << 16) | (((g << 2) | (g >> 4)) << 8)
-                  | ((b << 3) | (b >> 2));
+        argb = 0xFF000000u | (((r << 3) | (r >> 2)) << 16) | (((g << 2) | (g >> 4)) << 8)
+             | ((b << 3) | (b >> 2));
     }
-    c->c.z = c->st.zmax == 65535.0f ? (float)(zs & 0xFFFF) : (float)(zs >> 8);
-    c->c.stencil = zs & 0xFF;
-    c->c.rect = 1;
-    c->c.x0 = (int)(rh & 0xFFFF); c->c.x1 = (int)(rh >> 16);
-    c->c.y0 = (int)(rv & 0xFFFF); c->c.y1 = (int)(rv >> 16);
-    c->tag = seq;
-    return TAG_CLEAR | seq;
+    st.surf_host = (uint8_t *)xbox_GetMemoryOffset() + st.surf_va;
+    nv2a_gl_clear_rect(&st, flags, argb, st.zmax == 65535.0f ? (float)(zs & 0xFFFF) : (float)(zs >> 8),
+                       zs & 0xFF, (int)(rh & 0xFFFF), (int)(rh >> 16), (int)(rv & 0xFFFF), (int)(rv >> 16));
+    return 1;
 }
 
-/* Swap: the frame shown is the render target it is called with */
-uint32_t __cdecl port_native_flip(void *dev)
+/* Swap, when it shows a frame: the render target it is called with, shown now (nv2a_present: held
+   to its 60 Hz slot, then into the window) */
+void __cdecl port_native_present(void *dev)
 {
-    Flip *f;
-    NvGlState st;
-    uint32_t seq;
+    static NvGlState st;
     if (!d3dn_on())
-        return 0;
+        return;
     if (++g_flips % 3600 == 0)
         report();
-    seq = next_seq(&g_fseq);
-    f = &g_fring[seq % FRING];
-    f->tag = 0;
-    f->ok = d3dn_state(dev, &st);
-    f->surf_va = st.surf_va;
-    f->pitch = st.pitch;
-    f->tag = seq;
-    return TAG_FLIP | seq;
+    if (!d3dn_state(dev, &st))
+        st.surf_va = st.pitch = 0;
+    nv2a_present(st.pitch ? st.surf_va : 0, st.pitch, g_frame_draws);
+    g_frame_draws = 0;
 }
