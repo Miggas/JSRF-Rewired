@@ -1,7 +1,7 @@
 # JSRF native port: the plan
 
 The `port` branch of JSRF-Recomp: Jet Set Radio Future built from source (the Jet2
-decompilation, CC0, from github.com/2Jet2Set/Jet2 at the commit in `port/JET2_COMMIT`,
+decompilation, CC0, from github.com/2Jet2Set/jet2decomp at the commit in `port/JET2_COMMIT`,
 fetched into `port/jet2/` by the build with the port's changes from `port/jet2.patch`) with Zig/clang, no Xbox SDK, and as little emulation as
 possible. Branched from `test` at v316b; the recomp stays as it is on `test`.
 

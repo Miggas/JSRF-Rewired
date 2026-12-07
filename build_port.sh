@@ -2,6 +2,9 @@
 # port/build_port.sh -- builds the native port: jsrf_port.exe (Windows, x86) from the decompilation's
 # game, MUSASHI and CRI sources (port/jet2/src), our replacements (port/src) and the host (port/host).
 # usage: port/build_port.sh [zig] [build dir]      (CLEAN=1 rebuilds everything; OPT=-O0 for debugging)
+# Zig 0.13.0, as the mod tool downloads it (pip install ziglang==0.13.0): the builds sent were made
+# with it (0.17's clang refuses the renderer's GLintptr/intptr_t mix; after another version, CLEAN=1).
+# SDL2 2.30.9's MinGW build in SDL_I686.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 ZIG=${1:-$HERE/../deps/zig/ziglang/zig}

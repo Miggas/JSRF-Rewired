@@ -159,7 +159,7 @@ The recomp's renderer and sound switches (`RECOMP_*` environment variables, see
 
 ## 8. Credits and licences
 
-- [Jet2](https://github.com/2Jet2Set/Jet2), the Jet Set Radio Future decompilation (CC0), which
+- [Jet2](https://github.com/2Jet2Set/jet2decomp), the Jet Set Radio Future decompilation (CC0), which
   this port is built from.
 - [sp00nznet's xboxrecomp](https://github.com/sp00nznet/xboxrecomp), whose renderer, window and
   sound layers the port uses (MIT).

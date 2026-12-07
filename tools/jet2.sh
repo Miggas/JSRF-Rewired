@@ -5,14 +5,14 @@
 #                   port/jet2.patch applied (the port's changes), unless it already is
 #   jet2.sh patch   write port/jet2.patch from the changes made in port/jet2 (after editing it)
 #
-# Jet2 (github.com/2Jet2Set/Jet2) is fetched from upstream rather than kept here: some of its
+# Jet2 (github.com/2Jet2Set/jet2decomp; 2Jet2Set/Jet2 is now its own PC port) is fetched from upstream rather than kept here: some of its
 # files are Microsoft's libraries as decompiled, and this repository does not redistribute them.
 # The patch has no context lines, so it quotes as little of Jet2 as it can; it applies to the
 # pinned commit only (git apply --unidiff-zero).
 set -e
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 J="$HERE/jet2"
-URL=${JET2_URL:-https://github.com/2Jet2Set/Jet2}
+URL=${JET2_URL:-https://github.com/2Jet2Set/jet2decomp}
 COMMIT=$(tr -d ' \r\n' < "$HERE/JET2_COMMIT")
 PATCH="$HERE/jet2.patch"
 STAMP="$J/.jsrf_port_stamp"
