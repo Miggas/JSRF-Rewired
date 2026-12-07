@@ -369,6 +369,14 @@ Changes inside `port/jet2/` (all marked `// port:`):
   counter bumped by every program word and start-slot write). The p99 diagnostic is removed
   and the 1/w depth is the default again (the renderer's own; main.cpp no longer sets it).
   Confirmed fixed: the sign and Jazz's skin right, and no distant flicker.
+- (2026-12-03) p101: stage 3 step 1 finished, the native path takes the scattered draws too. An
+  indexed draw using a scattered few of a large buffer's vertices (indices spread over more than
+  twice their count, the executor's "spread" case) has the vertices it uses gathered, in the
+  order first used, into a buffer of the port's, and its indices renumbered (`d3d_draw.c`:
+  `renumber`, `gather`). The executor no longer draws any of the game's Direct3D draws but
+  Begin/End and the swap's copy.
+  Confirmed: looks right; at the 0x7C tag every draw drawn natively (1,454,339) or with no
+  triangle (83,051, points and lines), none handed back.
 
 ## Next
 

@@ -4,16 +4,79 @@
    by d3d_native.c) whose vertex shader the renderer runs:
    the state (d3d_state.c), the program or fixed-function pipeline, the constants and the attributes'
    values (d3d_vertex.c, d3d_constants.c), and the vertex arrays copied as the game stored them
-   into the renderer's vertex ring (nv2a_gl_map_native), then nv2a_gl_draw_raw. The executor only
-   keeps the order (the 0x7C tag) and its counts.
+   into the renderer's vertex ring (nv2a_gl_map_native), then nv2a_gl_draw_raw. An indexed draw
+   that uses a scattered few of a large buffer's vertices has just those gathered, in the order
+   first used, and its indices renumbered. The executor only keeps the order (the 0x7C tag) and
+   its counts.
 
    Not yet here: the executor's picture adjustments (widescreen, HUD scale, the menus' depth); the
    see-through fix is the renderer's own and applies. A draw this cannot take returns why, and the
    executor draws it as before. Points and lines are not drawn (nor were they by the executor). */
+#include <stdlib.h>
 #include "d3d_native.h"
 
 #define MAX_IDX 131072u
 static uint32_t g_tri[MAX_IDX * 3];
+
+/* Gathering a scattered draw's vertices: g_used, the vertices in the order first used; g_new,
+   each one's new number, valid where g_seen holds this draw's mark (indices are 16-bit) */
+static uint32_t g_used[MAX_IDX], g_cidx[MAX_IDX], g_new[65536], g_seen[65536], g_mark;
+static uint8_t *g_gather;
+static size_t g_gather_size;
+
+/* The draw's vertices numbered from 0: the stored run from lo (1), or for a draw that uses a
+   scattered few of them, those gathered (2, *used of them, g_used); 0 if it cannot be done */
+static int renumber(const uint32_t *idx, uint32_t n, uint32_t lo, uint32_t hi, uint32_t *used)
+{
+    uint32_t i, u = 0;
+    if (hi - lo + 1 <= 2 * n + 64) {
+        for (i = 0; i < n; i++)
+            g_cidx[i] = idx[i] - lo;
+        *used = hi - lo + 1;
+        return 1;
+    }
+    if (hi > 0xFFFFu)
+        return 0;
+    if (!++g_mark) {                         /* the marks wrapped: start them over */
+        memset(g_seen, 0, sizeof g_seen);
+        g_mark = 1;
+    }
+    for (i = 0; i < n; i++) {
+        uint32_t v = idx[i];
+        if (g_seen[v] != g_mark) {
+            g_seen[v] = g_mark;
+            g_new[v] = u;
+            g_used[u++] = v;
+        }
+        g_cidx[i] = g_new[v];
+    }
+    *used = u;
+    return 2;
+}
+
+/* Room for a draw's gathered streams, before any is gathered (growing moves the buffer) */
+static int gather_room(size_t bytes)
+{
+    uint8_t *b;
+    if (bytes <= g_gather_size)
+        return 1;
+    if (!(b = (uint8_t *)realloc(g_gather, bytes)))
+        return 0;
+    g_gather = b;
+    g_gather_size = bytes;
+    return 1;
+}
+
+/* One stream's used vertices copied together, a stride apart, into the gather buffer at *at */
+static const uint8_t *gather(const uint8_t *src, uint32_t stride, uint32_t bytes, uint32_t u, size_t *at)
+{
+    uint8_t *dst = g_gather + *at;
+    uint32_t i;
+    for (i = 0; i < u; i++)
+        memcpy(dst + (size_t)i * stride, src + (size_t)g_used[i] * stride, bytes);
+    *at += (size_t)u * stride;
+    return dst;
+}
 
 /* bytes one element of an array input takes (NV097 types: 0 D3DCOLOR, 2 float, 4 unsigned byte,
    5 short) */
@@ -27,12 +90,11 @@ static uint32_t elem_bytes(uint32_t type, uint32_t size)
     }
 }
 
-/* The primitive as a triangle list over idx - lo, wound as the GPU winds it */
-static uint32_t triangles(uint32_t prim, const uint32_t *idx, uint32_t n, uint32_t lo)
+/* The primitive as a triangle list over the renumbered vertices, wound as the GPU winds it */
+static uint32_t triangles(uint32_t prim, const uint32_t *idx, uint32_t n)
 {
     uint32_t i, m = 0;
-#define TRI(a, b, c) do { g_tri[m++] = idx[a] - lo; g_tri[m++] = idx[b] - lo; \
-                          g_tri[m++] = idx[c] - lo; } while (0)
+#define TRI(a, b, c) do { g_tri[m++] = idx[a]; g_tri[m++] = idx[b]; g_tri[m++] = idx[c]; } while (0)
     switch (prim) {
     case 5:                                  /* triangles */
         for (i = 0; i + 2 < n; i += 3) TRI(i, i + 1, i + 2);
@@ -113,7 +175,9 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     const uint32_t (*prog)[4] = NULL;
     const float (*aval)[4];
     const uint8_t *gm = (const uint8_t *)xbox_GetMemoryOffset(), *base = gm;
-    uint32_t need, present = 0, aever, a, i, k = 0, lo = 0xFFFFFFFFu, hi = 0, span, m, ns = 0, nk = 0;
+    uint32_t need, present = 0, aever, a, i, k = 0, lo = 0xFFFFFFFFu, hi = 0, used, m, ns = 0, nk = 0;
+    int run;
+    size_t gat = 0;
     uint8_t slots[16];
     uint32_t ord[16], boff[16], ext[16], len[16], str[16];
     const uint8_t *src[16];
@@ -126,7 +190,9 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
         if (idx[i] < lo) lo = idx[i];
         if (idx[i] > hi) hi = idx[i];
     }
-    m = triangles(d->prim, idx, n, lo);
+    if (!(run = renumber(idx, n, lo, hi, &used)))
+        return D3DN_SPREAD;
+    m = triangles(d->prim, g_cidx, n);
     if (m < 3) {                             /* points, lines, too few vertices: no triangle */
         *tris = 0;
         return D3DN_EMPTY;
@@ -159,9 +225,6 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
             slots[k++] = (uint8_t)a;
     if (!k)
         slots[k++] = 0;
-    span = hi - lo + 1;
-    if (span > 2 * n + 64)
-        return D3DN_SPREAD;                  /* the CPU sorts out the vertices used */
 
     /* array inputs by address, one stream per run of inputs a stride apart (the executor's
        nat_try) */
@@ -210,11 +273,21 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     }
     if (d->up && !(base = d3dn_up_data(d)))
         return D3DN_LOST;
+    if (run == 2) {
+        size_t bytes = 0;
+        for (i = 0; i < ns; i++)
+            bytes += (size_t)used * str[i];
+        if (!gather_room(bytes))
+            return D3DN_RING;
+    }
     for (i = 0; i < ns; i++) {
         if (!str[i])
             return D3DN_FORMAT;
-        src[i] = base + boff[i] + (size_t)lo * str[i];
-        len[i] = (span - 1) * str[i] + ext[i];
+        len[i] = (used - 1) * str[i] + ext[i];
+        if (run == 1)
+            src[i] = base + boff[i] + (size_t)lo * str[i];
+        else
+            src[i] = gather(base + boff[i], str[i], ext[i], used, &gat);
     }
     if (!nv2a_gl_map_native(k, at, (const float (*)[4])cval, ns, src, len, str))
         return D3DN_RING;
@@ -226,8 +299,6 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     /* the state */
     st = d->st;
     st.surf_host = (uint8_t *)gm + st.surf_va;
-    /* depth from the title's own screen z for every draw, as the console stores it (main.cpp);
-       a fragment of a triangle with a vertex behind the eye falls back to GL's (the shader) */
     st.zdirect_off = 0;
     st.screen_space = d->mode == 3;          /* positions already on the screen: drawn flat */
     memset(&vs, 0, sizeof vs);
