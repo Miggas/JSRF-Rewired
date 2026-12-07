@@ -9,7 +9,7 @@
    shader's vertices lack, vshader.cpp). Dwords 0-767 are the 192 constants, 768-831 the 16
    attributes.
 
-   The executor's thread applies the log, up to each draw's place in it, to an image with a
+   Each draw applies the log, up to its place in it, to an image with a
    generation per constant, so the renderer sends a program only the constants changed since it
    last ran (NvGlVsState.const_changed). */
 #include <stdlib.h>
@@ -19,7 +19,7 @@
 #define WORDS (208 * 4)
 static uint32_t *g_log;
 static volatile uint32_t g_put;             /* dwords written, all told (the game's thread) */
-static uint32_t g_get;                      /* ...applied (the executor's thread) */
+static uint32_t g_get;                      /* ...applied (at the draws) */
 static float g_img[208][4];
 static uint32_t g_gen[192];
 static uint32_t g_now = 0x80000000u;        /* far from the executor's own generations: a program

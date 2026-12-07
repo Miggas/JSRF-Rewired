@@ -5,10 +5,12 @@
      d3d_state.c      the render target, raster state, textures and combiners (NvGlState)
      d3d_vertex.c     the vertex shader: program, vertex arrays, fog, fixed function
      d3d_constants.c  the vertex constants and the attributes' current values, in call order
-     d3d_native.c     the draws, clears and flips handed from the library to the executor
+     d3d_native.c     the draws, clears and swaps the library hands over, to the renderer at once
+     d3d_draw.c       a draw, to the renderer
+     d3d_present.c    a finished frame, shown
+     d3d_texels.c     texels the GPU cannot read as stored, decoded for the renderer
    The library calls in through port_native_* (XDK/D3D: draw.cpp, clear.cpp, present.cpp,
-   vshader.cpp, state.cpp, via jet2.patch); the executor (nv2a_pb_exec.c) calls back through the
-   g_nv2a_native_* hooks d3d_native.c installs. */
+   vshader.cpp, state.cpp, via jet2.patch). */
 #ifndef PORT_D3D_NATIVE_H
 #define PORT_D3D_NATIVE_H
 #include <stddef.h>
@@ -121,19 +123,20 @@ void d3dn_passthrough(NativeDraw *d);              /* the game's thread, after S
 /* d3d_constants.c */
 int  d3dn_constants_init(void);
 uint32_t d3dn_constants_mark(void);                 /* the game's thread: the log's end */
-int  d3dn_constants_apply(uint32_t upto);           /* the executor's: 0 when the log was overrun */
+int  d3dn_constants_apply(uint32_t upto);           /* up to a draw's mark: 0 when the log was overrun */
 const float *d3dn_constants(uint32_t *gen);         /* the 192 constants */
 int  d3dn_constants_changed(uint32_t since, uint32_t *lo, uint32_t *hi);
 const float (*d3dn_attributes(uint32_t *ever))[4];  /* the 16 attributes' values */
 const float (*d3dn_attributes_now(void))[4];        /* the game's thread: as set so far */
 
-/* d3d_draw.c: D3DN_DRAWN or D3DN_EMPTY (no triangle: nothing to draw), or why the executor draws it */
+/* d3d_draw.c: D3DN_DRAWN or D3DN_EMPTY (no triangle: nothing to draw), or why it is not drawn */
 enum { D3DN_DRAWN, D3DN_NO_GPU, D3DN_CXT_WRITE, D3DN_PROGRAM, D3DN_FF_DIRECT,
        D3DN_LOST, D3DN_SPREAD, D3DN_FORMAT, D3DN_RING, D3DN_EMPTY, D3DN_WHY };
 int  d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tris);
 
 /* d3d_native.c */
 const uint8_t *d3dn_up_data(const NativeDraw *d);  /* an UP draw's vertices; NULL: overwritten */
-int  d3dn_on(void);                                 /* set up on first use; 0: RECOMP_D3D_NATIVE=0 */
+int  d3dn_on(void);                                 /* set up on first use; 0: out of memory */
+void d3dn_present(uint32_t surf_va, uint32_t pitch, uint32_t draws);   /* d3d_present.c */
 
 #endif

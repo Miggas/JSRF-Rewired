@@ -3,25 +3,18 @@
    At each of the game's draws, clears and swaps the library calls in here (XDK/D3D: draw.cpp,
    clear.cpp, present.cpp). The draw's state is taken from Direct3D (d3d_state.c, d3d_vertex.c),
    and the draw goes to the renderer at once (d3d_draw.c), when the library has finished setting
-   it up; a clear goes at Clear, and the frame is shown at Swap. The library then pushes none of
-   their commands. A draw the renderer cannot take is left to the library to push, and the
-   executor draws it from the push buffer as before, with Direct3D's state (the 0x7F tag ahead of
-   it: native_state).
-
-   RECOMP_D3D_NATIVE=0: the executor's decoding of the commands throughout. */
+   it up; a clear goes at Clear, and the frame is shown at Swap (d3d_present.c). Nothing reads the
+   push buffer: the library runs in its null-hardware mode (src/XDK/nv2a_bridge.cpp), so every
+   command counts as done when given. A draw the renderer cannot take is not drawn; the counts
+   say why (report). */
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "d3d_native.h"
 
-extern int (*g_nv2a_native_state)(uint32_t tag, NvGlState *st, NvGlVsState *vs);
-extern int g_nv2a_native_presents;           /* nv2a_pb_exec.c: Swap shows the frame, not FLIP_STALL */
-void nv2a_present(uint32_t show, uint32_t pitch, uint32_t draws);
-
-#define TAG_DRAW     0x7F000000u
 #define SEQ_MAX      0x00FFFFFFu
 
-#define RING 8192                            /* draws not yet reached by the executor */
+#define RING 8192                            /* the draws, by number */
 static NativeDraw *g_ring;
 static uint32_t g_seq;
 
@@ -48,135 +41,6 @@ static uint32_t next_seq(uint32_t *seq)
     return *seq;
 }
 
-/* ---- the executor's side ---- */
-
-/* The NvGlState fields taken from Direct3D: everything but what the executor still adjusts after
-   (widescreen, the HUD); those marked 1 only with a pixel shader whose final combiner it saw */
-typedef struct { uint16_t off, words, ps_only; } Field;
-#define FLD(n, w, ps) { (uint16_t)offsetof(NvGlState, n), w, ps }
-static const Field g_fields[] = {
-    FLD(surf_va, 1, 0), FLD(bpp, 1, 0), FLD(pitch, 1, 0), FLD(width, 1, 0), FLD(height, 1, 0),
-    FLD(surf_has_alpha, 1, 0), FLD(clip_x, 1, 0), FLD(clip_y, 1, 0), FLD(clip_w, 1, 0), FLD(clip_h, 1, 0),
-    FLD(zeta_key, 1, 0), FLD(zmax, 1, 0),
-    FLD(depth_test, 1, 0), FLD(depth_func, 1, 0), FLD(depth_mask, 1, 0),
-    FLD(stencil_test, 1, 0), FLD(stencil_wmask, 1, 0), FLD(stencil_func, 1, 0), FLD(stencil_ref, 1, 0),
-    FLD(stencil_mask, 1, 0), FLD(stencil_fail, 1, 0), FLD(stencil_zfail, 1, 0), FLD(stencil_zpass, 1, 0),
-    FLD(blend_enable, 1, 0), FLD(blend_sfactor, 1, 0), FLD(blend_dfactor, 1, 0), FLD(blend_equation, 1, 0),
-    FLD(blend_color, 1, 0), FLD(color_mask, 1, 0),
-    FLD(cull_enable, 1, 0), FLD(cull_face, 1, 0), FLD(front_face, 1, 0),
-    FLD(poly_offset, 1, 0), FLD(poly_factor, 1, 0), FLD(poly_units, 1, 0),
-    FLD(alpha_test, 1, 0), FLD(alpha_func, 1, 0), FLD(alpha_ref, 1, 0),
-    FLD(fog_color, 4, 0),
-    FLD(rc.color_icw, 8, 0), FLD(rc.alpha_icw, 8, 0), FLD(rc.color_ocw, 8, 0), FLD(rc.alpha_ocw, 8, 0),
-    FLD(rc.factor0, 8, 0), FLD(rc.factor1, 8, 0), FLD(rc.final0, 1, 0), FLD(rc.final1, 1, 0),
-    FLD(rc.final_c0, 1, 1), FLD(rc.final_c1, 1, 1), FLD(rc.control, 1, 0), FLD(rc.other_input, 1, 1),
-    FLD(clip_plane_mode, 1, 1), FLD(ws_box, 1, 0), FLD(sclip_w, 1, 0),
-};
-
-/* The draw's NativeDraw, copied out: the game may be filling the slot for a newer draw */
-static int take(uint32_t tag, NativeDraw *d)
-{
-    const NativeDraw *s = &g_ring[tag % RING];
-    if (!tag || s->tag != tag)
-        return 0;
-    *d = *s;
-    if (s->tag != tag) {
-        g_lost++;
-        return 0;
-    }
-    return 1;
-}
-
-static void vertex_ff(const PortFF *ff, NvGlVsState *vs)
-{
-    static const float ident[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
-    unsigned i;
-    vs->ff.skin_mode = (int32_t)ff->skin;
-    if (ff->matrices) {
-        memcpy(vs->ff.mv[0], ff->mv[0], sizeof vs->ff.mv[0]);
-        if (ff->skin) memcpy(vs->ff.mv[1], ff->mv[1], 3 * sizeof vs->ff.mv[0]);
-        memcpy(vs->ff.composite, ff->composite, sizeof vs->ff.composite);
-        if (ff->inverse == 1) memcpy(vs->ff.inv_mv0, ff->inv_mv0, sizeof ff->inv_mv0);
-    }
-    for (i = 0; i < 4; i++) {
-        vs->ff.texmat_on[i] = ff->texmat_on[i] != 0;
-        if (ff->texmat_on[i] == 1) memcpy(vs->ff.texmat[i], ff->texmat[i], sizeof vs->ff.texmat[i]);
-        vs->ff.texgen[i][0] = (int32_t)ff->texgen[i][0];
-        vs->ff.texgen[i][1] = (int32_t)ff->texgen[i][1];
-        vs->ff.texgen[i][2] = (int32_t)ff->texgen[i][2];
-        memcpy(vs->ff.texplane[i], ident, sizeof ident);
-    }
-    vs->ff.lighting = ff->lighting;
-    if (!ff->lighting)
-        return;
-    memcpy(vs->ff.scene_ambient, ff->scene_ambient, 12);
-    memcpy(vs->ff.emission, ff->emission, 12);
-    vs->ff.mat_alpha = ff->mat_alpha;
-    vs->ff.color_material = ff->color_material;
-    vs->ff.light_enable = ff->enable_mask;
-    vs->ff.specular_on = ff->specular_on;
-    for (i = 0; i < ff->nlights; i++) {
-        memcpy(vs->ff.l_amb[i], ff->l_amb[i], 12);
-        memcpy(vs->ff.l_dif[i], ff->l_dif[i], 12);
-        memcpy(vs->ff.l_spc[i], ff->l_spc[i], 12);
-        vs->ff.l_range[i] = ff->l_range[i];
-        if (((ff->enable_mask >> (2 * i)) & 3) == 1) {
-            memcpy(vs->ff.l_half[i], ff->l_half[i], 12);
-            memcpy(vs->ff.l_dir[i], ff->l_dir[i], 12);
-        } else {
-            memcpy(vs->ff.l_pos[i], ff->l_pos[i], 12);
-            memcpy(vs->ff.l_att[i], ff->l_att[i], 12);
-        }
-    }
-}
-
-/* A draw the executor makes (one the renderer could not take): its state and vertex shader, over
-   the executor's own */
-static int native_state(uint32_t tag, NvGlState *st, NvGlVsState *vs)
-{
-    static NativeDraw d;                     /* the executor's thread only */
-    unsigned i;
-    if (!take(tag, &d) || !d.ok)
-        return 0;
-    for (i = 0; i < sizeof g_fields / sizeof g_fields[0]; i++) {
-        const Field *f = &g_fields[i];
-        if (f->ps_only && !(d.has_ps && st->rc_seen))
-            continue;
-        memcpy((uint8_t *)st + f->off, (const uint8_t *)&d.st + f->off, f->words * 4u);
-    }
-    for (i = 0; i < 4; i++) {
-        NvGlTexture t = d.st.tex[i];
-        if (t.valid && st->tex[i].valid) {   /* what the renderer does not read: the executor's */
-            if (t.normalised) t.pitch = st->tex[i].pitch;
-            if (t.color != 0x0B) t.palette = st->tex[i].palette;
-        }
-        st->tex[i] = t;
-    }
-    if (!vs || d.mode != (uint8_t)vs->mode)
-        return 1;
-    if (d3dn_constants_apply(d.cpos) && vs->consts) {
-        vs->consts = d3dn_constants(&vs->const_gen);
-        vs->const_changed = d3dn_constants_changed;
-    }
-    if (d.mode == NV_GL_VS_PROGRAM) {
-        uint32_t gen;
-        const uint32_t (*p)[4] = d3dn_program(&d, &gen);
-        if (p) {
-            vs->prog = p;
-            vs->nins = (int)d.nins;
-            vs->prog_gen = gen;
-        }
-    } else
-        vertex_ff(&d.ff, vs);
-    vs->fog_enable = d.fog_enable;
-    if (d.fog_enable) {
-        vs->fog_mode = d.fog_mode;
-        vs->fog_param[0] = d.fog_param[0];
-        vs->fog_param[1] = d.fog_param[1];
-    }
-    return 1;
-}
-
 /* A draw's vertex numbers: an indexed draw's indices, a vertex buffer draw's run */
 static int vertex_numbers(const NativeDraw *d, uint32_t *idx, uint32_t max, uint32_t *n)
 {
@@ -198,8 +62,7 @@ lost:
     return 0;
 }
 
-/* A draw, to the renderer now (d3d_draw.c): 1 drawn, or nothing in it to draw; 0 the library
-   pushes it and the executor draws it */
+/* A draw, to the renderer now (d3d_draw.c): 1 drawn, or nothing in it to draw; 0 not drawn */
 static int draw_now(const NativeDraw *d)
 {
     static uint32_t idx[131072];
@@ -231,24 +94,14 @@ static void report(void)
 
 int d3dn_on(void)
 {
-    const char *e;
     if (g_on >= 0)
         return g_on;
-    e = getenv("RECOMP_D3D_NATIVE");
-    g_on = !(e && e[0] == '0');
-    if (g_on) {
-        g_ring = (NativeDraw *)calloc(RING, sizeof(NativeDraw));
-        g_idx = (uint32_t *)malloc(IDX_RING * sizeof(uint32_t));
-        g_up = (uint8_t *)malloc(UP_RING);
-        if (!g_ring || !g_idx || !g_up || !d3dn_vertex_init() || !d3dn_constants_init())
-            g_on = 0;
-    }
-    if (g_on) {
-        g_nv2a_native_state = native_state;
-        g_nv2a_native_presents = 1;
-    }
-    port_log("native: draws, clears and swaps described by Direct3D (%s)\n",
-             g_on ? "RECOMP_D3D_NATIVE=0 for the decoded commands" : "off");
+    g_ring = (NativeDraw *)calloc(RING, sizeof(NativeDraw));
+    g_idx = (uint32_t *)malloc(IDX_RING * sizeof(uint32_t));
+    g_up = (uint8_t *)malloc(UP_RING);
+    g_on = g_ring && g_idx && g_up && d3dn_vertex_init() && d3dn_constants_init();
+    if (!g_on)
+        port_log("native: out of memory, nothing will be drawn\n");
     return g_on;
 }
 
@@ -294,13 +147,12 @@ static NativeDraw *record(void *dev, uint32_t kind, uint32_t prim, uint32_t coun
     return d;
 }
 
-uint32_t __cdecl port_native_draw(void *dev, uint32_t kind, uint32_t prim, uint32_t count, uint32_t start,
-                                  const void *pindex)
+void __cdecl port_native_draw(void *dev, uint32_t kind, uint32_t prim, uint32_t count, uint32_t start,
+                              const void *pindex)
 {
     (void)pindex;
-    if (!d3dn_on())
-        return 0;
-    return TAG_DRAW | record(dev, kind, prim, count, start)->tag;
+    if (d3dn_on())
+        record(dev, kind, prim, count, start);
 }
 
 /* Room in the copy ring for a draw's vertices, in one piece; the copy is the caller's, then
@@ -364,7 +216,7 @@ uint32_t __cdecl port_native_draw_vertices(uint32_t kind, uint32_t count, uint32
 }
 
 /* After SetStateUP: an UP draw's vertices copied here (an indexed one's in index order, so it
-   draws as a run) and drawn; 0 for the library to push them itself */
+   draws as a run) and drawn; 0 not drawn */
 uint32_t __cdecl port_native_draw_up(uint32_t kind, uint32_t count, const void *pindex, const void *data,
                                      uint32_t stride)
 {
@@ -470,7 +322,7 @@ uint32_t __cdecl port_native_end(void)
 
 /* Swap's copy of the frame (present.cpp, SwapCopyBlt), after its SetState: one triangle of three
    vertices, each a position and a texture coordinate (inputs 0 and 9, two floats), drawn with
-   the passthrough program; 1 drawn, 0 the library pushes its own commands */
+   the passthrough program; 1 drawn */
 uint32_t __cdecl port_native_swap_copy(void *dev, const float *v)
 {
     NativeDraw *d;
@@ -497,7 +349,7 @@ const uint8_t *d3dn_up_data(const NativeDraw *d)
     return g_up + d->up_pos % UP_RING;
 }
 
-/* Clear: each rectangle cleared now (clear.cpp); 1 done, 0 the library pushes it (no GPU yet) */
+/* Clear: each rectangle cleared now (clear.cpp); 1 done, 0 not (no GPU) */
 uint32_t __cdecl port_native_clear(void *dev, uint32_t flags, uint32_t color, uint32_t zs, uint32_t rh,
                                    uint32_t rv)
 {
@@ -517,8 +369,7 @@ uint32_t __cdecl port_native_clear(void *dev, uint32_t flags, uint32_t color, ui
     return 1;
 }
 
-/* Swap, when it shows a frame: the render target it is called with, shown now (nv2a_present: held
-   to its 60 Hz slot, then into the window) */
+/* Swap, when it shows a frame: the render target it is called with, shown now (d3d_present.c) */
 void __cdecl port_native_present(void *dev)
 {
     static NvGlState st;
@@ -528,6 +379,6 @@ void __cdecl port_native_present(void *dev)
         report();
     if (!d3dn_state(dev, &st))
         st.surf_va = st.pitch = 0;
-    nv2a_present(st.pitch ? st.surf_va : 0, st.pitch, g_frame_draws);
+    d3dn_present(st.pitch ? st.surf_va : 0, st.pitch, g_frame_draws);
     g_frame_draws = 0;
 }

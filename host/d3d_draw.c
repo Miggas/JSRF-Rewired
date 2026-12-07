@@ -6,12 +6,11 @@
    values (d3d_vertex.c, d3d_constants.c), and the vertex arrays copied as the game stored them
    into the renderer's vertex ring (nv2a_gl_map_native), then nv2a_gl_draw_raw. An indexed draw
    that uses a scattered few of a large buffer's vertices has just those gathered, in the order
-   first used, and its indices renumbered. The executor only keeps the order (the 0x7C tag) and
-   its counts.
+   first used, and its indices renumbered.
 
-   Not yet here: the executor's picture adjustments (widescreen, HUD scale, the menus' depth); the
-   see-through fix is the renderer's own and applies. A draw this cannot take returns why, and the
-   executor draws it as before. Points and lines are not drawn (nor were they by the executor). */
+   Not yet here: the recomp's picture adjustments (widescreen, HUD scale, the menus' depth); the
+   see-through fix is the renderer's own and applies. A draw this cannot take returns why, and is
+   not drawn. Points and lines are not drawn (nor were they by the recomp's executor). */
 #include <stdlib.h>
 #include "d3d_native.h"
 
@@ -120,7 +119,7 @@ static uint32_t triangles(uint32_t prim, const uint32_t *idx, uint32_t n)
             TRI(i, i + 3, i + 2);
         }
         break;
-    default:                                 /* points and lines: the executor's */
+    default:                                 /* points and lines: not drawn */
         break;
     }
 #undef TRI
@@ -205,7 +204,7 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
         need = d->need;
     } else if (d->mode == NV_GL_VS_FF) {
         if (!d->ff.matrices)
-            return D3DN_FF_DIRECT;           /* SetModelView: the executor's matrices */
+            return D3DN_FF_DIRECT;           /* SetModelView: matrices not taken here yet */
         need = d3dn_ff_need(&d->ff);
     } else
         return D3DN_PROGRAM;
@@ -233,7 +232,7 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
         at[i].loc = slots[i];
         if (!(d->has_off & (1u << slots[i]))) {
             if (!((aever >> slots[i]) & 1))
-                return D3DN_FORMAT;          /* slot 0 with nothing: the executor's case */
+                return D3DN_FORMAT;          /* slot 0 with nothing: no position */
             memcpy(cval[i], aval[slots[i]], sizeof cval[i]);
             at[i].type = NV_GL_NAT_CONST;
             at[i].size = 4;

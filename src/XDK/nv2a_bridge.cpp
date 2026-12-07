@@ -1,13 +1,17 @@
 /* port/src/XDK/nv2a_bridge.cpp -- the GPU, as the Xbox's Direct3D library sees it, for the native port.
 
    The library (the decompilation's src/XDK/D3D, built as it is) drives the NV2A through its registers
-   and a push buffer in contiguous memory. Here the registers are a block of ordinary memory at the
-   NV2A's own address (0xFD000000, kept by host/xbox_kernel.cpp), and every access the library makes
-   through REG_RD32/REG_WR32 comes through these hooks:
+   and a push buffer in contiguous memory. Nothing here reads the push buffer: the library hands each
+   draw, clear and swap to the native path (port/host/d3d_native.c), which does it at the call. So
+   the GPU, as the library sees it, has always caught up, which is the library's own null-hardware
+   mode (D3D__NullHardware: from the first kickoff on, KickOff sets GET to PUT, the GPU's time to
+   the last fence and the flip count to the swap count, and writes no register).
 
-   - a write of the channel's PUT runs the push buffer from GET to PUT at once, through the recomp's
-     command decoder and renderer (nv2a_pb_run: xboxrecomp/src/kernel), then sets GET to PUT, as a GPU
-     that has caught up would;
+   The registers are a block of ordinary memory at the NV2A's own address (0xFD000000, kept by
+   host/xbox_kernel.cpp), and every access the library makes through REG_RD32/REG_WR32 comes through
+   these hooks:
+
+   - a write of the channel's PUT (the first kickoff, before the null-hardware mode) sets GET to it;
    - status the library waits on reads as idle (FIFO empty, PGRAPH not busy, the write-combine flush
      done, no interrupt pending);
    - everything else is kept as written.
@@ -18,8 +22,7 @@
 #include "../../jet2/src/XDK/D3D/device.h"
 
 extern "C" void port_log(const char *fmt, ...);
-extern "C" void __cdecl nv2a_pb_run(unsigned int get_va, unsigned int put_va);
-extern "C" void __cdecl xbox_Nv2aSetSemaphoreVA(unsigned int va);
+namespace D3D8 { extern "C" DWORD D3D__NullHardware; }
 
 extern "C" {
 __declspec(dllimport) void WINAPI Sleep(DWORD ms);
@@ -50,23 +53,6 @@ __declspec(dllimport) BOOL WINAPI SwitchToThread(void);
 
 #define NV2A_REGISTERS 0xFD000000u
 #define NV2A_USER      0x00800000u     /* the channels' control pages */
-#define CONTIG_BASE    0x80000000u
-
-static volatile LONG g_running;   // a push buffer run in progress (the vertical blank thread waits)
-
-static void RunPushBuffer(volatile BYTE *control, DWORD put) {
-	DWORD get = *(volatile DWORD *)(control + NV_USER_GET);
-	static int semaphoreSet;
-	if (!semaphoreSet && D3D8::D3D_g_pDevice && D3D8::D3D_g_pDevice->m_pGpuTime) {
-		// the fences the push buffer releases land in the library's GPU time word
-		xbox_Nv2aSetSemaphoreVA((unsigned int)(DWORD)D3D8::D3D_g_pDevice->m_pGpuTime);
-		semaphoreSet = 1;
-	}
-	g_running = 1;
-	if (get != put) nv2a_pb_run(CONTIG_BASE | get, CONTIG_BASE | put);
-	*(volatile DWORD *)(control + NV_USER_GET) = put;
-	g_running = 0;
-}
 
 extern "C" ULONG __stdcall port_nv2a_read32(void *ptr, ULONG addr) {
 	DWORD a = (DWORD)ptr + addr;
@@ -89,7 +75,8 @@ extern "C" void __stdcall port_nv2a_write32(void *ptr, ULONG addr, ULONG val) {
 	DWORD off = a - NV2A_REGISTERS;
 	if (off >= NV2A_USER && off < NV2A_USER + 0x00200000u && (off & 0xFFFF) == NV_USER_PUT) {
 		*(volatile DWORD *)a = val;
-		RunPushBuffer((volatile BYTE *)(a - NV_USER_PUT), val);
+		*(volatile DWORD *)(a - NV_USER_PUT + NV_USER_GET) = val;   // caught up
+		D3D8::D3D__NullHardware = 1;   // and from here on, KickOff says so itself
 		return;
 	}
 	if (off == NV_PFB_WBC) val &= ~NV_PFB_WBC_FLUSH;   // the flush is done at once

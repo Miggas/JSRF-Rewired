@@ -412,6 +412,25 @@ Changes inside `port/jet2/` (all marked `// port:`):
   output goes to `jsrf_port.log` (stdout is given a descriptor first, as a program without a
   console has none).
   Confirmed: no console, the log as before.
+- (2026-12-04) p105: stage 3 step 3, second half: **the executor and the command decoder are out of
+  the build**; nothing reads the push buffer.
+  - The library runs in its own null-hardware mode (`D3D__NullHardware`, set by the bridge at the
+    first kickoff): from then on KickOff sets GET to PUT, the GPU's time to the last fence and the
+    flip count to the swap count, and writes no register. That is the native path's model, every
+    command done at the call, so fences and flips need nothing of ours. (Its one fence without a
+    kickoff, at SwapStart, is followed in the same Swap by SwapFinish's, which kicks off.)
+  - The library still writes its commands into the push buffer (its own code, built as it is);
+    nothing reads them. That goes when Direct3D itself is the port's (Next, 1).
+  - From the executor, moved into the port and tidied: the present (`host/d3d_present.c`: the
+    60 Hz pacing, the read-back and the window) and the texture decoding the renderer asks for
+    (`host/d3d_texels.c`, `nv2a_exec_decode_gl_texture`). The renderer's two widescreen values
+    are shims (no squeeze, no filled sides). `nv2a_pb_exec.c` is back as the recomp has it.
+  - Gone with it: `RECOMP_D3D_NATIVE`, the 0x7F tag and `native_state`, the bridge's push buffer
+    run and semaphore, the F9 draw log (`RECOMP_GL_DRAWLOG`), the executor's flip statistics
+    and frame dumps. A draw the renderer cannot take is not drawn; the minute's counts say why.
+- (2026-12-07) p101-p105 were lost with a workspace (committed, not pushed) and recovered from
+  this plan and the session's edits: each rebuilt build has the same code and data, section by
+  section, as the one tested (Zig 0.13.0).
 
 ## Next
 
@@ -419,8 +438,8 @@ Changes inside `port/jet2/` (all marked `// port:`):
    1. a native draw path (map_native from Direct3D's vertex layout, draw_raw with Direct3D's
       state) run at the 0x7C tag in place of the executor's;
    2. Begin/End, UP draws, the swap's copy and the attributes' current values native;
-   3. a command queue of the port's own to the renderer's thread, fences from it, and the push
-      buffer no longer written;
+   3. done (p103-p105): draws, clears and swaps at the calls, the library in null-hardware mode,
+      the executor out (the push buffer is still written by the library's own code);
    4. the executor's picture adjustments (widescreen, HUD, see-through) moved to the native path.
    - Under the clean-port rule: design the port's renderer interface first (Direct3D-shaped),
      put the OpenGL backend under it, then a native Vulkan backend under the same interface.

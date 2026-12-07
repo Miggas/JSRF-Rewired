@@ -1,5 +1,5 @@
-/* port/host/recomp_shims.c -- what the recomp's renderer (xboxrecomp/src/kernel: nv2a_pb_exec.c,
-   nv2a_render.c, nv2a_rb_gl.c; video/fb_present.c) takes from the rest of the recomp, for the native
+/* port/host/recomp_shims.c -- what the recomp's renderer (xboxrecomp/src/kernel: nv2a_render.c,
+   nv2a_rb_gl.c; video/fb_present.c) takes from the rest of the recomp, for the native
    port: guest memory is the port's own (offset 0: the Xbox's addresses are the program's), and the
    recomp's own menus, marks, photo mode and write-watch are not here (yet). */
 #include <stdint.h>
@@ -7,9 +7,12 @@
 #include <windows.h>
 #include "../../xboxrecomp/src/kernel/xbox_marks.h"
 
+/* the recomp's widescreen (its executor's): none, so no squeeze and no filled sides */
+double nv2a_pb_ws_k(void) { return 1.0; }
+double nv2a_ws_fill_latch(void) { return 0.0; }
+
 /* guest memory */
 ptrdiff_t xbox_GetMemoryOffset(void) { return 0; }
-uint32_t g_xbox_image_lo = 0, g_xbox_image_hi = 0;   /* no title image the GPU could write over */
 
 /* write-watch: off, so texture changes are found by hashing */
 typedef struct { uint32_t count, sum; int ok; } XboxGwMark;
@@ -19,8 +22,7 @@ int  xbox_gw_clean(uint32_t va, uint32_t bytes, XboxGwMark *m) { (void)va; (void
 void xbox_gw_host_write(const void *host, size_t len, int begin) { (void)host; (void)len; (void)begin; }
 void xbox_gw_stats(uint64_t *f, uint64_t *p, uint64_t *m) { if (f) *f = 0; if (p) *p = 0; if (m) *m = 0; }
 
-/* the recomp's frame counter and clock hold */
-void xbox_Nv2aFrameCounterFlip(void) {}
+/* the recomp's clock hold */
 void xbox_HoldClock(int on) { (void)on; }
 volatile LONG g_xbox_game_held;
 void (*g_thread_watch_hook)(const char *name);
@@ -52,7 +54,7 @@ int g_xbox_timer_big;
 volatile float g_xbox_sun_vis;
 volatile unsigned g_xbox_sun_vis_tick;
 volatile float g_xbox_sunspot[3];
-volatile unsigned g_xbox_sunspot_tick, g_xbox_sunspot_tex;
+volatile unsigned g_xbox_sunspot_tick;
 
 /* SDL2's MinGW build probes large stack frames with libgcc's ___chkstk_ms (zig provides only
    _chkstk): touch each 4 KB page below esp down to esp - eax, keeping every register */

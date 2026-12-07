@@ -1,0 +1,75 @@
+/* port/host/d3d_present.c -- showing a finished frame (Swap, d3d_native.c).
+
+   The frame waits for its 60 Hz slot first, so frames reach the screen evenly spaced, not whenever
+   each one's work ended (RECOMP_FPS_CAP: another rate, 0 for none). Then the renderer reads it back
+   (nv2a_gl_present: asynchronous, so what comes back is the frame the previous present started
+   reading) and the window shows it. Taken from the recomp's executor (nv2a_pb_exec.c, FLIP_STALL),
+   which the port does not build. */
+#include <windows.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "d3d_native.h"
+
+void xbox_FramebufferWindowSet(uint32_t fb_va, uint32_t pitch);
+void xbox_FramebufferWindowPresent(uint32_t fb_va, uint32_t pitch);
+void xbox_FramebufferWindowFrameStats(uint32_t draws);
+void nv2a_gl_quit_hold(void);
+void nv2a_gl_prebuild_hold(void);
+
+/* Held until the frame's slot: sleeping in 1 ms steps while 2 ms or more are left, then yielding */
+static void pace(void)
+{
+    static int cap = -1;
+    static LARGE_INTEGER freq, next;
+    LARGE_INTEGER now;
+    long long period;
+    if (cap < 0) {
+        const char *e = getenv("RECOMP_FPS_CAP");
+        cap = e ? atoi(e) : 60;
+        QueryPerformanceFrequency(&freq);
+        timeBeginPeriod(1);
+        if (cap > 0)
+            fprintf(stderr, "[GPU] frame rate capped at %d (RECOMP_FPS_CAP)\n", cap);
+    }
+    if (cap <= 0)
+        return;
+    period = freq.QuadPart / cap;
+    QueryPerformanceCounter(&now);
+    if (!next.QuadPart || now.QuadPart > next.QuadPart + 2 * period) {
+        next.QuadPart = now.QuadPart + period;   /* the first frame, or far behind: start over */
+        return;
+    }
+    while (now.QuadPart < next.QuadPart) {
+        if ((next.QuadPart - now.QuadPart) * 1000 / freq.QuadPart >= 2)
+            Sleep(1);
+        else
+            SwitchToThread();
+        QueryPerformanceCounter(&now);
+    }
+    next.QuadPart += period;
+}
+
+void d3dn_present(uint32_t surf_va, uint32_t pitch, uint32_t draws)
+{
+    static uint32_t last_pitch;
+    uint32_t show = surf_va, show_pitch = pitch;
+    pace();
+    xbox_FramebufferWindowFrameStats(draws);
+    if (nv2a_gl_active()) {
+        uint32_t got = show ? nv2a_gl_present(show) : 0;
+        if (got && got != show)
+            show_pitch = last_pitch ? last_pitch : pitch;   /* the previous frame's */
+        show = got;
+        nv2a_gl_end_frame();
+        nv2a_gl_idle(draws);                 /* shaders built ahead, on light frames */
+    }
+    if (show) {
+        xbox_FramebufferWindowSet(show, show_pitch);
+        xbox_FramebufferWindowPresent(show, show_pitch);
+    }
+    last_pitch = pitch;
+    if (nv2a_gl_active()) {
+        nv2a_gl_prebuild_hold();             /* the shaders known from earlier runs, built first */
+        nv2a_gl_quit_hold();                 /* the quit window */
+    }
+}
