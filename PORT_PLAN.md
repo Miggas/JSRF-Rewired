@@ -377,6 +377,19 @@ Changes inside `port/jet2/` (all marked `// port:`):
   Begin/End and the swap's copy.
   Confirmed: looks right; at the 0x7C tag every draw drawn natively (1,454,339) or with no
   triangle (83,051, points and lines), none handed back.
+- (2026-12-03) p102: stage 3 step 2, the executor's last draws native.
+  - Begin/End: after Begin's SetState the native path takes the bracket (`port_native_begin`);
+    inside it SetVertexData2f/4f go to the constant log only, and each position adds a vertex
+    of every input the draw reads at its current value, kept on the game's thread
+    (`d3dn_attributes_now`). End copies them into the UP ring as interleaved float4s and pushes
+    the 0x7C tag; nothing else of the bracket is pushed.
+  - The swap's copy: SwapCopyBlt's three vertices (position and texture coordinate) go to
+    `port_native_swap_copy`, drawn with the passthrough program; its commands give way to the
+    0x7C tag.
+  - `d3d_native.c`: `record` (a new draw), `up_room`/`up_done` (the UP ring), shared by the UP
+    draws, Begin/End and the swap's copy.
+  The executor now draws nothing; it still keeps the order, clears, flips and fences.
+  Confirmed: everything looks as before (title, menus, play).
 
 ## Next
 

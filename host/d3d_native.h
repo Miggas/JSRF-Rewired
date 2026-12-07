@@ -86,7 +86,7 @@ static inline float F(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
 
 /* One draw as Direct3D describes it, taken at the game's call */
 typedef struct {
-    uint32_t tag, kind;              /* kind: 1 DrawVerticesUP ... 5 Begin (draw.cpp) */
+    uint32_t tag, kind;              /* kind: 1 DrawVerticesUP ... 5 Begin (draw.cpp), 6 the swap's copy */
     int      ok, has_ps;
     NvGlState st;                    /* d3d_state.c */
     /* the vertex side (d3d_vertex.c) */
@@ -125,6 +125,7 @@ int  d3dn_constants_apply(uint32_t upto);           /* the executor's: 0 when th
 const float *d3dn_constants(uint32_t *gen);         /* the 192 constants */
 int  d3dn_constants_changed(uint32_t since, uint32_t *lo, uint32_t *hi);
 const float (*d3dn_attributes(uint32_t *ever))[4];  /* the 16 attributes' values */
+const float (*d3dn_attributes_now(void))[4];        /* the game's thread: as set so far */
 
 /* d3d_draw.c: D3DN_DRAWN or D3DN_EMPTY (no triangle: nothing to draw), or why the executor draws it */
 enum { D3DN_DRAWN, D3DN_NO_GPU, D3DN_CXT_WRITE, D3DN_PROGRAM, D3DN_FF_DIRECT,

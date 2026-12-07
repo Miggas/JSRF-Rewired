@@ -25,6 +25,8 @@ static uint32_t g_gen[192];
 static uint32_t g_now = 0x80000000u;        /* far from the executor's own generations: a program
                                                moving between the two is sent all of them */
 static uint32_t g_aever;                    /* the attributes given a value so far */
+static float g_now_attr[16][4];             /* the attributes' values as the game has set them
+                                               (the game's thread: Begin/End's vertices) */
 static int g_overrun;
 
 int d3dn_constants_init(void)
@@ -32,7 +34,7 @@ int d3dn_constants_init(void)
     int a;
     g_log = (uint32_t *)malloc(CLOG * sizeof(uint32_t));
     for (a = 0; a < 16; a++)
-        g_img[192 + a][3] = 1.0f;           /* as the GPU resets them */
+        g_img[192 + a][3] = g_now_attr[a][3] = 1.0f;   /* as the GPU resets them */
     return g_log != NULL;
 }
 
@@ -49,6 +51,14 @@ void __cdecl port_native_constants(uint32_t first, const void *data, uint32_t n)
     for (i = 0; i < n; i++)
         g_log[(p + 1 + i) & (CLOG - 1)] = w[i];
     g_put = p + 1 + n;
+    for (i = 0; i < n; i++)
+        if (first + i >= 192 * 4)
+            memcpy(&g_now_attr[0][0] + (first + i - 192 * 4), &w[i], 4);
+}
+
+const float (*d3dn_attributes_now(void))[4]
+{
+    return (const float (*)[4])g_now_attr;
 }
 
 uint32_t d3dn_constants_mark(void)

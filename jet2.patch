@@ -1211,7 +1211,7 @@ index c50345f..79986ab 100644
 @@ -512,0 +525 @@ inline ULONG REG_RD32(VOID *Ptr, ULONG Addr)
 +#endif
 diff --git a/src/XDK/D3D/draw.cpp b/src/XDK/D3D/draw.cpp
-index 1ed6015..77f7b9e 100644
+index 1ed6015..acbc553 100644
 --- a/src/XDK/D3D/draw.cpp
 +++ b/src/XDK/D3D/draw.cpp
 @@ -26,0 +27,59 @@ using D3D::XMETAL_StartPushCount;
@@ -1306,29 +1306,79 @@ index 1ed6015..77f7b9e 100644
 +    PORT_NATIVE_DRAW(4, PrimitiveType, VertexCount, 0, pIndexData);   // port: the native path (above)
 @@ -405,0 +472 @@ void WINAPI D3DDevice_DrawIndexedVertices(
 +    PORT_NATIVE_VERTICES(4, VertexCount, 0, pIndexData);   // port: the native path (above)
-@@ -515,0 +583,6 @@ void WINAPI SetState();
+@@ -515,0 +583,12 @@ void WINAPI SetState();
 +#ifdef JSRF_PORT
 +// port: a vertex attribute's current value goes into the native path's constant log too, after
 +// the 192 constants (port/host/d3d_native.c)
 +extern "C" void __cdecl port_native_constants(DWORD firstDword, const void *pData, DWORD dwords);
 +#define PORT_ATTR_DWORD(attr) (192 * 4 + (attr) * 4)
++// ...and inside a Begin/End bracket the native path takes, each value given goes to it alone, a
++// position adding a vertex; End pushes the NO_OPERATION tag that carries the draw's number
++extern "C" DWORD __cdecl port_native_begin(void);
++extern "C" DWORD __cdecl port_native_vertex_data(INT Register);
++extern "C" DWORD __cdecl port_native_end(void);
++static BOOL s_PortBracket;
 +#endif
-@@ -531,0 +605,6 @@ void WINAPI D3DDevice_SetVertexData2f(
+@@ -526,0 +606,8 @@ void WINAPI D3DDevice_SetVertexData2f(
 +#ifdef JSRF_PORT
 +    {
 +        float v[4] = { a, b, 0.0f, 1.0f };   // the GPU's reading of a two-component value
 +        port_native_constants(PORT_ATTR_DWORD(Register < 0 ? 0 : Register), v, 4);
++        if (port_native_vertex_data(Register))
++            return;
 +    }
 +#endif
-@@ -556,0 +636,6 @@ void WINAPI D3DDevice_SetVertexData4f(
+@@ -545,0 +633,8 @@ void WINAPI D3DDevice_SetVertexData4f(
 +#ifdef JSRF_PORT
 +    {
 +        float v[4] = { a, b, c, d };
 +        port_native_constants(PORT_ATTR_DWORD(Register < 0 ? 0 : Register), v, 4);
++        if (port_native_vertex_data(Register))
++            return;
 +    }
 +#endif
-@@ -564,0 +650 @@ void WINAPI D3DDevice_Begin(
+@@ -564,0 +660 @@ void WINAPI D3DDevice_Begin(
 +    PORT_NATIVE_DRAW(5, PrimitiveType, 0, 0, NULL);   // port: the native path (above)
+@@ -569 +665,6 @@ void WINAPI D3DDevice_Begin(
+-    DWORD *pPush = pDevice->StartPush();
++#ifdef JSRF_PORT
++    s_PortBracket = port_native_begin();
++    if (!s_PortBracket)
++#endif
++    {
++        DWORD *pPush = pDevice->StartPush();
+@@ -571 +672 @@ void WINAPI D3DDevice_Begin(
+-    Push1V(pPush, NV097_SET_BEGIN_END, PrimitiveType);
++        Push1V(pPush, NV097_SET_BEGIN_END, PrimitiveType);
+@@ -573 +674,2 @@ void WINAPI D3DDevice_Begin(
+-    pDevice->EndPush(pPush + 2);
++        pDevice->EndPush(pPush + 2);
++    }
+@@ -586 +688,16 @@ void WINAPI D3DDevice_End()
+-    DWORD *pPush = pDevice->StartPush();
++#ifdef JSRF_PORT
++    if (s_PortBracket)
++    {
++        DWORD tag = port_native_end();
++        s_PortBracket = FALSE;
++        if (tag)
++        {
++            DWORD *pPush = pDevice->StartPush();
++            Push1V(pPush, 0x0100, tag);   // NV097_NO_OPERATION
++            pDevice->EndPush(pPush + 2);
++        }
++    }
++    else
++#endif
++    {
++        DWORD *pPush = pDevice->StartPush();
+@@ -588 +705 @@ void WINAPI D3DDevice_End()
+-    Push1V(pPush, NV097_SET_BEGIN_END, NV097_SET_BEGIN_END_OP_END);
++        Push1V(pPush, NV097_SET_BEGIN_END, NV097_SET_BEGIN_END_OP_END);
+@@ -590 +707,2 @@ void WINAPI D3DDevice_End()
+-    pDevice->EndPush(pPush + 2);
++        pDevice->EndPush(pPush + 2);
++    }
 diff --git a/src/XDK/D3D/dxgcreate.cpp b/src/XDK/D3D/dxgcreate.cpp
 index eb01ad0..52eea58 100644
 --- a/src/XDK/D3D/dxgcreate.cpp
@@ -1724,16 +1774,35 @@ index b1636a3..388f834 100644
 +#endif
 +bool __stdcall IsCompressedD3DFORMAT(
 diff --git a/src/XDK/D3D/present.cpp b/src/XDK/D3D/present.cpp
-index beb6965..46f3b3b 100644
+index beb6965..70561bc 100644
 --- a/src/XDK/D3D/present.cpp
 +++ b/src/XDK/D3D/present.cpp
-@@ -675,0 +676,5 @@ __forceinline void SwapStart(CDevice *pDevice)
+@@ -394,0 +395,5 @@ static void SwapRestoreSurfaces(CDevice *pDevice)
++#ifdef JSRF_PORT
++// port: the native path draws the copy (port/host/d3d_native.c) from its three vertices; the
++// commands written for it give way to the NO_OPERATION tag that carries its number
++extern "C" DWORD __cdecl port_native_swap_copy(void *pDevice, const float *pVertices);
++#endif
+@@ -398,0 +404,3 @@ static void SwapCopyBlt(CDevice *pDevice)
++#ifdef JSRF_PORT
++    volatile DWORD *pStart = pPush;
++#endif
+@@ -455,0 +464,8 @@ static void SwapCopyBlt(CDevice *pDevice)
++#ifdef JSRF_PORT
++    if (DWORD tag = port_native_swap_copy(pDevice, pVertices))
++    {
++        Push1V((DWORD *)pStart, 0x0100, tag);   // NV097_NO_OPERATION
++        pPush = pStart + 2;
++    }
++#endif
++
+@@ -675,0 +692,5 @@ __forceinline void SwapStart(CDevice *pDevice)
 +#ifdef JSRF_PORT
 +// port: the native path's flips (port/host/d3d_native.c): the frame this Swap shows, kept under a
 +// number the NO_OPERATION tag ahead of the swap's methods carries (as draw.cpp does).
 +extern "C" DWORD __cdecl port_native_flip(void *pDevice);
 +#endif
-@@ -681,0 +687,12 @@ DWORD WINAPI D3DDevice_Swap(
+@@ -681,0 +703,12 @@ DWORD WINAPI D3DDevice_Swap(
 +#ifdef JSRF_PORT
 +    {
 +        DWORD tag = port_native_flip(pDevice);

@@ -363,14 +363,11 @@ void __cdecl port_native_bump_env(uint32_t unit, uint32_t first, const uint32_t 
         g_bump[unit][first + i] = v[i];
 }
 
-uint32_t __cdecl port_native_draw(void *dev, uint32_t kind, uint32_t prim, uint32_t count, uint32_t start,
-                                  const void *pindex)
+/* A new draw in the ring, with the device's state as it is now */
+static NativeDraw *record(void *dev, uint32_t kind, uint32_t prim, uint32_t count, uint32_t start)
 {
     NativeDraw *d;
     uint32_t seq;
-    (void)pindex;
-    if (!d3dn_on())
-        return 0;
     g_draws++;
     seq = next_seq(&g_seq);
     d = &g_ring[seq % RING];
@@ -386,11 +383,40 @@ uint32_t __cdecl port_native_draw(void *dev, uint32_t kind, uint32_t prim, uint3
     d->first = start;
     d->taken = 0;
     d->tag = seq;
-    return TAG_DRAW | seq;
+    return d;
 }
 
-/* After SetStateVB: the draw's vertex numbers kept here, for the library to push the 0x7C tag in
-   place of BEGIN_END and the indices; 0 to push them itself */
+uint32_t __cdecl port_native_draw(void *dev, uint32_t kind, uint32_t prim, uint32_t count, uint32_t start,
+                                  const void *pindex)
+{
+    (void)pindex;
+    if (!d3dn_on())
+        return 0;
+    return TAG_DRAW | record(dev, kind, prim, count, start)->tag;
+}
+
+/* Room in the copy ring for a draw's vertices, in one piece; the copy is the caller's, then
+   up_done */
+static uint8_t *up_room(NativeDraw *d, uint32_t bytes)
+{
+    uint32_t p = g_up_put;
+    if ((p % UP_RING) + bytes > UP_RING)
+        p += UP_RING - p % UP_RING;          /* to the start: one piece */
+    d->up_pos = p;
+    return g_up + p % UP_RING;
+}
+
+/* The copy made: the draw takes its vertices from it, a run from 0 */
+static void up_done(NativeDraw *d, uint32_t count, uint32_t bytes)
+{
+    g_up_put = d->up_pos + bytes;
+    d->up = 1;
+    d->layout = 2;
+    d->first = 0;
+    d->count = count;
+    d->taken = 1;
+}
+
 /* What the draw takes after the library's state flush */
 static void after_state(NativeDraw *d)
 {
@@ -436,7 +462,7 @@ uint32_t __cdecl port_native_draw_up(uint32_t kind, uint32_t count, const void *
                                      uint32_t stride)
 {
     NativeDraw *d;
-    uint32_t i, bytes, p;
+    uint32_t i, bytes;
     uint8_t *dst;
     if (g_on <= 0)
         return 0;
@@ -445,26 +471,116 @@ uint32_t __cdecl port_native_draw_up(uint32_t kind, uint32_t count, const void *
     if (d->tag != g_seq || d->kind != kind || d->layout != 1 || !count || count > 131072u
             || !data || !stride || stride > 255 || bytes > UP_CHUNK || (kind == 2 && !pindex))
         return 0;
-    p = g_up_put;
-    if ((p % UP_RING) + bytes > UP_RING)
-        p += UP_RING - p % UP_RING;          /* to the start: one piece */
-    dst = g_up + p % UP_RING;
+    dst = up_room(d, bytes);
     if (kind == 1)
         memcpy(dst, data, bytes);
     else
         for (i = 0; i < count; i++)
             memcpy(dst + i * stride, (const uint8_t *)data + ((const uint16_t *)pindex)[i] * stride, stride);
-    g_up_put = p + bytes;
     for (i = 0; i < 16; i++)
         d->fmt[i] = (d->fmt[i] & 0xFF) | (stride << 8);
-    d->up = 1;
-    d->up_pos = p;
-    d->layout = 2;
-    d->first = 0;
-    d->count = count;
     after_state(d);
-    d->taken = 1;
+    up_done(d, count, bytes);
     return TAG_VERTICES | g_seq;
+}
+
+/* Begin/End: after Begin's SetState the native path takes the bracket (1), and the library pushes
+   nothing until End. Each position given (SetVertexData*, register -1) is a vertex of every input
+   the draw reads, at its current value; at End they are copied like an UP draw's, interleaved
+   float4s, and End pushes the 0x7C tag (port_native_end) */
+#define BRACKET_MAX 4096                     /* vertices; at most 15 inputs: within UP_CHUNK */
+static uint8_t g_bv[BRACKET_MAX * 15 * 16];
+static uint8_t g_bslot[16];
+static uint32_t g_bk, g_bn;
+static int g_bracket;
+
+uint32_t __cdecl port_native_begin(void)
+{
+    NativeDraw *d;
+    uint32_t need, i;
+    if (g_on <= 0)
+        return 0;
+    d = &g_ring[g_seq % RING];
+    if (d->tag != g_seq || d->kind != 5)
+        return 0;
+    after_state(d);
+    need = d->mode == NV_GL_VS_FF ? d3dn_ff_need(&d->ff) : d->need;
+    for (g_bk = 0, i = 0; i < 16; i++)
+        if ((need >> i) & 1)
+            g_bslot[g_bk++] = (uint8_t)i;
+    if (!g_bk || g_bk > 15)
+        return 0;
+    g_bn = 0;
+    g_bracket = 1;
+    return 1;
+}
+
+/* A value given inside a bracket the native path holds (in the constant log already): 1, the
+   library pushes nothing; a position adds the vertex */
+uint32_t __cdecl port_native_vertex_data(int32_t reg)
+{
+    const float (*now)[4];
+    uint32_t k;
+    if (!g_bracket)
+        return 0;
+    if (reg < 0) {
+        if (g_bn < BRACKET_MAX) {
+            now = d3dn_attributes_now();
+            for (k = 0; k < g_bk; k++)
+                memcpy(g_bv + (g_bn * g_bk + k) * 16, now[g_bslot[k]], 16);
+        }
+        g_bn++;
+    }
+    return 1;
+}
+
+uint32_t __cdecl port_native_end(void)
+{
+    NativeDraw *d;
+    uint32_t i, stride = g_bk * 16, bytes = g_bn * stride;
+    if (!g_bracket)
+        return 0;
+    g_bracket = 0;
+    d = &g_ring[g_seq % RING];
+    if (d->tag != g_seq || d->kind != 5 || !g_bn)
+        return 0;
+    if (g_bn > BRACKET_MAX) {
+        port_log("native: a Begin/End draw of %u vertices, more than %u: not drawn\n", g_bn, BRACKET_MAX);
+        return 0;
+    }
+    d->has_off = 0;
+    for (i = 0; i < 16; i++)
+        d->fmt[i] = SIZEANDTYPE_DISABLED;
+    for (i = 0; i < g_bk; i++) {
+        d->fmt[g_bslot[i]] = 0x42 | (stride << 8);   /* float, 4 */
+        d->off[g_bslot[i]] = i * 16;
+        d->has_off |= 1u << g_bslot[i];
+    }
+    memcpy(up_room(d, bytes), g_bv, bytes);
+    up_done(d, g_bn, bytes);
+    return TAG_VERTICES | g_seq;
+}
+
+/* Swap's copy of the frame (present.cpp, SwapCopyBlt), after its SetState: one triangle of three
+   vertices, each a position and a texture coordinate (inputs 0 and 9, two floats), drawn with
+   the passthrough program; the library pushes the 0x7C tag in place of its own commands */
+uint32_t __cdecl port_native_swap_copy(void *dev, const float *v)
+{
+    NativeDraw *d;
+    uint32_t i;
+    if (!d3dn_on())
+        return 0;
+    d = record(dev, 6, 5, 3, 0);
+    after_state(d);
+    d->has_off = (1u << 0) | (1u << 9);
+    for (i = 0; i < 16; i++)
+        d->fmt[i] = SIZEANDTYPE_DISABLED;
+    d->fmt[0] = d->fmt[9] = 0x22 | (16u << 8);    /* float, 2 */
+    d->off[0] = 0;
+    d->off[9] = 8;
+    memcpy(up_room(d, 48), v, 48);
+    up_done(d, 3, 48);
+    return TAG_VERTICES | d->tag;
 }
 
 const uint8_t *d3dn_up_data(const NativeDraw *d)
