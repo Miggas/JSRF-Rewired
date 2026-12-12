@@ -444,9 +444,18 @@ Changes inside `port/jet2/` (all marked `// port:`):
   primitive, count, pipeline and program size, render target and depth surface, textures, and
   depth, bias, blend, stencil, alpha and cull state, and why it was not drawn; clears and swaps
   between them. No z or w ranges: the executor's CPU transform is gone.
- (committed, not pushed) and recovered from
+- (2026-12-07) p101-p105 were lost with a workspace (committed, not pushed) and recovered from
   this plan and the session's edits: each rebuilt build has the same code and data, section by
   section, as the one tested (Zig 0.13.0).
+- (2026-12-07) Open: a crash in Professor K's cut scene after the tutorial, reported once (p105,
+  another user): `CPlayer::DrawPlayer` (PlayerHelpers.cpp:1080) wrote through a model pointer
+  that held a float (0x445d26ec), though the same lookup had worked earlier in the call. Cause
+  not found; not reproduced. Next time: log the player's model index and table in event scenes.
+- (2026-12-12) p107 reverted (the next build is p108): exports for dual-GPU laptops
+  (`NvOptimusEnablement`, `AmdPowerXpressRequestHighPerformance`) and a message box without
+  OpenGL 3.3, tried on a 2012 laptop (GT 640M, 2nd-generation Core i3, whose Intel HD 2000/3000
+  has no OpenGL 3.3). Old laptops are not a target for now. Seen: without OpenGL 3.3 the port
+  shows a black window, the renderer's software rasteriser having nothing to feed it since p105.
 
 ## Next
 
