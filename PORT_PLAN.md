@@ -466,6 +466,15 @@ Changes inside `port/jet2/` (all marked `// port:`):
   button tie (the recomp's v207b stored the menus' depth over the whole range); and the buttons
   are lit with no normal array (the recomp's v313s faced such a batch to the viewer), where the
   port takes an attribute value once ever set.
+  Tested: `RECOMP_GL_WDEPTH=0` changes nothing, so not the near band's precision; every lit
+  draw on both menus has a normal array, so not a stale normal. Seen in the log: the graffiti
+  menu draws its buttons (2-21) and two pairs of icon parts (26-29) fixed-function and lit, and
+  two more pairs (22-25) with a 12-instruction vertex program; every draw is drawn; blending is
+  on (source alpha). (p109's mode names were one off: "program" was fixed function.)
+- (2026-12-12) p110, diagnostic: the F9 log's mode names corrected; each draw's cull face and front
+  face; a lit draw's colour material, material alpha and its colour's source (array, a value set
+  earlier, or none). Two switches for one test each, to be removed: `RECOMP_DBG_NO_CULL=1` (no
+  culling), `RECOMP_DBG_NO_LIGHT=1` (fixed function unlit).
 
 ## Next
 

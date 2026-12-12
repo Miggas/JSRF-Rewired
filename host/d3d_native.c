@@ -31,9 +31,9 @@ static const char *const g_why_name[D3DN_WHY] = { "drawn", "no GPU", "constant w
 /* The draw log's line for a draw: what it is and the state it is drawn with */
 static void log_draw(const NativeDraw *d, int why, uint32_t n)
 {
-    static const char *const mode[] = { "fixed", "program", "?", "passthrough" };
+    static const char *const mode[] = { "?", "fixed", "program", "passthrough" };   /* NV_GL_VS_FF 1, _PROGRAM 2 */
     const NvGlState *s = &d->st;
-    char b[640];
+    char b[1024];
     int o, t;
     o = snprintf(b, sizeof b, "[DRAWLOG] %5u: kind %u prim %u n %u %s", g_log_n, d->kind, d->prim, n,
                  mode[d->mode & 3]);
@@ -42,13 +42,21 @@ static void log_draw(const NativeDraw *d, int why, uint32_t n)
     else if (d->ff.lighting) {               /* lit: where its normal comes from */
         uint32_t ever;
         const float (*a)[4] = d3dn_attributes(&ever);
-        o += snprintf(b + o, sizeof b - (size_t)o, " lit (lights %X)", d->ff.enable_mask);
+        o += snprintf(b + o, sizeof b - (size_t)o, " lit (lights %X, colour material %X, alpha %g)",
+                      d->ff.enable_mask, d->ff.color_material, d->ff.mat_alpha);
         if (d->has_off & 4u)
             o += snprintf(b + o, sizeof b - (size_t)o, " normal array");
         else if (ever & 4u)
             o += snprintf(b + o, sizeof b - (size_t)o, " normal set %g %g %g", a[2][0], a[2][1], a[2][2]);
         else
             o += snprintf(b + o, sizeof b - (size_t)o, " normal none");
+        if (d->has_off & 8u)
+            o += snprintf(b + o, sizeof b - (size_t)o, ", colour array");
+        else if (ever & 8u)
+            o += snprintf(b + o, sizeof b - (size_t)o, ", colour set %g %g %g %g", a[3][0], a[3][1], a[3][2],
+                          a[3][3]);
+        else
+            o += snprintf(b + o, sizeof b - (size_t)o, ", colour none");
     }
     o += snprintf(b + o, sizeof b - (size_t)o, " | rt %08X %ux%u z %08X", s->surf_va, s->width, s->height,
                   s->zeta_key);
@@ -58,10 +66,11 @@ static void log_draw(const NativeDraw *d, int why, uint32_t n)
                           s->tex[t].color, s->tex[t].width, s->tex[t].height);
     o += snprintf(b + o, sizeof b - (size_t)o,
                   " | depth %u func %u write %u bias %u | blend %u %u %u | stencil %u func %u ref %u"
-                  " | alpha %u func %u ref %u | cull %u | %s\n",
+                  " | alpha %u func %u ref %u | cull %u face %X front %X | %s\n",
                   s->depth_test, s->depth_func, s->depth_mask, s->poly_offset, s->blend_enable,
                   s->blend_sfactor, s->blend_dfactor, s->stencil_test, s->stencil_func, s->stencil_ref,
-                  s->alpha_test, s->alpha_func, s->alpha_ref, s->cull_enable, g_why_name[why]);
+                  s->alpha_test, s->alpha_func, s->alpha_ref, s->cull_enable, s->cull_face, s->front_face,
+                  g_why_name[why]);
     port_log("%s", b);
     g_log_n++;
     if (!--g_log_left)

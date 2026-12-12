@@ -292,6 +292,13 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     st.surf_host = (uint8_t *)gm + st.surf_va;
     st.zdirect_off = 0;
     st.screen_space = d->mode == 3;          /* positions already on the screen: drawn flat */
+    {   /* diagnostic switches (the graffiti menu's icons): no culling, no lighting */
+        static int no_cull = -1;
+        if (no_cull < 0)
+            no_cull = getenv("RECOMP_DBG_NO_CULL") && getenv("RECOMP_DBG_NO_CULL")[0] == '1';
+        if (no_cull)
+            st.cull_enable = 0;
+    }
     memset(&vs, 0, sizeof vs);
     vs.mode = d->mode == 3 ? NV_GL_VS_PROGRAM : d->mode;
     vs.present = present;
@@ -305,7 +312,14 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
         vs.prog = d3dn_program(d, &vs.prog_gen);
         vs.nins = (int)d->nins;
     } else
+    {
+        static int no_light = -1;
         vs_ff(&d->ff, &vs);
+        if (no_light < 0)
+            no_light = getenv("RECOMP_DBG_NO_LIGHT") && getenv("RECOMP_DBG_NO_LIGHT")[0] == '1';
+        if (no_light)
+            vs.ff.lighting = 0;
+    }
     nv2a_gl_draw_raw(&st, &vs, slots, k, g_tri, m);
     *tris = m / 3;
     return D3DN_DRAWN;
