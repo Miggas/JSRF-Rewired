@@ -504,6 +504,7 @@ Changes inside `port/jet2/` (all marked `// port:`):
   executor passes 0). Gameplay programs are unchanged; a GPU without fp64 keeps the old ones;
   `RECOMP_GL_EXACT_VSH=0` turns it off. Both variants checked with glslangValidator. p112's dump
   removed. Fixed function is left as it is (it rounds the same way, but works here).
+  Tested: fixed; every graffiti menu icon shows, selected or not.
 
 ## Next
 
