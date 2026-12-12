@@ -11,6 +11,7 @@
    Not yet here: the recomp's picture adjustments (widescreen, HUD scale, the menus' depth); the
    see-through fix is the renderer's own and applies. A draw this cannot take returns why, and is
    not drawn. Points and lines are not drawn (nor were they by the recomp's executor). */
+#include <stdio.h>
 #include <stdlib.h>
 #include "d3d_native.h"
 
@@ -124,6 +125,43 @@ static uint32_t triangles(uint32_t prim, const uint32_t *idx, uint32_t n)
     }
 #undef TRI
     return m;
+}
+
+/* Diagnostic: one draw into the F9 dump (d3d_native.c), for working out its screen depth offline */
+static void dump_draw(FILE *f, const NativeDraw *d, const uint32_t (*prog)[4], uint32_t used, uint32_t k,
+                      const NvGlNatAttr *at, const float (*cval)[4], uint32_t ns, const uint8_t *const *src,
+                      const uint32_t *str)
+{
+    static unsigned long n;
+    uint32_t i, j;
+    fprintf(f, "draw %lu mode %u prim %u count %u used %u bg_far %u\n", n++, d->mode, d->prim, d->count, used,
+            d3dn_menu_screen() ? 2u : 0u);
+    if (prog) {
+        const float *c = d3dn_constants(NULL);
+        fprintf(f, "program %u\n", d->nins);
+        for (i = 0; i < d->nins; i++)
+            fprintf(f, "  %08X %08X %08X %08X\n", prog[i][0], prog[i][1], prog[i][2], prog[i][3]);
+        for (i = 0; i < 192; i++)
+            if (c[4 * i] != 0.0f || c[4 * i + 1] != 0.0f || c[4 * i + 2] != 0.0f || c[4 * i + 3] != 0.0f)
+                fprintf(f, "  c%u %.9g %.9g %.9g %.9g\n", i, c[4 * i], c[4 * i + 1], c[4 * i + 2], c[4 * i + 3]);
+    } else {
+        fprintf(f, "composite");
+        for (i = 0; i < 16; i++)
+            fprintf(f, " %.9g", d->ff.composite[i]);
+        fprintf(f, "\n");
+    }
+    for (i = 0; i < k; i++)
+        fprintf(f, "  input %u type %u size %u stream %u at %u", at[i].loc, at[i].type, at[i].size, at[i].stream,
+                at[i].rel);
+    fprintf(f, "\n");
+    for (i = 0; i < k; i++)
+        if (at[i].type == NV_GL_NAT_CONST)
+            fprintf(f, "  value %u %.9g %.9g %.9g %.9g\n", at[i].loc, cval[i][0], cval[i][1], cval[i][2], cval[i][3]);
+    for (i = 0; i < ns; i++) {
+        fprintf(f, "stream %u stride %u\n", i, str[i]);
+        for (j = 0; j < used * str[i]; j++)
+            fprintf(f, "%02X%s", src[i][j], (j + 1) % str[i] ? "" : "\n");
+    }
 }
 
 static void vs_ff(const PortFF *ff, NvGlVsState *vs)
@@ -284,6 +322,8 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
         else
             src[i] = gather(base + boff[i], str[i], ext[i], used, &gat);
     }
+    if (d3dn_dump())
+        dump_draw((FILE *)d3dn_dump(), d, prog, used, k, at, (const float (*)[4])cval, ns, src, str);
     if (!nv2a_gl_map_native(k, at, (const float (*)[4])cval, ns, src, len, str))
         return D3DN_RING;
 

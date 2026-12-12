@@ -486,6 +486,13 @@ Changes inside `port/jet2/` (all marked `// port:`):
   `CCharacterSelectOverlay::DrawListDefault`, the four the recomp used. A report holds for its frame
   and the next; `d3dn_state` sets `bg_far 2` while it holds (`RECOMP_GL_MENU_DEPTH=0`: off). p110's
   test switches removed; its log fields kept.
+- (2026-12-12) p111's run: every unselected icon shows; the first and third icons vanish while their
+  button is selected. Seen: the icons are drawn with the game's depth bias (`SetDepthBias(-9)`, in
+  the projection), and an animated icon (the selected one) goes through a 12-instruction vertex
+  program (`CVertexShader::SetShaderConstant` mode 1, `MultiplyForShader`) instead of fixed function.
+- (2026-12-12) p112, diagnostic: F9 also writes the first frame's draws to `jsrf_drawdump.txt` (the
+  program and its constants, or the composite matrix, and the vertex bytes), to work out offline
+  where the selected icon lands in depth against its button. To be removed.
 
 ## Next
 
