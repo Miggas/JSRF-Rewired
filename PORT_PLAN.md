@@ -457,6 +457,15 @@ Changes inside `port/jet2/` (all marked `// port:`):
   p89) and the matrix stack's `Rcp`/`Rsqrt` and `InvertStep`. `port_p3.h` and `P3Estimates.cpp`
   are gone. Their low bits differ between Intel and AMD CPUs (and from the console's); p89 had
   shown no visible change.
+- (2026-12-12) p109: the F9 draw log says, for a lit fixed-function draw, its lights and where its
+  normal comes from (an array, a value set earlier and what it is, or none). For the graffiti
+  menu's buttons, darker than on the Xbox, and its first and third icons missing (Roboy's main
+  menu right). Candidates from the recomp's notes, not yet confirmed in the port: the icons are
+  1-4 steps of 24-bit depth in front of their buttons, below what the near band's 1 - z/2 holds
+  in a float between 0.5 and 1 (one step 3.0e-8, the floats there 6.0e-8 apart), so icon and
+  button tie (the recomp's v207b stored the menus' depth over the whole range); and the buttons
+  are lit with no normal array (the recomp's v313s faced such a batch to the viewer), where the
+  port takes an attribute value once ever set.
 
 ## Next
 

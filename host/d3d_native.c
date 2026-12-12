@@ -39,6 +39,17 @@ static void log_draw(const NativeDraw *d, int why, uint32_t n)
                  mode[d->mode & 3]);
     if (d->mode != NV_GL_VS_FF)
         o += snprintf(b + o, sizeof b - (size_t)o, " %u ins", d->nins);
+    else if (d->ff.lighting) {               /* lit: where its normal comes from */
+        uint32_t ever;
+        const float (*a)[4] = d3dn_attributes(&ever);
+        o += snprintf(b + o, sizeof b - (size_t)o, " lit (lights %X)", d->ff.enable_mask);
+        if (d->has_off & 4u)
+            o += snprintf(b + o, sizeof b - (size_t)o, " normal array");
+        else if (ever & 4u)
+            o += snprintf(b + o, sizeof b - (size_t)o, " normal set %g %g %g", a[2][0], a[2][1], a[2][2]);
+        else
+            o += snprintf(b + o, sizeof b - (size_t)o, " normal none");
+    }
     o += snprintf(b + o, sizeof b - (size_t)o, " | rt %08X %ux%u z %08X", s->surf_va, s->width, s->height,
                   s->zeta_key);
     for (t = 0; t < 4; t++)
