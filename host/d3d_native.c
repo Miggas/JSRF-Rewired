@@ -21,6 +21,30 @@ static int g_drawing;                        /* ...recorded and not yet drawn */
 
 static int g_on = -1;
 static unsigned long g_draws, g_clears, g_flips;
+
+/* Menu screens. The graffiti menu's buttons and icons are small models, an icon one to four steps of
+   the 24-bit depth in front of its button or at the button's own depth, where the later draw wins.
+   The renderer's usual depth (1 - z/2 near, 1/w further out) loses the last step, so on these screens
+   it keeps the depth exactly instead (bg_far 2, nv2a_render.c). The game's menu code reports each
+   frame it runs (port_menu_screen, from Jet2 under JSRF_PORT); a report holds for its frame and the
+   next, so it covers the draws of a frame whatever order the report comes in, and a swap with no
+   report in the frame before ends it. RECOMP_GL_MENU_DEPTH=0 turns it off. */
+static int g_menu;                              /* frames left: 2 at a report, one less at each swap */
+
+void __cdecl port_menu_screen(void)
+{
+    g_menu = 2;
+}
+
+int d3dn_menu_screen(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_GL_MENU_DEPTH");
+        on = !(e && e[0] == '0');
+    }
+    return on && g_menu > 0;
+}
 static unsigned long g_why[D3DN_WHY];      /* draws: drawn here, or why not */
 static uint32_t g_frame_draws;             /* drawn since the last swap (the window's title) */
 static uint32_t g_log_left, g_log_n;       /* the draw log (F9): draws still to log, logged so far */
@@ -373,6 +397,15 @@ void __cdecl port_native_present(void *dev)
     if (g_log_left)
         port_log("[DRAWLOG]        swap %lu\n", g_flips);
     draw_log_key();
+    {
+        static int was = -1;
+        int now = d3dn_menu_screen();
+        if (now != was && (was >= 0 || now))
+            port_log("[GL] %s\n", now ? "menu screen: depth kept exactly" : "game depth again");
+        was = now;
+        if (g_menu > 0)
+            g_menu--;
+    }
     if (!d3dn_state(dev, &st))
         st.surf_va = st.pitch = 0;
     d3dn_present(st.pitch ? st.surf_va : 0, st.pitch, g_frame_draws);

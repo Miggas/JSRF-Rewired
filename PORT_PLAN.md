@@ -475,6 +475,17 @@ Changes inside `port/jet2/` (all marked `// port:`):
   face; a lit draw's colour material, material alpha and its colour's source (array, a value set
   earlier, or none). Two switches for one test each, to be removed: `RECOMP_DBG_NO_CULL=1` (no
   culling), `RECOMP_DBG_NO_LIGHT=1` (fixed function unlit).
+- (2026-12-12) p110's runs: no culling changed nothing; unlit, which icons showed changed as the cursor
+  moved. The cause is the depth after all, the recomp's own v207b/v207d: an icon is one to four
+  24-bit steps in front of its button or at its depth (the later draw wins), and the usual depth
+  (1 - z/2 near) loses the last step; `WDEPTH=0` loses it to rounding too, so that test said nothing.
+  The renderer keeps menu depth exactly with `bg_far 2`; the port never set it.
+- (2026-12-12) p111: menu screens keep exact depth. Jet2's menu code reports each frame it runs
+  (`port_menu_screen()`, `include/port_menu.h`, under `JSRF_PORT`): `CActSequence::WaitEndGraffitiMenu`
+  and `WaitEndVsMenu`, `CPauseScreen::DrawListCoveredPause` (also Roboy's menu) and
+  `CCharacterSelectOverlay::DrawListDefault`, the four the recomp used. A report holds for its frame
+  and the next; `d3dn_state` sets `bg_far 2` while it holds (`RECOMP_GL_MENU_DEPTH=0`: off). p110's
+  test switches removed; its log fields kept.
 
 ## Next
 

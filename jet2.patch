@@ -323,6 +323,22 @@ index 30ed78c..58c47e8 100644
 @@ -51 +51 @@ extern EffectFileState g_effectFileStates[25];
 -extern EffectRecordList g_effectSharedRecords[25];
 +extern EffectRecordList g_effectSharedRecords[137];
+diff --git a/src/JSRF/Event/ActSequence.cpp b/src/JSRF/Event/ActSequence.cpp
+index f0133ba..84f9229 100644
+--- a/src/JSRF/Event/ActSequence.cpp
++++ b/src/JSRF/Event/ActSequence.cpp
+@@ -23,0 +24,3 @@ CActSequence class managing the top-level game logic.
++#ifdef JSRF_PORT
++#include "port_menu.h"   // port: menu screens keep exact depth
++#endif
+@@ -829,0 +833,3 @@ void CActSequence::WaitEndGraffitiMenu() {
++#ifdef JSRF_PORT
++	port_menu_screen();
++#endif
+@@ -874,0 +881,3 @@ void CActSequence::WaitEndVsMenu() {
++#ifdef JSRF_PORT
++	port_menu_screen();
++#endif
 diff --git a/src/JSRF/Event/Action.hpp b/src/JSRF/Event/Action.hpp
 index be978dc..f34b465 100644
 --- a/src/JSRF/Event/Action.hpp
@@ -416,6 +432,18 @@ index 93aa2a3..0e95b8b 100644
 +#else
 @@ -121,0 +138 @@ Inputs g_activeControllerInput_MAYBE = { 0 };
 +#endif
+diff --git a/src/JSRF/Menu/CCharacterSelectOverlay.cpp b/src/JSRF/Menu/CCharacterSelectOverlay.cpp
+index 214b9b5..652b010 100644
+--- a/src/JSRF/Menu/CCharacterSelectOverlay.cpp
++++ b/src/JSRF/Menu/CCharacterSelectOverlay.cpp
+@@ -20,0 +21,3 @@ Exec0Default a pass later.
++#ifdef JSRF_PORT
++#include "port_menu.h"   // port: menu screens keep exact depth
++#endif
+@@ -301,0 +305,3 @@ void CCharacterSelectOverlay::DrawListDefault(unsigned phase) {
++#ifdef JSRF_PORT
++	port_menu_screen();
++#endif
 diff --git a/src/JSRF/Menu/Opening.cpp b/src/JSRF/Menu/Opening.cpp
 index bac59a2..8ae1995 100644
 --- a/src/JSRF/Menu/Opening.cpp
@@ -444,6 +472,18 @@ index bac59a2..8ae1995 100644
 @@ -135,0 +155,3 @@ void Opening::Exec0Default() {
 +#ifdef JSRF_PORT
 +	g_port_intro_skipping = 0;
++#endif
+diff --git a/src/JSRF/Menu/PauseScreen.cpp b/src/JSRF/Menu/PauseScreen.cpp
+index d3cae98..73f73a5 100644
+--- a/src/JSRF/Menu/PauseScreen.cpp
++++ b/src/JSRF/Menu/PauseScreen.cpp
+@@ -11,0 +12,3 @@ helpers and input handlers, its creator SpawnMenuFromFlags and two globals
++#ifdef JSRF_PORT
++#include "port_menu.h"   // port: menu screens keep exact depth
++#endif
+@@ -148,0 +152,3 @@ void CPauseScreen::DrawListCoveredPause(unsigned) {
++#ifdef JSRF_PORT
++	port_menu_screen();
 +#endif
 diff --git a/src/JSRF/Menu/VersusTagSaves.cpp b/src/JSRF/Menu/VersusTagSaves.cpp
 index 7244552..74d76bb 100644

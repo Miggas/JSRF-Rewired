@@ -454,6 +454,7 @@ int d3dn_state(void *dev, NvGlState *st)
             st->rc.final0 = rs[RS_SPECULARENABLE] ? 0xeu : 0xcu;
         st->rc.final1 = 0x1c80u;
     }
+    st->bg_far = d3dn_menu_screen() ? 2u : 0u;   /* a menu screen: its exact depth (d3d_native.c) */
     return 1;
 }
 
