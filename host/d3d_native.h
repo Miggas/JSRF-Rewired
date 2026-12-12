@@ -111,8 +111,7 @@ typedef struct {
 
 /* d3d_state.c */
 int  d3dn_state(void *dev, NvGlState *st);
-int  d3dn_menu_screen(void);
-void *d3dn_dump(void);                              /* diagnostic: the F9 frame's dump file, or NULL */                        /* a menu screen is shown (d3d_native.c) */
+int  d3dn_menu_screen(void);                        /* a menu screen is shown (d3d_native.c) */
 uint32_t d3dn_gpu_va(uint32_t data);
 
 /* d3d_vertex.c */

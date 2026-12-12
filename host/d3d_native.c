@@ -29,15 +29,6 @@ static unsigned long g_draws, g_clears, g_flips;
    frame it runs (port_menu_screen, from Jet2 under JSRF_PORT); a report holds for its frame and the
    next, so it covers the draws of a frame whatever order the report comes in, and a swap with no
    report in the frame before ends it. RECOMP_GL_MENU_DEPTH=0 turns it off. */
-/* Diagnostic (the graffiti menu's selected icons): F9 also writes the first frame's draws, their
-   program, constants or composite matrix and vertex bytes, to jsrf_drawdump.txt (d3d_draw.c). */
-static FILE *g_dump;
-
-void *d3dn_dump(void)
-{
-    return g_dump;
-}
-
 static int g_menu;                              /* frames left: 2 at a report, one less at each swap */
 
 void __cdecl port_menu_screen(void)
@@ -164,7 +155,6 @@ static void draw_log_key(void)
         g_log_left = (uint32_t)n;
         g_log_n = 0;
         port_log("[DRAWLOG] the next %d draws, from swap %lu\n", n, g_flips);
-        g_dump = fopen("jsrf_drawdump.txt", "w");
     }
     was = down;
 }
@@ -406,10 +396,6 @@ void __cdecl port_native_present(void *dev)
         report();
     if (g_log_left)
         port_log("[DRAWLOG]        swap %lu\n", g_flips);
-    if (g_dump) {
-        fclose(g_dump);
-        g_dump = NULL;
-    }
     draw_log_key();
     {
         static int was = -1;

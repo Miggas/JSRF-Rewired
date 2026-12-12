@@ -493,6 +493,17 @@ Changes inside `port/jet2/` (all marked `// port:`):
 - (2026-12-12) p112, diagnostic: F9 also writes the first frame's draws to `jsrf_drawdump.txt` (the
   program and its constants, or the composite matrix, and the vertex bytes), to work out offline
   where the selected icon lands in depth against its button. To be removed.
+- (2026-12-12) p112's dump, worked out offline: the selected first button is drawn by a vertex
+  program, icon then face. Exactly, the icon is 1.8 depth steps in front (16763252.4 against
+  16763254.2); rounded after every multiply and add, as GLSL's float arithmetic does, both come out
+  16763254 and the face, drawn later, wins; rounded once per instruction the icon is at 16763253, in
+  front. z/w near the far end of the range is only good to about two steps in float.
+- (2026-12-12) p113: on menu screens (`bg_far 2`) the renderer builds vertex programs in an exact
+  variant: each instruction in double precision, rounded to float once (`gen_vsh`, `VSH_EXACT`,
+  `GL_ARB_gpu_shader_fp64`; `NvGlVsState.exact`, `nv2a_gl_prepare_vsh(..., exact)`; the recomp's
+  executor passes 0). Gameplay programs are unchanged; a GPU without fp64 keeps the old ones;
+  `RECOMP_GL_EXACT_VSH=0` turns it off. Both variants checked with glslangValidator. p112's dump
+  removed. Fixed function is left as it is (it rounds the same way, but works here).
 
 ## Next
 
