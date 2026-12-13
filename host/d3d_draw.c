@@ -167,8 +167,62 @@ static void vs_ff(const PortFF *ff, RdVsState *vs)
     }
 }
 
+/* p147, diagnostic: a vertex program draw's triangles worked out on the CPU, as Jet2's plain vertex
+   program 0 does (position v0 through c[11..14] and c[7..10], then the viewport's c[-38], c[-37]):
+   how many face each way on the screen and the range of their screen z, to see which of the race
+   banner's parts lies in front. Logged while the draw log runs and the banner draws. */
+static void probe_banner(const NativeDraw *d, const uint32_t *idx, uint32_t n)
+{
+    const float *c = d3dn_constants(NULL);
+    const uint8_t *gm = (const uint8_t *)xbox_GetMemoryOffset();
+    uint32_t f = d->fmt[0], stride = (f >> 8) & 0xFF, t, side;
+    unsigned cnt[2] = { 0, 0 };
+    float zlo[2] = { 1e30f, 1e30f }, zhi[2] = { -1e30f, -1e30f };
+    double zsum[2] = { 0, 0 };
+    if (!c || d->data || d->prim != 5 || (f & 15) != 2 || ((f >> 4) & 15) < 3 || !stride)
+        return;
+    for (t = 0; t + 2 < n; t += 3) {
+        float sx[3], sy[3], sz[3], area;
+        int v;
+        for (v = 0; v < 3; v++) {
+            const float *p = (const float *)(gm + d->off[0] + (size_t)idx[t + v] * stride);
+            float r[4], o[4], rw;
+            int i;
+            for (i = 0; i < 4; i++) {
+                const float *k = c + (107 + i) * 4;   /* c[11..14] */
+                r[i] = p[0] * k[0] + p[1] * k[1] + p[2] * k[2] + k[3];
+            }
+            for (i = 0; i < 4; i++) {
+                const float *k = c + (103 + i) * 4;   /* c[7..10] */
+                o[i] = r[0] * k[0] + r[1] * k[1] + r[2] * k[2] + r[3] * k[3];
+            }
+            rw = o[3] != 0.0f ? 1.0f / o[3] : 0.0f;
+            sx[v] = o[0] * c[58 * 4 + 0] * rw + c[59 * 4 + 0];
+            sy[v] = o[1] * c[58 * 4 + 1] * rw + c[59 * 4 + 1];
+            sz[v] = o[2] * c[58 * 4 + 2] * rw + c[59 * 4 + 2];
+        }
+        area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0]);
+        if (area == 0.0f)
+            continue;
+        side = area > 0.0f;
+        cnt[side]++;
+        for (v = 0; v < 3; v++) {
+            if (sz[v] < zlo[side]) zlo[side] = sz[v];
+            if (sz[v] > zhi[side]) zhi[side] = sz[v];
+            zsum[side] += sz[v];
+        }
+    }
+    port_log("[DRAWLOG]        probe: %u triangles clockwise on screen (z %.1f..%.1f, mean %.1f), %u"
+             " anticlockwise (z %.1f..%.1f, mean %.1f); cull %u face %X front %X\n",
+             cnt[1], zlo[1], zhi[1], cnt[1] ? zsum[1] / (3.0 * cnt[1]) : 0.0, cnt[0], zlo[0], zhi[0],
+             cnt[0] ? zsum[0] / (3.0 * cnt[0]) : 0.0, d->st.cull_enable, d->st.cull_face, d->st.front_face);
+}
+
 int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tris)
 {
+    if (d->mode == RD_VS_PROGRAM && d->nins == 12 && d3dn_title_z() && d3dn_logging())
+        probe_banner(d, idx, n);
+    {
     static RdState st;
     static RdVsState vs;
     const uint32_t (*prog)[4] = NULL;
@@ -310,4 +364,5 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     render_draw_raw(&st, &vs, slots, k, g_tri, m);
     *tris = m / 3;
     return D3DN_DRAWN;
+    }
 }

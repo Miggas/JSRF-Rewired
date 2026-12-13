@@ -112,6 +112,7 @@ typedef struct {
 /* d3d_state.c */
 int  d3dn_state(void *dev, RdState *st);
 int  d3dn_menu_screen(void);                        /* a menu screen is shown (d3d_native.c) */
+int  d3dn_logging(void);                           /* the F9 draw log runs (d3d_native.c) */
 int  d3dn_title_z(void);                            /* draws keep the title's z (d3d_native.c) */
 uint32_t d3dn_gpu_va(uint32_t data);
 

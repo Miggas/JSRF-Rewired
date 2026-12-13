@@ -66,6 +66,11 @@ static unsigned long g_why[D3DN_WHY];      /* draws: drawn here, or why not */
 static uint32_t g_frame_draws;             /* drawn since the last swap (the window's title) */
 static uint32_t g_log_left, g_log_n;       /* the draw log (F9): draws still to log, logged so far */
 
+int d3dn_logging(void)
+{
+    return g_log_left != 0;
+}
+
 static const char *const g_why_name[D3DN_WHY] = { "drawn", "no GPU", "constant writes", "program",
     "SetModelView", "spread", "format", "ring full", "no triangles", "over 131072 vertices" };
 

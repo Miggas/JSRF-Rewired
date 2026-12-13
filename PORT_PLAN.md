@@ -830,3 +830,11 @@ Changes inside `port/jet2/` (all marked `// port:`):
   screens (`bg_far` 2: (zmax - z) / zmax over the whole range, vertex programs in the exact
   variant); band 3 removed. The banner stays in front of the world (its depth, about 0.82, is above
   the far band's 0.5). The p144/p145 diagnostics stay until it is confirmed.
+- (2026-12-13) p146's run: still dark, every part drawn with the exact depth (band 2). So the black
+  part is not tying with the face: it is in front where it shows, or culling or something else
+  puts it there. Its 846 vertices are the other two parts' 453 + 393: a copy of the whole letter
+  (an outline shell, or a shadow copy). Culling for all three parts is the game's (back faces,
+  clockwise front), the same as the library would send.
+- (2026-12-13) p147, diagnostic: while the banner draws and the draw log runs, each of its vertex
+  program draws is worked out on the CPU as the program does (`probe_banner`, d3d_draw.c): the
+  triangles facing each way on the screen and their screen z range and mean. To be removed.
