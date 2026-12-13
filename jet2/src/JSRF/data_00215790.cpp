@@ -18,6 +18,9 @@ PlayerStats defaultStats_MAYBE = { 0x6e, 0x3c, 5.0f, 0x1e, 0.27f, 2.0f, 0.016f, 
 
 // Address: 0x00215A90
 // The jump curve of the player, handed to MakeCubicCurve by CPlayer::CreateObjectSets
+#ifdef JSRF_PORT
+__declspec(align(16))   // port: read as 16-byte keys (MakeCubicCurve), aligned as at its address
+#endif
 float g_jumpCurvePoints[13][4] = {
 	{ 0, 0, 0, 0 },
 	{ 0, 10.6f, 0, 0 },
@@ -35,6 +38,9 @@ float g_jumpCurvePoints[13][4] = {
 };
 
 // Address: 0x00215B60
+#ifdef JSRF_PORT
+__declspec(align(16))   // port: read as 16-byte keys (MakeCubicCurve), aligned as at its address
+#endif
 float g_spareBlendCurvePoints_MAYBE[11][4] = {
 	{ 0, 0, 0, 0 },
 	{ 0, 0.015f, 0, 0 },

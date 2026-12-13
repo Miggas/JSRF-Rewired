@@ -123,7 +123,15 @@ void showCharacterJoinMessage(int character, int controller) {
 
 // Address: 0x0006F730
 // Status: matching
+#ifdef JSRF_PORT
+extern "C" void port_log(const char *fmt, ...);
+#endif
 void ShowProblemWithDisc() {
+#ifdef JSRF_PORT
+	// port: who stopped the game (the PDB names the caller)
+	{ static int said; if (said++ < 4) port_log("disc problem reported, from exe+%08lx\n",
+		(unsigned long)((DWORD)__builtin_return_address(0) - (DWORD)GetModuleHandleA(NULL))); }
+#endif
 	ShowMessage(ioMessages[g_Language.Get()][11], -1, 0x400000, 0);
 }
 

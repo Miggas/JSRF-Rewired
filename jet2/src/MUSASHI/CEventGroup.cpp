@@ -237,7 +237,7 @@ HRESULT __stdcall CEventGroup::MakeEvent(void * attributes, BOOL manualReset, BO
 		if (eventName != NULL) {
 			this->name = eventName;
 		}
-		this->event = CreateEventA(attributes, manualReset, initialState, eventName);
+		this->event = CreateEventA((LPSECURITY_ATTRIBUTES)attributes, manualReset, initialState, eventName);
 		if (this->event == NULL) {
 			HRESULT hr = HRESULT_FROM_WIN32(GetLastError());
 		}

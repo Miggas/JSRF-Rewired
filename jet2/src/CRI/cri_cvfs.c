@@ -58,11 +58,21 @@ extern int sprintf(char *, const char *, ...);
 
 // Address: 0x0013D840
 // Status: matching
+#ifdef JSRF_PORT
+/* port: the devices call this as their error function (obj, message, code); the original passes the
+   message and code on as they are on the stack, so the user's function gets them. Here they are passed. */
+void cvFsCallUsrErrFn(void *p, const char *msg, Sint32 code)
+{
+	if (cvfs_errfn != 0)
+		cvfs_errfn(cvfs_errobj, msg, code);
+}
+#else
 void cvFsCallUsrErrFn(void *p)
 {
 	if (cvfs_errfn != 0)
 		cvfs_errfn(cvfs_errobj);
 }
+#endif
 
 // Address: 0x0013D860
 // Status: matching

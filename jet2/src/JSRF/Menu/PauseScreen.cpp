@@ -12,6 +12,9 @@ helpers and input handlers, its creator SpawnMenuFromFlags and two globals
 #include "../Player/CPlayer.hpp"
 #include "../Mission/CMission.hpp"
 #include "../Mission/CMissionOverlay.hpp"
+#ifdef JSRF_PORT
+#include "port_menu.h"   // port: menu screens keep exact depth
+#endif
 
 // Address: 0x00078520
 // Status: matching
@@ -149,6 +152,9 @@ void CPauseScreen::Exec0Default() {
 // Listed as CRoboyMenuFull::DrawListCoveredPause; CRoboyMenuFull's identical
 // inline copy is folded into this body (both vtables point here).
 void CPauseScreen::DrawListCoveredPause(unsigned) {
+#ifdef JSRF_PORT
+	port_menu_screen();
+#endif
 	D3DRECT viewport = { 0, 0, 640, 480 };
 	g_pMGameGLInterface->SetDepthBias(0);
 	g_pMGameGLInterface->setViewport(&viewport);

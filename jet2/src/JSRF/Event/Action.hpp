@@ -26,7 +26,11 @@ enum eACTFLAG {
 // Position in g_lpActMan->objects array
 // Different indices and ranges are dedicated to different kinds of objects.
 enum eACTID {
+#ifdef JSRF_PORT
+	eACTID_NOTINDEXED                      = -1,         // port: -1 as VC7 had it, so the enum is signed (clang makes an enum with no negative value unsigned, and the 0 <= id tests always pass)
+#else
 	eACTID_NOTINDEXED                      = 0xFFFFFFFF, // Not stored in array
+#endif
 	eACTID_ACTSEQUENCE                     = 0x0000,
 
 	eACTID_STARTUP_MAYBE                   = 0x0001,

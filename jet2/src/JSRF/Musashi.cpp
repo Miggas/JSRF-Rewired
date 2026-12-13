@@ -20,6 +20,14 @@ extern CQuadBatch * g_quadBatch;
 
 // Address: 0x0005F180
 // Status: matching
+// port: start-up steps logged (diagnostics of the native port; nothing in the original build)
+#ifdef JSRF_PORT
+extern "C" void port_log(const char * fmt, ...);
+#define PORT_TRACE(step, hr) port_log("start-up: %s %08lx\n", step, (unsigned long)(hr))
+#else
+#define PORT_TRACE(step, hr) ((void)0)
+#endif
+
 CMusashi::CMusashi() {
 	g_pMGameGLInterface = NULL;
 	g_drawFactory = NULL;
@@ -79,12 +87,14 @@ int CMusashi::Init(UINT * instance, UINT window) {
 		settings.m_MMath = MMath_ExportLibrary();
 		settings.m_MMatrix = MMatrix_ExportLibrary();
 		res = MGameGL_Initialize(&settings, &g_pMGameGLInterface);
-		if (res >= 0 && (ret = this->CreateControllerManager()) >= 0) {
+		PORT_TRACE("MGameGL_Initialize", res);
+		if (res >= 0 && (ret = this->CreateControllerManager(), PORT_TRACE("CreateControllerManager", ret), ret) >= 0) {
 			res = g_pMGameGLInterface->CreateFont(-1, "D:\\Media\\Font\\TNRoman.bin", 2, &g_lpTimesNewRoman);
+			PORT_TRACE("CreateFont", res);
 			g_lpTimesNewRoman->setSomeThings(0x10, -1);
 			if (res >= 0
-				&& (res = CreateDrawFactory(g_pMGameGLInterface, &g_drawFactory)) >= 0
-				&& (res = g_drawFactory->createChild(0x10, 0, &g_quadBatch)) >= 0) {
+				&& (res = CreateDrawFactory(g_pMGameGLInterface, &g_drawFactory), PORT_TRACE("CreateDrawFactory", res), res) >= 0
+				&& (res = g_drawFactory->createChild(0x10, 0, &g_quadBatch), PORT_TRACE("createChild", res), res) >= 0) {
 				this->CreateShaders();
 				for (UINT stage = 0; stage < 4; stage++) {
 					g_textureOps[stage] = 2;
@@ -98,11 +108,16 @@ int CMusashi::Init(UINT * instance, UINT window) {
 			}
 		}
 	}
+#ifdef JSRF_PORT
+	// port: the original goes on with no graphics object when start-up fails; stop here instead
+	if (g_pMGameGLInterface == NULL) return res < 0 ? res : 0x80004005;
+#endif
 	res = g_pMGameGLInterface->createChild(&g_graphicsCOMChild);
 	if (res >= 0) {
 		g_graphicsCOMChild->setFirstToSecond();
 		res = CreateSoundSystem(0, (IUnknown * *)&g_soundCOM_MAYBE, NULL);
-		if (res >= 0 && (res = StartADX()) >= 0
+		PORT_TRACE("CreateSoundSystem", res);
+		if (res >= 0 && (res = StartADX(), PORT_TRACE("StartADX", res), res) >= 0
 			&& (res = g_pMGameGLInterface->CreateBuffers(2, 1, 0, 0, &this->buffer)) >= 0
 			&& (ret = this->buffer->LockVertices((BYTE * *)&data, 0)) >= 0) {
 			data[2] = -1.0f;

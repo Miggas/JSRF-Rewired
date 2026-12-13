@@ -410,6 +410,15 @@ Sint32 wxci_start_trans(WXCI *h)
 	if (wxci_rdmode == 0) {
 		h->ov.Offset = h->off;
 		r = ReadFileEx(h->hfile, h->buf, h->len, &h->ov, wxci_trans_comp);
+#ifdef JSRF_PORT
+		if (r == 0) {   /* port: a refused read is otherwise silent */
+			extern void port_log(const char *fmt, ...);
+			static int said;
+			if (said++ < 8)
+				port_log("cri: read of %ld bytes at %ld into %p from '%s' refused (error %lu)\n", (long)h->len,
+				         (long)h->off, h->buf, h->name, (unsigned long)GetLastError());
+		}
+#endif
 	} else {
 		SetFilePointer(h->hfile, h->off, 0, 0);
 		r = ReadFile(h->hfile, h->buf, h->len, &nread, 0);

@@ -59,6 +59,9 @@ struct CAlertableThread {
 		return CO_E_NOTINITIALIZED;
 	}
 	virtual HRESULT __stdcall Resume();                                   // slot 10
+#ifdef JSRF_PORT
+	virtual HRESULT __stdcall Suspend();                                       // port: CAlertableThread.cpp
+#else
 	virtual HRESULT __stdcall Suspend() {                                      // slot 11 (body 0x0017AA80)
 		if (this->thread != NULL) {
 			SuspendThread(this->thread);
@@ -66,6 +69,7 @@ struct CAlertableThread {
 		}
 		return CO_E_NOTINITIALIZED;
 	}
+#endif
 	virtual HRESULT __stdcall SetPriority(int priority);                       // slot 12
 	virtual HRESULT __stdcall SetEventState(DWORD index, BOOL set, DWORD a);     // slot 13
 	virtual ~CAlertableThread();                                                    // slot 14: 0x0017BA00 scalar deleting destructor, 0x0017B910 destructor

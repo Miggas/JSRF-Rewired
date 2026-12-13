@@ -87,6 +87,14 @@ HRESULT __stdcall CreateClassInstance(const IID * clsid, IUnknown * outer, DWORD
 	return hr;
 }
 
+// port: steps logged (diagnostics of the native port; nothing in the original build)
+#ifdef JSRF_PORT
+extern "C" void port_log(const char * fmt, ...);
+#define PORT_TRACE(step, hr) do { static int n_; if (n_ < 3) { n_++; port_log("input: %s %08lx\n", step, (unsigned long)(hr)); } } while (0)
+#else
+#define PORT_TRACE(step, hr) ((void)0)
+#endif
+
 // Address: 0x0015FCC0
 // Status: matching
 // The entry point of the wrapper (DirectInput8Create shaped): makes the manager and
@@ -95,10 +103,13 @@ HRESULT __stdcall CreateInputManager(DWORD instance, DWORD window, DWORD unused,
 	HRESULT hr;
 	if (out != NULL) {
 		hr = CreateClassInstance(&CLSID_CInputManager, outer, 1, &IID_IInputManager, (void * *)out);
+		PORT_TRACE("CreateClassInstance", hr);
 		if (hr >= 0) {
 			hr = (*out)->Initialize(instance, window, unused);
+			PORT_TRACE("Initialize", hr);
 			if (hr >= 0) {
 				hr = (*out)->PollDevices(NULL, NULL);
+				PORT_TRACE("PollDevices", hr);
 			}
 			if (hr < 0) {
 				if (*out != NULL) {

@@ -11,7 +11,10 @@ the image; defined ahead of that use, it is still compiled out of line, where Sp
 
 // Address: 0x00066920
 // Status: matching
-inline FRNG::FRNG() {
+#ifndef JSRF_PORT   // port: not inline, so the copy other objects call exists (VC7 compiled one out of line)
+inline
+#endif
+FRNG::FRNG() {
 	this->state = 0;
 }
 

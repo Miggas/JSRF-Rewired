@@ -1,3 +1,4 @@
+#include <stdarg.h>
 // CompileFlags: /O2 /Gy
 /* CRI server manager (SVM): svm.obj of the CRI ADX library. Server
    callbacks are registered per server id (four slots each) and run by the
@@ -47,6 +48,19 @@ static SVM_CB svm_goto_border_func[7] = {0};
 // Address: 0x00261718
 static char svm_itoa_buf[32] = {0};
 
+#ifdef JSRF_PORT
+/* port: CRI's errors in the log, 40 at most; a cache miss (the file is then opened directly) is not one */
+static void port_cri_err(const char *msg, void *from)
+{
+	extern void port_log(const char *fmt, ...);
+	extern char *strstr(const char *, const char *);
+	extern void * __stdcall GetModuleHandleA(const char *);
+	static int said;
+	if (strstr(msg, "is not in cache") || said++ >= 40) return;
+	port_log("cri: %s (from exe+%08lx)\n", msg, (unsigned long)((char *)from - (char *)GetModuleHandleA(0)));
+}
+#endif
+
 // Address: 0x00261738
 Sint32 sfa_init_cnt = 0;
 
@@ -82,6 +96,9 @@ void SVM_CallErr(const char *fmt, ...)
 	memset(svmerr_msg, 0, sizeof(svmerr_msg));
 	va_start(args, fmt);
 	vsprintf(svmerr_msg, fmt, args);
+#ifdef JSRF_PORT
+	port_cri_err(svmerr_msg, __builtin_return_address(0));   /* port: CRI's errors in the log */
+#endif
 	if (svm_err_func.func != 0)
 		svm_err_func.func(svm_err_func.obj, svmerr_msg);
 }
@@ -91,6 +108,9 @@ void SVM_CallErr(const char *fmt, ...)
 void SVM_CallErr1(const char *msg)
 {
 	strncpy(svmerr_msg, msg, 255);
+#ifdef JSRF_PORT
+	port_cri_err(svmerr_msg, __builtin_return_address(0));   /* port: CRI's errors in the log */
+#endif
 	if (svm_err_func.func != 0)
 		svm_err_func.func(svm_err_func.obj, svmerr_msg);
 }

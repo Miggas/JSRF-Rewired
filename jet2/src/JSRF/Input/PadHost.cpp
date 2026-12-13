@@ -105,11 +105,28 @@ void __cdecl setStartButtonStatesToZero(void) {
 // Address: 0x00251DD8
 int g_controllerReconnected_MAYBE = 0;
 
+#ifdef JSRF_PORT
+// port: the game reads g_inputs[4] as the active controller's entry (a player's controller 4 means
+// "the active one"): in the image that is g_activeControllerInput_MAYBE, right after the array.
+// Defined as separate variables, g_inputs[4] was whatever the compiler put next, and its
+// `connected` read 0: the game paused with "controller disconnected" whenever the player stood
+// still (state 0). One block with both names, as in the image.
+static_assert(sizeof(Inputs) == 0x40, "Inputs is 0x40 bytes");
+__asm__(".data\n"
+        "\t.balign 16\n"
+        "\t.globl _g_inputs\n"
+        "_g_inputs:\n"
+        "\t.space 5 * 0x40\n"
+        "\t.globl _g_activeControllerInput_MAYBE\n"
+        "\t.set _g_activeControllerInput_MAYBE, _g_inputs + 4 * 0x40\n"
+        "\t.text\n");
+#else
 // Address: 0x00251DE0
 Inputs g_inputs[4] = { 0 };
 
 // Address: 0x00251EE0
 Inputs g_activeControllerInput_MAYBE = { 0 };
+#endif
 
 // Address: 0x00251F20
 UINT g_activeController_MAYBE = 0;

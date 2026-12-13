@@ -497,7 +497,7 @@ BOOL FileManager::readMarkPressOrTex() {
 		this->tagReadState = 7;
 		return FALSE;
 	case 7: {
-		DWORD tag = g_SaveData.GetSelectedTag(this->tagGangOrPlayer, (eTAGTYPE)this->tagSize, this->multiplayer);
+		DWORD tag; tag = g_SaveData.GetSelectedTag(this->tagGangOrPlayer, (eTAGTYPE)this->tagSize, this->multiplayer);   // port: a goto jumps past it (VC7 allowed that)
 		if (!g_SaveData.GetCustomTagSelected(this->tagGangOrPlayer, (eTAGTYPE)this->tagSize, this->multiplayer)) {
 			wsprintf(path, g_MarkPressTextFilenames[tag]);
 			if (!this->BeginReadFromPath(path, &this->tagFile)) {

@@ -21,6 +21,9 @@ CActSequence class managing the top-level game logic.
 #include "../Menu/Opening.hpp"
 #include "../Menu/RoboyMenuFull.hpp"
 #include "../../MUSASHI/MMath.hpp"
+#ifdef JSRF_PORT
+#include "port_menu.h"   // port: menu screens keep exact depth
+#endif
 
 // Array of methods forming state machine; m_NextMethod holds the index of
 // the method to call in the exec phase
@@ -827,6 +830,9 @@ void CActSequence::WaitLoadGraffitiMenu() {
 // Address: 0x0007CFE0
 // Status: matching
 void CActSequence::WaitEndGraffitiMenu() {
+#ifdef JSRF_PORT
+	port_menu_screen();
+#endif
 	CActBase* lpAct = g_lpActMan->GetAction(eACTID_GRAFFITIMENU);
 	if (!lpAct) {
 		m_NextMethod = eSEQUENCE_ReturnFromGraffitiMenu;
@@ -872,6 +878,9 @@ void CActSequence::WaitLoadVsMenu() {
 // Address: 0x0007D100
 // Status: matching
 void CActSequence::WaitEndVsMenu() {
+#ifdef JSRF_PORT
+	port_menu_screen();
+#endif
 	CActBase* lpAct = g_lpActMan->GetAction(eACTID_VSMENU_MAYBE);
 	if (!lpAct) {
 		m_NextMethod = eSEQUENCE_ReturnFromVsMenu;

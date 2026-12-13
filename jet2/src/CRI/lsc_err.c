@@ -1,3 +1,4 @@
+#include <stdarg.h>
 // CompileFlags: /O2 /Ob0 /Gy
 /* CRI linked stream control (LSC): the error callback's registration and call (lsc_err.obj of the SDK).
    Written from the disassembly. */

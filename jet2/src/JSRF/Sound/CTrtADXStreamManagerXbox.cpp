@@ -652,6 +652,9 @@ void CTrtADXStreamManagerXbox::UpdateStreamStates() {
 	}
 }
 
+#ifdef JSRF_PORT
+extern "C" void port_log(const char *fmt, ...);
+#endif
 // Address: 0x00116E30
 // Status: matching
 void CTrtADXStreamManagerXbox::Exec0Default() {
@@ -669,6 +672,9 @@ void CTrtADXStreamManagerXbox::Exec0Default() {
 		Sint32 err = ADXT_GetErrCode(this->handles[i]);
 		if (err != 0) {
 			this->errorCode = err;
+#ifdef JSRF_PORT
+			{ static int said; if (said++ < 4) port_log("adx: stream %d error %ld\n", i, (long)err); }
+#endif
 			ShowProblemWithDisc();
 		}
 	}

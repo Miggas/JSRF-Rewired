@@ -338,7 +338,18 @@ void __stdcall CCubicCurve::GetPoint(D3DVECTOR4 * out, float t) {
 			CopyLastKey((float *)out, this->keys);
 		}
 	} else {
+#ifdef JSRF_PORT
+		// port: the descriptor's words read as a point are the weights' and the first key's
+		// addresses and two small counts. On the Xbox every one of them is a float of at most
+		// ~1e-36 (memory is below 64 MB), so the point is the origin; here the addresses can be
+		// anywhere in a 32-bit process, and one above 1 GB is a float of 1 or more. The can thrown
+		// to the counter is drawn at t = 0 on its first frame, and some runs drew it there, by the
+		// trick counter. The origin, as on the Xbox.
+		static __declspec(align(16)) const float origin[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+		CopyVector16((float *)out, origin);
+#else
 		CopyVector16((float *)out, (const float *)this->keys);
+#endif
 	}
 }
 

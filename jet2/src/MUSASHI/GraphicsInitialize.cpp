@@ -538,6 +538,14 @@ DWORD __stdcall CMGameGL::getManyThings(UINT type, void * outOrIndex) {
 
 // Address: 0x00155380
 // Status: matching
+// port: each step of the start-up in the log
+#ifdef JSRF_PORT
+extern "C" void port_log(const char *fmt, ...);
+#define PORT_GL_STEP(step, v) port_log("graphics: %s %08lx\n", step, (unsigned long)(v))
+#else
+#define PORT_GL_STEP(step, v) ((void)0)
+#endif
+
 HRESULT __stdcall CMGameGL::Initialize(MGLCLASS * params) {
 	if (g_direct3D == 0 || g_recreating != 0) {
 	if (params != NULL) {
@@ -549,23 +557,31 @@ HRESULT __stdcall CMGameGL::Initialize(MGLCLASS * params) {
 		HRESULT result = 0x80004005;
 		if (recreating == 0) {
 			result = this->InitializeLibraries(params);
+			PORT_GL_STEP("InitializeLibraries", result);
 			if (result < 0) goto failed;
 			g_direct3D = Direct3DCreate8(0);
 			result = 0x80004005;
 			g_gameGL = this;
 			this->backBufferFormat = this->FindDisplayFormat(params);
+			PORT_GL_STEP("FindDisplayFormat", this->backBufferFormat);
 			if (this->backBufferFormat == (DWORD)-1) goto failed;
 			this->depthStencilFormat = this->FindDepthFormat(params, this->backBufferFormat, &this->includeStencilForClearing);
+			PORT_GL_STEP("FindDepthFormat", this->depthStencilFormat);
 			if (this->depthStencilFormat == (DWORD)-1) goto failed;
 			result = this->AllocTextureArrays(params, this->backBufferFormat);
+			PORT_GL_STEP("AllocTextureArrays", result);
 			if (result < 0) goto failed;
 			result = this->AllocMaterials(params);
+			PORT_GL_STEP("AllocMaterials", result);
 			if (result < 0) goto failed;
 			result = this->CreateOrResetDevice(params, TRUE);
+			PORT_GL_STEP("CreateOrResetDevice", result);
 			if (result < 0) goto failed;
 			result = this->AllocResourceTable(params);
+			PORT_GL_STEP("AllocResourceTable", result);
 			if (result < 0) goto failed;
 			result = this->SetDefaultState(params);
+			PORT_GL_STEP("SetDefaultState", result);
 			if (result < 0) goto failed;
 			this->SetDefaultViewport(params);
 			this->ResetLighting(params);

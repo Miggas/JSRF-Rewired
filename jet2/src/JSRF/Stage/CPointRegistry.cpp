@@ -94,7 +94,10 @@ void CPointRegistry::SetPointPosition(int id, D3DVECTOR * position) {
 
 // Address: 0x0006DB80
 // Status: matching
-inline RegisteredPoint * CPointRegistry::FindPoint(int id) {
+#ifndef JSRF_PORT
+inline
+#endif
+RegisteredPoint * CPointRegistry::FindPoint(int id) {   // port: not inline, another unit calls it
 	for (RegisteredPoint * point = this->buckets[id & 0xFF]; point != NULL; point = point->next) {
 		if (point->id == id) {
 			return point;

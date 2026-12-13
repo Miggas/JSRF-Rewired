@@ -1,3 +1,4 @@
+#include <stdarg.h>
 // CompileFlags: /O2 /Ob0 /Gy
 /* CRI middleware error callback (mw_err): the error function pair set once
    by the middleware initialiser (mwRnaInit calls mwRnaErrEntryFunc(0, 0)) and

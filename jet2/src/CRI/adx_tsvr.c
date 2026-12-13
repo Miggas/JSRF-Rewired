@@ -356,24 +356,59 @@ extern Sint32 ADXT_GetNumChan(ADXT adxt);
 
 // Address: 0x0013D300
 // Status: matching
+#ifdef JSRF_PORT
+/* port: diagnostic, why the error check stops or replays a player */
+static void port_adxt_errchk(ADXT adxt, const char *why)
+{
+	extern void port_log(const char *fmt, ...);
+	static Sint32 said;
+	if (said++ >= 40) return;
+	port_log("adx: error check stops player %p (%s): stat %d decoder %ld file %ld svrfreq %ld edeccnt %d eshrtcnt %d"
+	         " ercode %d autorcvr %d pause %d input %ld\n", (void *)adxt, why, (int)adxt->stat,
+	         (long)(adxt->sjd ? ADXT_GetStat(adxt->sjd) : -1), (long)(adxt->stm ? ADXT_GetStat(adxt->stm) : -1),
+	         (long)adxt->svrfreq, (int)adxt->edeccnt, (int)adxt->eshrtcnt, (int)adxt->ercode, (int)adxt->autorcvr,
+	         (int)adxt->pause_flag, (long)(adxt->sji ? adxt->sji->vtbl->GetNumData(adxt->sji, 1) : -1));
+}
+#define PORT_WHY(w) port_adxt_errchk(adxt, w)
+#else
+#define PORT_WHY(w)
+#endif
+#ifdef JSRF_PORT
+/* port: an error that the player recovers from (autorcvr 1 or 2) is set and cleared again within
+   this check. On the Xbox nothing else ran in between (one processor, and the server's thread above
+   the game's), so the game never saw it; here the game's thread runs alongside, and its
+   CTrtADXStreamManagerXbox::Exec0Default could read the -1 before it was cleared and show the
+   damaged disc screen. The error is kept in a local until it is known to stay. */
+#define PORT_SET_ERCODE(e) (port_err = (e), adxt->autorcvr == 0 ? (void)(adxt->ercode = (e)) : (void)0)
+#define PORT_ERCODE (port_err ? port_err : adxt->ercode)
+#define PORT_CLEAR_ERCODE (port_err = 0)
+#else
+#define PORT_CLEAR_ERCODE ((void)0)
+#define PORT_SET_ERCODE(e) (adxt->ercode = (e))
+#define PORT_ERCODE (adxt->ercode)
+#endif
 void ADXT_ExecErrChk(ADXT adxt)
 {
+#ifdef JSRF_PORT
+	Sint32 port_err = 0;
+#endif
 	Sint32 stat = adxt->stat;
 	if (stat == 3 && adxt->pause_flag == 0 && ADXT_GetStat(adxt->sjd) != stat) {
 		Sint32 pos = ADXB_GetLpStartOfst(adxt->sjd);
 		if (adxt->edecpos == pos) {
 			adxt->edeccnt++;
 			if (adxt->edeccnt > adxt->svrfreq * 5)
-				adxt->ercode = -2;
+				PORT_SET_ERCODE(-2);
 		} else {
 			adxt->edeccnt = 0;
 		}
 		adxt->edecpos = pos;
-		if (adxt->ercode != 0) {
+		if (PORT_ERCODE != 0) {
+			PORT_WHY("decoder stuck");
 			if (adxt->autorcvr == 1 || adxt->autorcvr == 2)
 				ADXT_Stop(adxt);
 			if (adxt->autorcvr != 0) {
-				adxt->ercode = 0;
+				adxt->ercode = 0; PORT_CLEAR_ERCODE;
 				adxt->edeccnt = 0;
 			}
 		}
@@ -385,18 +420,19 @@ void ADXT_ExecErrChk(ADXT adxt)
 		adxt->eshrtcnt++;
 		if (stat == 3) {
 			if (adxt->eshrtcnt > adxt->svrfreq * 5)
-				adxt->ercode = -1;
+				PORT_SET_ERCODE(-1);
 		} else {
 			if (adxt->eshrtcnt > adxt->svrfreq * 20)
-				adxt->ercode = -1;
+				PORT_SET_ERCODE(-1);
 		}
-		if (adxt->ercode != 0) {
+		if (PORT_ERCODE != 0) {
+			PORT_WHY("input short");
 			if (adxt->autorcvr == 1)
 				ADXT_Stop(adxt);
 			else if (adxt->autorcvr == 2)
 				adxt_RcvrReplay(adxt);
 			if (adxt->autorcvr != 0) {
-				adxt->ercode = 0;
+				adxt->ercode = 0; PORT_CLEAR_ERCODE;
 				adxt->eshrtcnt = 0;
 			}
 		}
@@ -404,12 +440,13 @@ void ADXT_ExecErrChk(ADXT adxt)
 		adxt->eshrtcnt = 0;
 	}
 	if (adxt->stm != 0 && ADXT_GetStat(adxt->stm) == 4) {
+		PORT_WHY("file error");
 		if (adxt->autorcvr == 1)
 			ADXT_Stop(adxt);
 		else if (adxt->autorcvr == 2)
 			adxt_RcvrReplay(adxt);
 		if (adxt->autorcvr != 0) {
-			adxt->ercode = 0;
+			adxt->ercode = 0; PORT_CLEAR_ERCODE;
 			adxt->eshrtcnt = 0;
 		}
 	}

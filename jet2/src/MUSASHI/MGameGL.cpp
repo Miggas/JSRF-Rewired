@@ -736,6 +736,20 @@ extern float g_shaderProduct[16];
 // Hand written SSE (asm): the diagonal products of two 4x4 matrices in shader constant layout. Taking the matrices in ecx and edx (the stack variable of
 // SetShaderConstant that holds the world matrix, and the matrix of the device). Returns the output.
 float * __fastcall MultiplyForShader(float * a, float * b) {
+#ifdef JSRF_PORT
+	// port: the same products in C (the asm takes the address of the global with "offset")
+	float * out = g_shaderProduct;
+	for (int r = 0; r < 4; r++) {
+		out[r]      = b[4 * r]     * a[0];
+		out[4 + r]  = b[4 * r + 1] * a[5];
+		out[8 + r]  = b[4 * r + 2] * a[10];
+		out[12 + r] = b[4 * r + 2] * a[11];
+	}
+	out[3] += a[12];
+	out[7] += a[13];
+	out[11] += a[14];
+	return out;
+#else
 __asm {
 	mov eax, offset g_shaderProduct
 	prefetchnta [eax]
@@ -792,6 +806,7 @@ __asm {
 	movss [eax + 0x2c], xmm2
 	movss [eax + 0x3c], xmm3
 }
+#endif
 }
 
 // Scratch for the shader constants (four vectors at 0x00264C60, and the material products

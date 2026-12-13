@@ -55,9 +55,28 @@ Opening::~Opening() {
 	}
 }
 
+#ifdef JSRF_PORT
+// port: skip_intro (jsrf_port.ini): the logo cards and the graffiti warning go by at once, through the
+// task's own skip path (as if A or START were pressed every frame); the warning takes a skip only after
+// 420 frames, so its counter is moved past that; the task ends only once it has started the cache
+// builder, as the full sequence always does first; and every fade started meanwhile goes straight to
+// black (SetFadeEndColour), so no card shows.
+extern "C" int port_skip_intro(void);
+extern "C" int g_port_intro_skipping;
+#endif
 // Address: 0x0007E360
 // Status: matching
 void Opening::Exec0Default() {
+#ifdef JSRF_PORT
+	if (port_skip_intro()) {
+		this->skipAttempted = 1;
+		if (this->logoDisplayState == 13 && this->logoSustainedFramecount <= 420)
+			this->logoSustainedFramecount = 421;
+		if (this->logoDisplayState == 15 && !this->cacheCounterSet)
+			this->logoDisplayState = 14;
+		g_port_intro_skipping = 1;
+	}
+#endif
 	g_lpActMan->DrawChildren();
 	if ((g_inputs[0].pressedButtonMask & 5) || (g_inputs[1].pressedButtonMask & 5) ||
 		(g_inputs[2].pressedButtonMask & 5) || (g_inputs[3].pressedButtonMask & 5)) {
@@ -133,6 +152,9 @@ void Opening::Exec0Default() {
 		this->cacheCounterSet = 1;
 		activateCacheBuilder(-1);
 	}
+#ifdef JSRF_PORT
+	g_port_intro_skipping = 0;
+#endif
 }
 
 // Address: 0x0007E550

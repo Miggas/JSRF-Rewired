@@ -55,6 +55,52 @@ void adxm_goto_mwidle_border(void);
 void adxm_lock(void);
 void adxm_unlock(void);
 
+#ifdef JSRF_PORT
+/* port: on the Xbox the lock is "run at priority 15", one level and one saved priority for the
+   process: with one CPU only the holder runs. Here threads run at once on other cores, and a
+   priority-15 thread's 15 was saved and later restored on the main thread, where
+   wxCrsForceUnlock then spun forever waiting for its priority to drop (the freeze on loading a
+   game). The level and the priority to go back to are kept per thread. (A critical section as well
+   deadlocked: the server threads take the lock while the main thread suspends them.) */
+extern int __stdcall SetThreadPriority(HANDLE thread, int priority);
+extern int __stdcall GetThreadPriority(HANDLE thread);
+extern long __stdcall InterlockedIncrement(volatile long *v);
+extern long __stdcall InterlockedDecrement(volatile long *v);
+static __thread int adxm_port_level;
+static volatile long adxm_port_holders;   /* threads holding the lock: the safe thread runs while any does */
+static __thread int adxm_port_prio;
+
+/* how many times the calling thread holds the lock (wxCrsForceUnlock) */
+int adxm_port_held(void)
+{
+	return adxm_port_level;
+}
+
+void adxm_lock(void)
+{
+	if (adxm_port_level == 0) {
+		adxm_port_prio = GetThreadPriority((HANDLE)-2);
+		SetThreadPriority((HANDLE)-2, adxm_save_tprm.prio_lock);
+		adxm_cur_prio = adxm_port_prio;
+		if (InterlockedIncrement(&adxm_port_holders) == 1)
+			ResumeThread(adxm_safe_thrdhn);
+	}
+	adxm_port_level++;
+	adxm_lock_level++;
+}
+
+void adxm_unlock(void)
+{
+	if (adxm_port_level <= 0)
+		return;
+	adxm_lock_level--;
+	if (--adxm_port_level == 0) {
+		if (InterlockedDecrement(&adxm_port_holders) == 0)
+			SuspendThread(adxm_safe_thrdhn);
+		SetThreadPriority((HANDLE)-2, adxm_port_prio);
+	}
+}
+#else
 // Address: 0x0013B0A0
 // Status: matching
 void adxm_lock(void)
@@ -78,6 +124,8 @@ void adxm_unlock(void)
 		SetThreadPriority((HANDLE)-2, adxm_cur_prio);
 	}
 }
+
+#endif
 
 // Address: 0x0013B110
 // Status: matching

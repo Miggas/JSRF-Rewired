@@ -348,7 +348,10 @@ void CMessageWindowManager::ShowKindMessage(int kind, int iconCharacter, UINT ch
 // Status: matching
 // Quality: stand-in (inline on a function the header declares plain and other objects call)
 // The length of a text with its end code ("$r" and a zero), which the copies keep.
-inline UINT printableStrLen(char * text) {
+#ifndef JSRF_PORT
+inline
+#endif
+UINT printableStrLen(char * text) {   // port: not inline, another unit calls it
 	UINT i = 0;
 	for (;;) {
 		if (text[i++] != '$') {

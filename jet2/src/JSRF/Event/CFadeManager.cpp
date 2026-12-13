@@ -93,9 +93,18 @@ void SetFadeStartColour(DWORD packed) {
 	}
 }
 
+#ifdef JSRF_PORT
+extern "C" int g_port_intro_skipping;   // port: skip_intro, Opening.cpp
+#endif
 // Address: 0x00024620
 // Status: matching
 void SetFadeEndColour(DWORD packed, float fSpeed) {
+#ifdef JSRF_PORT
+	if (g_port_intro_skipping) {   // port: skipping the intro, every fade straight to black
+		packed = 0xFF000000;
+		fSpeed = 1.0f;
+	}
+#endif
 	CFadeManager * fade = (CFadeManager *)g_lpActMan->GetAction(eACTID_FADEMANAGER);
 	if (fade != NULL) {
 		fade->SetEndColour(packed, fSpeed);

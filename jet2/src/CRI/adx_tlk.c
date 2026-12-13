@@ -102,6 +102,16 @@ void ADXT_StopWithoutLsc(ADXT adxt)
 // Symbol: _ADXT_Stop
 void ADXT_Stop(ADXT adxt)
 {
+#ifdef JSRF_PORT
+	{   /* port: diagnostic, who stops a playing player */
+		extern void port_log(const char *fmt, ...);
+		extern void * __stdcall GetModuleHandleA(const char *);
+		static Sint32 said;
+		if (adxt->stat >= 1 && said++ < 40)
+			port_log("adx: ADXT_Stop(%p) at stat %d from exe+%08lx\n", (void *)adxt, (int)adxt->stat,
+			         (unsigned long)((char *)__builtin_return_address(0) - (char *)GetModuleHandleA(0)));
+	}
+#endif
 	if (adxt->stm != 0) {
 		ADXSTM_Stop(adxt->stm);
 		ADXSTM_Close(adxt->stm);

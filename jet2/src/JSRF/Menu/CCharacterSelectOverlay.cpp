@@ -18,6 +18,9 @@ Exec0Default a pass later.
 #include "../Files/Files.hpp"
 #include "../Files/Language.hpp"
 #include "../Input/PadHost.hpp"
+#ifdef JSRF_PORT
+#include "port_menu.h"   // port: menu screens keep exact depth
+#endif
 
 extern char ** charNames[5];
 
@@ -299,6 +302,9 @@ void CCharacterSelectOverlay::State3() {
 // Draws the previous, the current and the next unlocked character: a portrait and the name
 // each, and for the current one the seven stat bars with their names.
 void CCharacterSelectOverlay::DrawListDefault(unsigned phase) {
+#ifdef JSRF_PORT
+	port_menu_screen();
+#endif
 	switch (phase) {
 	case 0:
 	case 8:

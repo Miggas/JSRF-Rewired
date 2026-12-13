@@ -9,9 +9,9 @@ extern void *memset(void *, int, unsigned int);
 
 extern void ADXCRS_Lock(void);
 extern void ADXCRS_Unlock(void);
-extern void LSC_Destroy(void *lsc);
+extern void LSC_Destroy();   /* port: unprototyped, as the objects that define it take their own types */
 extern void ADXRNA_Destroy(ADXRNA rna);
-extern void ADXSJD_Destroy(ADXSJD sjd);
+extern void ADXSJD_Destroy();   /* port: unprototyped, as adx_sjd.c defines it on ADX_SJD * */
 extern void ADXAMP_Destroy(ADXAMP amp);
 extern SJ SJRBF_Create(void *buf, Sint32 len, Sint32 xlen);
 extern ADXSJD ADXSJD_Create(SJ sjf, Sint32 maxnch, SJ *sjo);
@@ -26,7 +26,7 @@ extern void cvfssetbuf(Sint32 buf);
 extern void wxFicSetup(void);
 extern void wxFicTeardown(void);
 extern void cvFsFinish(void);
-extern void mwRnaSetupSnd(Sint32 a, Sint32 b);
+extern void mwRnaSetupSnd();   /* port: unprototyped */
 extern void ADXCRS_Init(void);
 extern void SJUNI_Init(void);
 extern void SJRBF_Init(void);

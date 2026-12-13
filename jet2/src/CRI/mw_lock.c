@@ -36,6 +36,20 @@ void wxCrsUnlock(void)
 // Releases the lock until the current thread priority leaves 15; returns the
 // number of unlocks, which wxCrsRestoreLock undoes. The test of the unsigned n is always
 // true (the original's own defect): it is what keeps the loop from being rotated.
+#ifdef JSRF_PORT
+/* port: every hold of the calling thread released (adx_mwin.c keeps them per thread); the priority
+   it then has is no longer what says whether it holds the lock */
+extern int adxm_port_held(void);
+Sint32 wxCrsForceUnlock(void)
+{
+	Sint32 n = 0;
+	while (adxm_port_held() > 0) {
+		SVM_Unlock();
+		n++;
+	}
+	return n;
+}
+#else
 Sint32 wxCrsForceUnlock(void)
 {
 	Uint32 n;
@@ -46,6 +60,7 @@ Sint32 wxCrsForceUnlock(void)
 	}
 	return n;
 }
+#endif
 
 // Address: 0x001437D0
 // Status: matching

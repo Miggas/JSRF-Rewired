@@ -105,6 +105,14 @@ HRESULT __stdcall CInputManager::CreateController(void * entry, DWORD * out) {
 	return hr;
 }
 
+// port: steps logged (diagnostics of the native port; nothing in the original build)
+#ifdef JSRF_PORT
+extern "C" void port_log(const char * fmt, ...);
+#define PORT_TRACE(step, hr) do { static int n_; if (n_ < 3) { n_++; port_log("input: %s %08lx\n", step, (unsigned long)(hr)); } } while (0)
+#else
+#define PORT_TRACE(step, hr) ((void)0)
+#endif
+
 // Address: 0x0015FF10
 // Status: matching
 // Slot 3 of the manager: creates the lower input interface once.
@@ -722,6 +730,7 @@ HRESULT __stdcall CInputManager::EnumerateDevices() {
 		std::vector<DIDeviceInstance> list;
 		this->framesSinceEnum = 0;
 		HRESULT hr = this->directInput->vtbl->EnumDevices(this->directInput, 0, (LPDIENUMDEVICESCALLBACK)AppendDeviceInstance, &list, 1);
+		PORT_TRACE("EnumDevices", hr);
 		if (hr >= 0) {
 			if (this->devices.empty() && !list.empty()) {
 				for (std::vector<DIDeviceInstance>::iterator instance = list.begin(); instance != list.end(); ++instance) {
@@ -832,10 +841,13 @@ HRESULT __stdcall CInputManager::CreateControllers(ControllerSetup * setup) {
 HRESULT __stdcall CInputManager::PollDevices(UINT * deviceCount, UINT * objectCount) {
 	if (this->directInput != NULL) {
 		HRESULT hr = ReadDevices(this, deviceCount);
+		PORT_TRACE("ReadDevices", hr);
 		if (hr >= 0) {
 			hr = ReadObjects(this, objectCount);
+			PORT_TRACE("ReadObjects", hr);
 			if (hr >= 0) {
 				hr = Update();
+				PORT_TRACE("Update", hr);
 			}
 		}
 		return hr;

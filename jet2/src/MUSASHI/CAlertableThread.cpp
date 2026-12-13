@@ -6,6 +6,47 @@ MUSASHI, 0x0017B6A0-0x0017BF3A: the second thread object of the sound library, C
 #include "fold_CAlertableThread.h"
 #include "CAlertableThread.hpp"
 
+#ifdef JSRF_PORT
+// port: Suspend made cooperative. The original suspends the thread wherever it is; on Windows that
+// can be inside the heap (its own wait takes a vector of handles each time round), and the next
+// allocation anywhere then waits for a Resume that may never come: some runs stopped before the
+// window opened, the main thread waiting on the heap lock under CDirectInput8::EnumGamepads. Here
+// the thread stops only where it holds nothing: in its wait for the events, or before its
+// callback. Suspend returns once it is there (or, after 2 s, suspends it as the original did).
+struct PortSuspend {
+	CAlertableThread * volatile self;
+	volatile LONG suspended;   // asked to stop
+	volatile LONG state;       // 0 running, 1 in its wait, 2 stopped
+	HANDLE resume;
+};
+static PortSuspend g_portSuspend[32];
+
+static PortSuspend * PortSuspendFor(CAlertableThread * self) {
+	for (int i = 0; i < 32; i++) {
+		if (g_portSuspend[i].self == self) return &g_portSuspend[i];
+	}
+	for (int i = 0; i < 32; i++) {
+		if (InterlockedCompareExchangePointer((void * volatile *)&g_portSuspend[i].self, self, NULL) == NULL) {
+			g_portSuspend[i].suspended = 0;
+			g_portSuspend[i].state = 0;
+			if (g_portSuspend[i].resume == NULL)
+				g_portSuspend[i].resume = CreateEventA(NULL, FALSE, FALSE, NULL);
+			return &g_portSuspend[i];
+		}
+	}
+	return NULL;
+}
+
+static void PortSuspendStop(CAlertableThread * self) {
+	PortSuspend * ps = PortSuspendFor(self);
+	while (ps != NULL && ps->suspended) {
+		ps->state = 2;
+		WaitForSingleObject(ps->resume, 100);
+	}
+	if (ps != NULL) ps->state = 0;
+}
+#endif
+
 // Releases the event group a pointer points at and clears the pointer.
 static inline void SafeRelease(void * * pointer) {
 	if (*pointer != NULL) {
@@ -47,11 +88,43 @@ HRESULT __stdcall CAlertableThread::GetWaitAll(ThreadMessage * message) {
 HRESULT __stdcall CAlertableThread::Resume() {
 	if (this->thread != NULL) {
 		this->lock->ResetEventTree(0);
+#ifdef JSRF_PORT
+		{
+			PortSuspend * ps = PortSuspendFor(this);
+			if (ps != NULL) {
+				ps->suspended = 0;
+				SetEvent(ps->resume);
+			}
+		}
+#endif
 		ResumeThread(this->thread);
 		return S_OK;
 	}
 	return CO_E_NOTINITIALIZED;
 }
+
+#ifdef JSRF_PORT
+// port: slot 11, cooperative (above)
+HRESULT __stdcall CAlertableThread::Suspend() {
+	if (this->thread == NULL)
+		return CO_E_NOTINITIALIZED;
+	PortSuspend * ps = PortSuspendFor(this);
+	if (ps == NULL || GetCurrentThreadId() == this->threadId) {
+		SuspendThread(this->thread);
+		return S_OK;
+	}
+	ps->suspended = 1;
+	DWORD start = GetTickCount();
+	while (ps->state == 0 && ps->suspended) {
+		if (GetTickCount() - start > 2000) {
+			SuspendThread(this->thread);
+			break;
+		}
+		Sleep(0);
+	}
+	return S_OK;
+}
+#endif
 
 // Address: 0x0017B740
 // Status: matching
@@ -187,6 +260,12 @@ CAlertableThread::CAlertableThread(IUnknown * outer)
 	}
 	InitializeCriticalSection(&this->criticalSection);
 	_InterlockedIncrement(&g_threadObjectCount);
+#ifdef JSRF_PORT
+	{
+		PortSuspend * ps = PortSuspendFor(this);   // a new object at an old one's address starts clean
+		if (ps != NULL) { ps->suspended = 0; ps->state = 0; }
+	}
+#endif
 }
 
 // Address: 0x0017BAB0
@@ -210,7 +289,15 @@ HRESULT __stdcall WaitForAlertableEvents(CAlertableThread * self, DWORD * signal
 			*dest = handle;
 		}
 		LeaveCriticalSection(&self->criticalSection);
+#ifdef JSRF_PORT
+		PortSuspend * ps = PortSuspendFor(self);
+		if (ps != NULL) ps->state = 1;
+#endif
 		DWORD result = WaitForMultipleObjectsEx(handles.size(), &handles[0], self->waitAll, INFINITE, TRUE);
+#ifdef JSRF_PORT
+		if (ps != NULL) ps->state = 0;
+		PortSuspendStop(self);
+#endif
 		if (result <= handles.size()) {
 			if (signaled != NULL) {
 				*signaled = result;

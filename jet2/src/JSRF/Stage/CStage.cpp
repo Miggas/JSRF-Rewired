@@ -57,7 +57,14 @@ inline void CStage::DrawListFreezeCam(unsigned phase) {
 // method each, 7 stores the float ListSorted returns in m_fZ, 17 and 18
 // call DrawOwnMatrix only when bit 0x100 of getMissionFlags5Inverted is set.
 // Other values do nothing.
+#ifdef JSRF_PORT
+// port: the native path keeps additive layers' depth writes off in the map's passes (d3d_state.c)
+extern "C" void __cdecl port_native_map_pass(int on);
+#endif
 void CStage::DrawListDefault(unsigned phase) {
+#ifdef JSRF_PORT
+	port_native_map_pass(1);
+#endif
 	switch (phase) {
 	case 0:
 		this->stageFile->DrawStatic();
@@ -78,6 +85,9 @@ void CStage::DrawListDefault(unsigned phase) {
 		}
 		break;
 	}
+#ifdef JSRF_PORT
+	port_native_map_pass(0);
+#endif
 }
 
 // Slot 15, folded with slots 6 and 12 into 0x000B3DE0.

@@ -644,6 +644,9 @@ inline void CFallingStageObjects::DrawListUncoveredPause(unsigned phase) {
 }
 
 // Address: 0x00215C10
+#ifdef JSRF_PORT
+__declspec(align(16))   // port: a curve's keys must be 16-byte aligned (CurveBase::InitKeys)
+#endif
 float g_blendCurvePoints[11][4] = {
 	{ 0, 0, 0, 0 },
 	{ 0, 0.015f, 0, 0 },
