@@ -7,6 +7,7 @@
 #define PORT_HUD_HPP
 #ifdef JSRF_PORT
 #include "port_screen.h"
+#include "port_menu.h"
 #include "../Event/Action.hpp"
 
 // For the rest of the scope it is made in: -1 the left edge, +1 the right
@@ -15,6 +16,17 @@ struct PortHudAnchor {
 		port_hud_anchor(g_lpActMan->GetGlobal(eGLOBAL_NUMBEROFPLAYERCAMERASALLOCATED) <= 1 ? side : 0);
 	}
 	~PortHudAnchor() { port_hud_anchor(0); }
+};
+
+// For the rest of the scope: a model drawn over the scene whose parts hide each other only by depth
+// and which fades as a whole (alphaOverride): the race's FINAL LAP banner (CEffectModel::DrawType2),
+// the arrow to a stage's entry (CFlagMarker). Below alpha 0.95 the renderer's see-through fix took
+// every pixel for glass and drew it without depth, so the parts were drawn over one another in
+// order (the banner's black outline shell over its letters, the arrow fading to black). Its draws
+// keep the title's exact depth and are left as the game makes them (bg_far 2, render.c).
+struct PortExactDepth {
+	PortExactDepth() { port_depth_title_z(1); }
+	~PortExactDepth() { port_depth_title_z(0); }
 };
 #endif
 #endif

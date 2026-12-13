@@ -19,7 +19,7 @@ Data: 0x0021FDA8-0x0021FDC7 (the tables of the states), 0x0021FDD0-0x0021FEBF
 #include "LightStack.hpp"
 #ifdef JSRF_PORT
 #include "port_screen.h"
-#include "port_menu.h"
+#include "../Hud/PortHud.hpp"
 #endif
 
 // The state functions of the three types: make the files, run, draw
@@ -693,16 +693,7 @@ void CEffectModel::DrawType0Or1() {
 // The draw of the type 2: the models 0x7C, 0x68, 0x60 and 0x64 in this order, each in its
 // own matrix; the model 0x60 is also drawn with a push towards the camera (the glow).
 #ifdef JSRF_PORT
-// port: a type 2 effect (the race's FINAL LAP banner, CLEARED) is a model whose parts hide each
-// other only by depth: the letters inside a black outline shell, drawn after them, all at alpha 0.85
-// once shown. The renderer's see-through fix took every pixel for glass and drew it without depth,
-// so the shell covered the letters; while it is drawn the renderer keeps the title's exact depth and
-// leaves the draws as the game makes them.
-struct PortTitleDepth {
-	PortTitleDepth() { port_depth_title_z(1); }
-	~PortTitleDepth() { port_depth_title_z(0); }
-};
-// The race's FINAL LAP banner is drawn right of the middle, over the lap count; it is centred
+// port: the race's FINAL LAP banner is drawn right of the middle, over the lap count; it is centred
 // (its middle at x 358 of the 640 layout: 38 to the left), as JSRF-Recomp's v305
 struct PortBannerShift {
 	int on;
@@ -713,7 +704,7 @@ struct PortBannerShift {
 void CEffectModel::DrawType2() {
 #ifdef JSRF_PORT
 	PortBannerShift banner;
-	PortTitleDepth depth;
+	PortExactDepth depth;   // port: its parts in their depth order (JSRF/Hud/PortHud.hpp)
 #endif
 	PushMatrix();
 	if (this->kind != 8) {

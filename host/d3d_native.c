@@ -36,8 +36,9 @@ void __cdecl port_menu_screen(void)
     g_menu = 2;
 }
 
-/* Parts that hide each other only by depth, a few steps of it apart (Jet2's CEffectModel::DrawType2:
-   the race's FINAL LAP banner, CLEARED: a face inside a black outline shell, drawn at alpha 0.85).
+/* Models whose parts hide each other only by depth and which fade as a whole (Jet2's PortExactDepth:
+   the race's FINAL LAP banner, a face inside a black outline shell drawn at alpha 0.85; the arrow to
+   a stage's entry, CFlagMarker).
    While this is on, draws keep the title's exact depth, as on menu screens (bg_far 2, render.c),
    and the see-through fix leaves them as drawn. */
 static int g_title_z;

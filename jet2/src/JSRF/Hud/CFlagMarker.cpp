@@ -11,6 +11,7 @@ owner's flag bit 0x20000000 (2), fading out (3, 4), and ending (5, 7).
 #include "../Files/Files.hpp"
 #include "../Event/PlayerCamera.hpp"
 #include "../Player/CPlayer.hpp"
+#include "PortHud.hpp"
 // Address: 0x001022C0
 // Status: matching
 // Makes the model (mode 0: the effect 0x78 of the kind effectKind; mode 1: 0x79 with the
@@ -176,6 +177,9 @@ void CFlagMarker::DrawListDefault(unsigned phase) {
 				RotateX(this->angleX);
 			}
 			if (this->sprite != NULL) {
+#ifdef JSRF_PORT
+				PortExactDepth depth;   // port: its parts in their depth order while it fades (PortHud.hpp)
+#endif
 				if (this->alpha < 1.0f) {
 					this->sprite->alphaOverride = this->alpha;
 				}

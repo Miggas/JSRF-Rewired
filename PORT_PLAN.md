@@ -852,3 +852,11 @@ Changes inside `port/jet2/` (all marked `// port:`):
   The p144-p147 diagnostics are removed; the F9 log keeps each draw's depth band and stencil ops
   and write mask. p142-p146's depth reasoning was wrong (the layers were never tied); exact depth
   for the banner is kept as the console orders it.
+- (2026-12-13) p148 was not sent; p149 carries it. Also seen with `RECOMP_SEETHRU=0`: the orange
+  arrow to a stage's entry no longer fades to black. It is `CFlagMarker` (made by `CMissionWindow`
+  for the entry), a model drawn over the scene with a depth bias (-24.9) and faded as a whole by
+  `alphaOverride`: the same split.
+- (2026-12-13) p149: `PortExactDepth` (JSRF/Hud/PortHud.hpp, RAII over `port_depth_title_z`) for a
+  model drawn over the scene whose parts hide each other only by depth and which fades as a whole:
+  its draws keep the title's exact depth and the see-through fix leaves them alone. Used by
+  `CEffectModel::DrawType2` (the banner, CLEARED) and `CFlagMarker::DrawListDefault` (the arrow).
