@@ -20,6 +20,7 @@ Data: 0x0021FDA8-0x0021FDC7 (the tables of the states), 0x0021FDD0-0x0021FEBF
 #ifdef JSRF_PORT
 #include "port_screen.h"
 #include "port_menu.h"
+#include <stdio.h>
 #endif
 
 // The state functions of the three types: make the files, run, draw
@@ -697,6 +698,18 @@ void CEffectModel::DrawType0Or1() {
 // biases (-25, -25.5, -26). The port's renderer orders far draws by 1/w, which drops the bias, so
 // the layers tied and the last drawn, the dark one, came out on top; while they are drawn the
 // renderer keeps the title's own z, which the bias moves, as the console does.
+// p144, diagnostic: the banner's draws marked in the draw log, which starts by itself the first
+// time a race's banner is fully shown
+static void PortBannerNote(const char * what, CEffectModel * e) {
+	char b[200];
+	float * m = GetCurrentMatrixPointer();
+	snprintf(b, sizeof b, "DrawType2 %s: kind %X state %d alpha %.3f alpha2 %.3f | near %g far %g tan %g bias %g"
+		" | at %.2f %.2f %.2f", what, e->kind, (int)e->state, e->alpha, e->alpha2,
+		g_pMGameGLInterface->nearZ, g_pMGameGLInterface->farZ, g_pMGameGLInterface->halfFovTangent,
+		g_pMGameGLInterface->depthBias, m[12], m[13], m[14]);
+	port_drawlog_note(b);
+}
+#define BANNER_NOTE(what) PortBannerNote(what, this)
 struct PortTitleDepth {
 	PortTitleDepth() { port_depth_title_z(1); }
 	~PortTitleDepth() { port_depth_title_z(0); }
@@ -713,6 +726,14 @@ void CEffectModel::DrawType2() {
 #ifdef JSRF_PORT
 	PortBannerShift banner;
 	PortTitleDepth depth;
+	static int s_captured;
+	if (!s_captured && banner.on && this->alpha >= 1.0f && this->alpha2 >= 1.0f) {
+		s_captured = 1;
+		port_drawlog_start(600);
+	}
+	BANNER_NOTE("begin");
+#else
+#define BANNER_NOTE(what)
 #endif
 	PushMatrix();
 	if (this->kind != 8) {
@@ -726,6 +747,7 @@ void CEffectModel::DrawType2() {
 		if (this->drawFlags_MAYBE & 0x40000000) {
 			SetTranslateTransformedCoord(&g_effectDrawOffsets[this->playerCursor + g_lpActMan->GetGlobal((eGLOBAL)12) * 4].x);
 		}
+		BANNER_NOTE("model 7C");
 		this->model7C->Draw(this->animation, this->frame);
 		PopMatrix();
 		if (this->alpha2 < 1.0f) {
@@ -740,6 +762,7 @@ void CEffectModel::DrawType2() {
 		if (this->drawFlags_MAYBE & 0x40000000) {
 			SetTranslateTransformedCoord(&g_effectDrawOffsets[this->playerCursor + g_lpActMan->GetGlobal((eGLOBAL)12) * 4].x);
 		}
+		BANNER_NOTE("model 2");
 		this->models[2]->Draw(0, 0);
 		PopMatrix();
 		if (this->state == 6) {
@@ -757,6 +780,7 @@ void CEffectModel::DrawType2() {
 				SetTranslateTransformedCoord(&g_effectDrawOffsets[this->playerCursor + g_lpActMan->GetGlobal((eGLOBAL)12) * 4].x);
 			}
 			if (this->kind != 0x2C) {
+				BANNER_NOTE("model 0, the fading copy");
 				this->models[0]->Draw(this->animation3, this->frame3);
 			} else if (this->state == 3) {
 				float s = (3.0f - (this->alpha + this->alpha)) * this->scale;
@@ -788,6 +812,7 @@ void CEffectModel::DrawType2() {
 				TranslateTransformed(this->models[0]->meshes->nodeMatrix.m);
 			}
 			g_pMGameGLInterface->SetDepthBias(-26.0f);
+			BANNER_NOTE("model 0");
 			this->models[0]->Draw(0, 0);
 			g_pMGameGLInterface->SetDepthBias(-25.0f);
 			PopMatrix();
@@ -807,12 +832,14 @@ void CEffectModel::DrawType2() {
 		if (this->drawFlags_MAYBE & 0x40000000) {
 			SetTranslateTransformedCoord(&g_effectDrawOffsets[this->playerCursor + g_lpActMan->GetGlobal((eGLOBAL)12) * 4].x);
 		}
+		BANNER_NOTE("model 1");
 		this->models[1]->Draw(0, 0);
 		PopMatrix();
 		if (this->alpha < 1.0f) {
 			this->models[1]->SetPartColour(-1);
 		}
 	}
+	BANNER_NOTE("end");
 	PopMatrix();
 }
 

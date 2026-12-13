@@ -104,10 +104,12 @@ static void log_draw(const NativeDraw *d, int why, uint32_t n)
             o += snprintf(b + o, sizeof b - (size_t)o, " | t%d %08X f%02X %ux%u", t, s->tex[t].offset,
                           s->tex[t].color, s->tex[t].width, s->tex[t].height);
     o += snprintf(b + o, sizeof b - (size_t)o,
-                  " | depth %u func %u write %u bias %u | blend %u %u %u | stencil %u func %u ref %u"
+                  " | depth %u func %u write %u bias %u band %u | blend %u %u %u | stencil %u func %u ref %u"
+                  " ops %X %X %X wmask %X"
                   " | alpha %u func %u ref %u | cull %u face %X front %X | %s\n",
-                  s->depth_test, s->depth_func, s->depth_mask, s->poly_offset, s->blend_enable,
+                  s->depth_test, s->depth_func, s->depth_mask, s->poly_offset, s->bg_far, s->blend_enable,
                   s->blend_sfactor, s->blend_dfactor, s->stencil_test, s->stencil_func, s->stencil_ref,
+                  s->stencil_fail, s->stencil_zfail, s->stencil_zpass, s->stencil_wmask,
                   s->alpha_test, s->alpha_func, s->alpha_ref, s->cull_enable, s->cull_face, s->front_face,
                   g_why_name[why]);
     port_log("%s", b);
@@ -154,6 +156,23 @@ static void report(void)
         if (g_why[i])
             o += snprintf(b + o, sizeof b - (size_t)o, " %s %lu", g_why_name[i], g_why[i]);
     port_log("%s\n", b);
+}
+
+/* p144, diagnostic: a note from the game's code between the logged draws, and the log started
+   from the game's code (the race's FINAL LAP banner once fully shown) */
+void __cdecl port_drawlog_note(const char *text)
+{
+    if (g_log_left)
+        port_log("[DRAWLOG]        note: %s\n", text);
+}
+
+void __cdecl port_drawlog_start(unsigned n)
+{
+    if (g_log_left)
+        return;
+    g_log_left = n;
+    g_log_n = 0;
+    port_log("[DRAWLOG] the next %u draws, from swap %lu (started by the game)\n", n, g_flips);
 }
 
 /* F9 (looked at once a frame): the next draws to the log */

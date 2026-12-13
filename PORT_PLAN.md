@@ -800,3 +800,12 @@ Changes inside `port/jet2/` (all marked `// port:`):
   own z (`port_depth_title_z`, include/port_menu.h → render state `bg_far` 3: the near band's
   1 - z/2 at any w), which the bias moves, so the layers order as on the console and stay in front
   of the world as the bias meant.
+- (2026-12-13) p143's run: FINAL LAP dark again (p142's had vanished once shown: the spread biases
+  put its top layer out of view). So the depth band is not the whole cause. Seen in the F9 log:
+  the shadow volumes (pass 10) come after the effects; their darkening quad darkens wherever the
+  volumes leave the stencil at 1 — the "shadow on top" may be just that.
+- (2026-12-13) p144, diagnostic: the F9 log gives each draw's depth band (`bg_far`) and stencil ops
+  and write mask; the game adds notes between draws (`port_drawlog_note`): each of `DrawType2`'s
+  models (kind, state, alphas, near, far, tangent, depth bias, position) and the shadow volumes and
+  their darkening. The log starts by itself the first time a race's banner is fully shown
+  (`port_drawlog_start`, 600 draws). To be removed.
