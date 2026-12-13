@@ -4,18 +4,24 @@
    (0.5 by default, as the recomp's). */
 #include <windows.h>
 #include <stdlib.h>
+#include <string.h>
 #include <SDL.h>
 #include "dsound_host.h"
 
 void port_log(const char *fmt, ...);
 
 static float g_gain = 0.5f;
+extern volatile LONG g_xbox_game_held;   /* the game held (the quit window): render.c */
 
 static void SDLCALL mix_out(void *ud, Uint8 *stream, int len)
 {
 	int16_t *out = (int16_t *)stream;
 	uint32_t frames = (uint32_t)len / 4u, i;
 	(void)ud;
+	if (g_xbox_game_held) {   /* the game held: silence, and its buffers wait where they are */
+		memset(stream, 0, (size_t)len);
+		return;
+	}
 	dsh_mix(out, frames);
 	if (g_gain != 1.0f)
 		for (i = 0; i < frames * 2u; i++) {

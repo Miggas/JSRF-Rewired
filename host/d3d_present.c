@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "d3d_native.h"
+#include "host.h"
 
 void window_Set(uint32_t fb_va, uint32_t pitch);
 void window_Present(uint32_t fb_va, uint32_t pitch);
@@ -70,6 +71,7 @@ void d3dn_present(uint32_t surf_va, uint32_t pitch, uint32_t draws)
     last_pitch = pitch;
     if (render_active()) {
         render_prebuild_hold();             /* the shaders known from earlier runs, built first */
-        render_quit_hold();                 /* the quit window */
+        host_quit_frame();                  /* the quit window: what it offers this frame */
+        render_quit_hold();                 /* and the hold while it is open (quit_window.cpp) */
     }
 }

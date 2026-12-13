@@ -4,8 +4,14 @@
      [video] scale       1-8: the 3D drawn at 480 x that many lines and the window that size (made
                          to fit the desktop); auto: the most whole times 480 that fit the screen
              fullscreen  1: full screen from the start (F11 or Alt+Enter switch either way)
+             aa          off, fxaa, smaa_low, smaa_medium, smaa_high, smaa_ultra (RECOMP_GL_AA)
+             msaa        1 (off), 2, 4 or 8 samples (RECOMP_GL_MSAA)
+             anisotropic 1 (off), 2, 4, 8 or 16 (RECOMP_GL_ANISO)
+             vsync       1: frames wait for the screen's refresh (RECOMP_GL_VSYNC)
      [sound] volume      the mix's level, 0.0-4.0 (0.5 is the recomp's default)
      [game]  skip_intro  1: the logo cards and the warning screen at start go by at once
+             quit_window 0: no quit window on L3 + R3 (RECOMP_QUIT_COMBO; quit_window.cpp)
+             hold_skip   0: holding START doesn't skip cutscenes (RECOMP_HOLD_SKIP; cutscene_skip.cpp)
    A key missing from an older file is added with its default, so every option shows. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -24,6 +30,14 @@ static const char g_default[] =
 	"scale=auto\r\n"
 	"; 1: start in full screen. F11 or Alt+Enter switch at any time.\r\n"
 	"fullscreen=0\r\n"
+	"; anti-aliasing: off, fxaa, smaa_low, smaa_medium, smaa_high or smaa_ultra\r\n"
+	"aa=off\r\n"
+	"; multisampling for the 3D: 1 (off), 2, 4 or 8\r\n"
+	"msaa=1\r\n"
+	"; anisotropic filtering: 1 (off), 2, 4, 8 or 16\r\n"
+	"anisotropic=16\r\n"
+	"; 1: frames wait for the screen's refresh (no tearing)\r\n"
+	"vsync=0\r\n"
 	"\r\n"
 	"[sound]\r\n"
 	"; 0.0-4.0\r\n"
@@ -31,7 +45,11 @@ static const char g_default[] =
 	"\r\n"
 	"[game]\r\n"
 	"; 1: skip the logos and the warning screen at start (straight to the title)\r\n"
-	"skip_intro=0\r\n";
+	"skip_intro=0\r\n"
+	"; 0: clicking both sticks (L3 + R3; keyboard F + G) doesn't open the quit window\r\n"
+	"quit_window=1\r\n"
+	"; 0: holding START for a second doesn't skip a cutscene\r\n"
+	"hold_skip=1\r\n";
 
 // The game's A file functions take Xbox paths (host_paths.cpp): only W ones here
 static void Get(const WCHAR *ini, const WCHAR *sec, const WCHAR *key, const WCHAR *def, char *out, int n) {
@@ -100,6 +118,19 @@ void host_settings_init(void) {
 	Get(ini, L"video", L"fullscreen", L"0", v, sizeof v);
 	if (v[0] == '1') Set("RECOMP_FULLSCREEN", "1");
 
+	AddMissing(ini, L"video", L"aa", L"off");
+	Get(ini, L"video", L"aa", L"off", v, sizeof v);
+	if (v[0] && _stricmp(v, "off") && _stricmp(v, "0")) Set("RECOMP_GL_AA", v);
+	AddMissing(ini, L"video", L"msaa", L"1");
+	Get(ini, L"video", L"msaa", L"1", v, sizeof v);
+	if (atoi(v) > 1) Set("RECOMP_GL_MSAA", v);
+	AddMissing(ini, L"video", L"anisotropic", L"16");
+	Get(ini, L"video", L"anisotropic", L"16", v, sizeof v);
+	if (atoi(v) > 1) Set("RECOMP_GL_ANISO", v);
+	AddMissing(ini, L"video", L"vsync", L"0");
+	Get(ini, L"video", L"vsync", L"0", v, sizeof v);
+	if (v[0] == '1') Set("RECOMP_GL_VSYNC", "1");
+
 	Get(ini, L"sound", L"volume", L"0.5", v, sizeof v);
 	if (v[0]) Set("RECOMP_APU_GAIN", v);
 
@@ -109,9 +140,18 @@ void host_settings_init(void) {
 		const char *e = getenv("RECOMP_SKIP_INTRO");   // as in the recomp
 		g_skipIntro = e ? e[0] == '1' : v[0] == '1';
 	}
+	AddMissing(ini, L"game", L"quit_window", L"1");
+	Get(ini, L"game", L"quit_window", L"1", v, sizeof v);
+	if (v[0] == '0') Set("RECOMP_QUIT_COMBO", "0");
+	AddMissing(ini, L"game", L"hold_skip", L"1");
+	Get(ini, L"game", L"hold_skip", L"1", v, sizeof v);
+	if (v[0] == '0') Set("RECOMP_HOLD_SKIP", "0");
 
-	port_log("settings: scale %s (%dx%d), full screen %s, volume %s, skip intro %s (jsrf_port.ini)\n", getenv("RECOMP_GL_SCALE"),
+	port_log("settings: scale %s (%dx%d), full screen %s, aa %s, msaa %s, anisotropic %s, vsync %s, volume %s, "
+	         "skip intro %s, quit window %s, hold START to skip %s (jsrf_port.ini)\n", getenv("RECOMP_GL_SCALE"),
 	         640 * atoi(getenv("RECOMP_GL_SCALE")), 480 * atoi(getenv("RECOMP_GL_SCALE")),
-	         getenv("RECOMP_FULLSCREEN") ? "on" : "off", getenv("RECOMP_APU_GAIN") ? getenv("RECOMP_APU_GAIN") : "0.5",
-	         g_skipIntro ? "on" : "off");
+	         getenv("RECOMP_FULLSCREEN") ? "on" : "off", getenv("RECOMP_GL_AA") ? getenv("RECOMP_GL_AA") : "off",
+	         getenv("RECOMP_GL_MSAA") ? getenv("RECOMP_GL_MSAA") : "1", getenv("RECOMP_GL_ANISO") ? getenv("RECOMP_GL_ANISO") : "1",
+	         getenv("RECOMP_GL_VSYNC") ? "on" : "off", getenv("RECOMP_APU_GAIN") ? getenv("RECOMP_APU_GAIN") : "0.5",
+	         g_skipIntro ? "on" : "off", getenv("RECOMP_QUIT_COMBO") ? "off" : "on", getenv("RECOMP_HOLD_SKIP") ? "off" : "on");
 }

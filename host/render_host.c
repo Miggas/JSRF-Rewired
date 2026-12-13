@@ -24,15 +24,10 @@ void xbox_gw_stats(uint64_t *f, uint64_t *p, uint64_t *m) { if (f) *f = 0; if (p
 
 /* the recomp's clock hold */
 void xbox_HoldClock(int on) { (void)on; }
-volatile LONG g_xbox_game_held;
+volatile LONG g_xbox_game_held;   /* the renderer's hold (quit window): the mixer is silent */
 void (*g_thread_watch_hook)(const char *name);
 
-/* the recomp's menus, quit window and photo mode: none */
-int xbox_DialogOpen(void) { return 0; }
-int xbox_QuitDialogOpen(void) { return 0; }
-void xbox_QuitDialogPoll(void) {}
-int xbox_QuitDialogSel(void) { return 2; }
-int xbox_QuitTitleOK(void) { return 0; }
+/* the quit window: quit_window.cpp. The recomp's list menu and photo mode: none (yet) */
 int xbox_ListMenuOpen(void) { return 0; }
 int xbox_ListMenuCount(void) { return 0; }
 int xbox_ListMenuSel(void) { return 0; }

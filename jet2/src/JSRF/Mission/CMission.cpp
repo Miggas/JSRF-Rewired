@@ -104,6 +104,9 @@ int  __cdecl IsWindowClearScreenGone(UINT ActID);
 #include "../Core/KeyframeAnimation.hpp"
 #include "../Files/Language.hpp"
 #include "../Input/PadHost.hpp"
+#ifdef JSRF_PORT
+#include "port_play.h"   // port: the quit window and the cutscene skip
+#endif
 void  freeCurrentFile();
 void  ClearSoundSources();
 BOOL  SpawnMenuFromFlags(CActBase * lpParent, DWORD missionId);
@@ -1422,6 +1425,16 @@ UINT CMission::setupFromBin(BOOL loadBin) {
 // The default mode of the state machine: runs the state's member, then
 // draws the texts.
 void CMission::Exec0Default() {
+#ifdef JSRF_PORT
+	// port: the quit window's Quit to Title (host/quit_window.cpp), offered while a mission runs
+	// and taken as a game over's choice leaves (gameOverIfDeadOrLost_4): the title next, and the
+	// mission to its end state
+	port_quit_title_offer();
+	if (port_quit_title_taken()) {
+		g_lpActMan->SetGlobal((eGLOBAL)0x199, 10);
+		nextSwitcherFunction = 0x63;
+	}
+#endif
 	playerFieldsSet = 0;
 	if (playerFieldsFrames > 0) {
 		setManyPlayerStateFieldsToOne();

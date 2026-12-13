@@ -7,6 +7,7 @@
 #include <string.h>
 #include "port_log.h"
 #include "host.h"
+#include "pad.h"
 
 extern "C" {
 
@@ -115,7 +116,8 @@ DWORD WINAPI XInputGetCapabilities(HANDLE h, PXINPUT_CAPABILITIES caps) {
 static int Key(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
 // The keyboard as a controller: arrows or WASD the left stick, IJKL the right stick, Enter Start,
-// Backspace Back, Space A, Shift B, X X, C Y, Q White, E Black, Z left trigger, V right trigger.
+// Backspace Back, Space A, Shift B, X X, C Y, Q White, E Black, Z left trigger, V right trigger,
+// F and G the left and right stick's click.
 static void KeyboardState(XINPUT_GAMEPAD *g) {
 	if (GetForegroundWindow() != GetActiveWindow()) return;
 	SHORT lx = 0, ly = 0, rx = 0, ry = 0;
@@ -130,6 +132,8 @@ static void KeyboardState(XINPUT_GAMEPAD *g) {
 	g->sThumbLX = lx; g->sThumbLY = ly; g->sThumbRX = rx; g->sThumbRY = ry;
 	if (Key(VK_RETURN)) g->wButtons |= XINPUT_GAMEPAD_START;
 	if (Key(VK_BACK) || Key(VK_ESCAPE)) g->wButtons |= XINPUT_GAMEPAD_BACK;
+	if (Key('F')) g->wButtons |= XINPUT_GAMEPAD_LEFT_THUMB;
+	if (Key('G')) g->wButtons |= XINPUT_GAMEPAD_RIGHT_THUMB;
 	g->bAnalogButtons[XINPUT_GAMEPAD_A] = Key(VK_SPACE) ? 0xFF : 0;
 	g->bAnalogButtons[XINPUT_GAMEPAD_B] = Key(VK_SHIFT) ? 0xFF : 0;
 	g->bAnalogButtons[XINPUT_GAMEPAD_X] = Key('X') ? 0xFF : 0;
@@ -140,8 +144,8 @@ static void KeyboardState(XINPUT_GAMEPAD *g) {
 	g->bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER] = Key('V') ? 0xFF : 0;
 }
 
-DWORD WINAPI XInputGetState(HANDLE h, PXINPUT_STATE state) {
-	DWORD port = (DWORD)(size_t)h - 1;
+// A controller port's state now (XInput, or the keyboard on port 1), whoever asks
+DWORD host_pad_read(DWORD port, PXINPUT_STATE state) {
 	PcState pc;
 	memset(state, 0, sizeof *state);
 	if (s_pcGetState && s_pcGetState(port, &pc) == 0) {
@@ -167,6 +171,25 @@ DWORD WINAPI XInputGetState(HANDLE h, PXINPUT_STATE state) {
 		return 0;
 	}
 	return ERROR_DEVICE_NOT_CONNECTED;
+}
+
+int host_pad_connected(DWORD port) { return port == 0 || PadConnected(port); }
+
+// START held on any controller (or the keyboard): the cutscene skip (cutscene_skip.cpp)
+int host_pad_start_held(void) {
+	XINPUT_STATE st;
+	for (DWORD p = 0; p < 4; p++)
+		if ((p == 0 || PadConnected(p)) && host_pad_read(p, &st) == 0 && (st.Gamepad.wButtons & XINPUT_GAMEPAD_START))
+			return 1;
+	return 0;
+}
+
+// The game's read: the quit window takes the controller while it is open (quit_window.cpp)
+DWORD WINAPI XInputGetState(HANDLE h, PXINPUT_STATE state) {
+	DWORD port = (DWORD)(size_t)h - 1;
+	DWORD r = host_pad_read(port, state);
+	if (r == 0) host_quit_filter(port, state);
+	return r;
 }
 
 DWORD WINAPI XInputSetState(HANDLE h, PXINPUT_FEEDBACK feedback) {

@@ -583,3 +583,23 @@ Changes inside `port/jet2/` (all marked `// port:`):
   is `host/render_host.c`. NOTICE carries xboxrecomp's licence and the third-party files'.
   Not yet trimmed: the backend's 23 unused entry points (wrappers, kept with the interface for a
   second backend).
+  Tested: everything working.
+- (2026-12-13) p118, visual improvements and menus, step 1 (settings, quit window, cutscene skip):
+  - `jsrf_port.ini` gains `[video] aa` (off, fxaa, smaa_low..smaa_ultra), `msaa` (1/2/4/8),
+    `anisotropic` (default 16) and `vsync`, and `[game] quit_window` and `hold_skip` (default on);
+    each becomes the renderer's or the module's environment variable unless that is already set,
+    and is added to an existing file when missing. Borderless DXGI presentation stays an
+    environment variable (it can cost speed).
+  - `host/quit_window.cpp`: L3 + R3 (keyboard F + G, new) opens the quit window the renderer
+    draws (`render/overlay.h`) and holds the game at the flip (`render_quit_hold`); Quit Game,
+    Quit to Title (offered while a mission runs) or Return. While it is open, and afterwards until
+    each button is let go, the game reads a controller at rest; the mixer outputs silence while the
+    game is held. Quit to Title is the game's own way back from a stage (as a game over's quit):
+    `CMission::Exec0Default` under `JSRF_PORT` offers it each frame and, when taken, sets global
+    0x199 to the title (10) and the mission's state to 0x63. `xbox_xapi.cpp`'s read is split into
+    `host_pad_read` (the host's own reads, `host/pad.h`) and the game's `XInputGetState`.
+  - `host/cutscene_skip.cpp`: START held 1.3 s ends a scripted event (`CEventPlayer::Exec0Event`
+    under `JSRF_PORT` calls `port_cutscene_skip`, then `endEvent_MAYBE`), as the recomp's rule:
+    START let go once since the event began, only playing time counts, once per event. Works on
+    events not yet seen, where the game's own A/START skip doesn't.
+  - The renderer's dialog stubs left `render_host.c` (the list menu and photo mode stay stubs).

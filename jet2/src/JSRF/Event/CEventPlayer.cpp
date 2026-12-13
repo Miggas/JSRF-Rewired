@@ -12,6 +12,9 @@ and the scalar deleting destructor at 0x00023380 is generated with the vtable by
 #include "../Core/KeyframeAnimation.hpp"
 #include "../Input/PadHost.hpp"
 #include "../Sound/TrtSoundXbox.hpp"
+#ifdef JSRF_PORT
+#include "port_play.h"   // port: the quit window and the cutscene skip
+#endif
 
 // Address: 0x0001E4D0
 // Status: matching
@@ -164,6 +167,11 @@ void CEventPlayer::Exec0Event() {
 		if (g_SaveData.GetEventSeen(this->eventId) && (g_activeControllerInput_MAYBE.pressedButtonMask & 5)) {
 			this->endEvent_MAYBE();
 		}
+#ifdef JSRF_PORT
+		else if (port_cutscene_skip(this)) {   // port: START held 1.3 s (host/cutscene_skip.cpp)
+			this->endEvent_MAYBE();
+		}
+#endif
 		break;
 	case 1:
 		if (GetVoiceLineState(0) == 2) {
