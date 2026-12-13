@@ -634,3 +634,8 @@ Changes inside `port/jet2/` (all marked `// port:`):
   after the last), 205 played whole and 206 needed a hold of its own: 205's player took the freed
   204's address, and a new event was told by its address alone.
 - (2026-12-13) p121: an event is told by its address and its number.
+  Tested: the whole opening goes on one hold; black between the parts while they are skipped
+  (each gap about 51 frames, the game's own fade and wait). Fast-forwarding them was turned down.
+- (2026-12-13) p122: "Skipping cutscenes" at the bottom while parts are skipped, in the
+  renderer's note box (`g_xbox_note`, as "Building Shaders"), from the first skip until 1.5 s
+  after the last (`host_skip_frame` at each flip); a cutscene that plays takes it off at once.

@@ -10,15 +10,43 @@
    on through the parts is no way: some controllers turn off when START is held 2-3 s.) A
    separate cutscene less than 3 s after one skipped would go too.
 
+   While parts are being skipped the screen is black between them (the game fades each one out and
+   waits about 50 frames before the next): "Skipping cutscenes" shows at the bottom meanwhile, in
+   the renderer's note box (render/overlay.h, g_xbox_note, as "Building Shaders"), from the first
+   skip until 1.5 s after the last one (the gaps seen are 0.85 s).
+
    Each event's beginning is logged, with the time since the last one played, to set the 3 s by.
    [game] hold_skip=0 in jsrf_port.ini (RECOMP_HOLD_SKIP=0) turns it off. */
 #define WIN32_LEAN_AND_MEAN
 #include "pad.h"
 #include <stdlib.h>
+#include <string.h>
 #include "port_log.h"
+#include "host.h"
 
 static const DWORD kHold = 1333;    // START held this long skips
 static const DWORD kChain = 3000;   // an event beginning this soon after a skip goes too
+static const DWORD kNote = 1500;    // "Skipping cutscenes" shown this long after the last skip
+
+extern "C" char g_xbox_note[96];    // the renderer's note, bottom middle (render_host.c)
+static const char kNoteText[] = "Skipping cutscenes";
+static volatile DWORD s_noteSince;  // the last skip, while the note shows (0: none)
+
+static void Note(DWORD now) {
+	if (!s_noteSince) memcpy(g_xbox_note, kNoteText, sizeof kNoteText);
+	s_noteSince = now ? now : 1;
+}
+
+static void NoteOff() {
+	if (!s_noteSince) return;
+	s_noteSince = 0;
+	if (!strcmp(g_xbox_note, kNoteText)) g_xbox_note[0] = 0;
+}
+
+// each flip (d3d_present.c): the note goes once the skipping is over
+extern "C" void host_skip_frame(void) {
+	if (s_noteSince && GetTickCount() - s_noteSince >= kNote) NoteOff();
+}
 
 extern "C" int __cdecl port_cutscene_skip(const void *event, int id) {
 	static int on = -1;
@@ -44,10 +72,12 @@ extern "C" int __cdecl port_cutscene_skip(const void *event, int id) {
 			s_fired = 1;
 			s_skipped = now;
 			s_last = now;
+			Note(now);
 			port_log("cutscene: event %d skipped with the one before\n", id);
 			return 1;
 		}
 		s_skipped = 0;
+		NoteOff();   // a cutscene of its own: it plays
 	}
 	if (now - s_last > 250) s_begin = 0;   // a pause between: start again
 	s_last = now;
@@ -57,6 +87,7 @@ extern "C" int __cdecl port_cutscene_skip(const void *event, int id) {
 	if (now - s_begin < kHold) return 0;
 	s_fired = 1;
 	s_skipped = now;
+	Note(now);
 	port_log("cutscene: event %d skipped (START held)\n", id);
 	return 1;
 }

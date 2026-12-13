@@ -11,6 +11,7 @@ const char *host_game_dir(void);
 unsigned long host_title_id(void);
 int host_kernel_init(void);      /* the Xbox's memory and the GPU's registers (xbox_kernel.cpp) */
 void host_quit_frame(void);      /* at each flip, before the quit window's hold (quit_window.cpp) */
+void host_skip_frame(void);      /* at each flip: "Skipping cutscenes" off when done (cutscene_skip.cpp) */
 #ifdef __cplusplus
 }
 #endif

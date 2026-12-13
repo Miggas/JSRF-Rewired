@@ -71,6 +71,7 @@ void d3dn_present(uint32_t surf_va, uint32_t pitch, uint32_t draws)
     last_pitch = pitch;
     if (render_active()) {
         render_prebuild_hold();             /* the shaders known from earlier runs, built first */
+        host_skip_frame();                  /* the cutscene skip's note */
         host_quit_frame();                  /* the quit window: what it offers this frame */
         render_quit_hold();                 /* and the hold while it is open (quit_window.cpp) */
     }
