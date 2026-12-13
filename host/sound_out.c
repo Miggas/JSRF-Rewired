@@ -5,7 +5,7 @@
 #include <windows.h>
 #include <stdlib.h>
 #include <SDL.h>
-#include "../../xboxrecomp/src/apu/dsound_host.h"
+#include "dsound_host.h"
 
 void port_log(const char *fmt, ...);
 

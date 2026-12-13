@@ -152,19 +152,19 @@ The recomp's renderer and sound switches (`RECOMP_*` environment variables, see
 | Folder | What's in it |
 |---|---|
 | `jet2/` | The Jet2 decompilation (CC0) at the commit in `JET2_COMMIT`: the game, MUSASHI and CRI, with the port's changes made in the files (few, small, marked `// port:`); `jet2/README.md` says what is kept. Microsoft's libraries (`jet2/src/XDK`) are not in this repository: the build fetches them at the same commit and applies the port's changes from `xdk.patch`; after editing them, `tools/jet2.sh patch` saves the changes back. |
-| `port/host/` | The PC side: the entry point, the Xbox kernel and XAPI functions the game calls (memory, files and drive letters, threads, events, controllers), DirectSound, settings, the log and crash reports. |
-| `port/src/` | Replacements for parts of the game and its libraries that can't be used as they are. The bridge between the Xbox Direct3D library and the renderer is here. |
-| `port/include/` | The headers the game's code sees in place of the Xbox SDK's, written from what the code uses. |
-| `xboxrecomp/` | Shared with the recomp: the renderer (OpenGL), the window and the sound mixer. |
+| `host/` | The PC side: the entry point, the Xbox kernel and XAPI functions the game calls (memory, files and drive letters, threads, events, controllers), DirectSound and its mixer, settings, the log and crash reports. |
+| `src/` | Replacements for parts of the game and its libraries that can't be used as they are. The bridge between the Xbox Direct3D library and the renderer is here. |
+| `include/` | The headers the game's code sees in place of the Xbox SDK's, written from what the code uses. |
+| `../xboxrecomp/` | JSRF-Recomp's, next to this repository: the renderer (OpenGL) and the window. |
 
 ## 8. Credits and licences
 
 - [Jet2](https://github.com/2Jet2Set/jet2decomp), the Jet Set Radio Future decompilation (CC0), which
   this port is built from.
-- [sp00nznet's xboxrecomp](https://github.com/sp00nznet/xboxrecomp), whose renderer, window and
-  sound layers the port uses (MIT).
-- [andeecollard's jsrf-recomp](https://github.com/andeecollard/jsrf-recomp) (MIT) for the host
-  DirectSound mixer the port plays its sound through.
+- [sp00nznet's xboxrecomp](https://github.com/sp00nznet/xboxrecomp), whose renderer and window
+  the port uses (MIT).
+- [andeecollard's jsrf-recomp](https://github.com/andeecollard/jsrf-recomp) (MIT) for the
+  DirectSound mixer the port plays its sound through (`host/dsound_host.c`; `NOTICE`).
 - [SDL2](https://libsdl.org) (zlib) and [Zig](https://ziglang.org) (MIT).
 - Everything else is as in the main [README](../README.md#10-credits-and-licences).
 

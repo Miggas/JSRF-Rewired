@@ -553,3 +553,12 @@ Changes inside `port/jet2/` (all marked `// port:`):
   fetched, with `xdk.patch` (21 files). Built from the new layout, the exe's code and data are
   identical to p115's. Still outside the repository: the recomp's `xboxrecomp/` (renderer, window,
   sound mixer), found at `../xboxrecomp`.
+- (2026-12-13) The way off the XDK and xboxrecomp, keeping the recomp's visuals and menus: (1) the
+  sound mixer into the port; (2) the renderer and the window code into this repository as the
+  port's own (a second copy, fixes go to the right one), `../xboxrecomp` gone; (3) the recomp's
+  menus switched on, the sun back; (4) widescreen and the HUD scale at source level; (5) the
+  port's own Direct3D, in stages, the XDK gone; (6) the renderer's Xbox GPU emulation trimmed.
+- (2026-12-13) p116, step 1: the DirectSound mixer (`dsound_host.c/.h`, from andeecollard's
+  jsrf-recomp, MIT, `NOTICE`) and the I3DL2 reverb (`i3dl2_reverb.c/.h`) moved from xboxrecomp's
+  `src/apu` into `host/`, unchanged but for their notes. Their objects are byte-identical to
+  p115's; the exe differs only by where the linker places them.

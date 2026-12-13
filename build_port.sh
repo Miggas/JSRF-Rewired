@@ -49,10 +49,10 @@ export ZIG COMMON CXX CC XDK RCC B HERE
 	ls "$HERE"/jet2/src/XDK/D3D/*.cpp
 	echo "$HERE/jet2/src/XDK/XGraphics/header.cpp"
 	find "$HERE/src" "$HERE/host" \( -name "*.c" -o -name "*.cpp" \)
-	# the recomp's renderer (OpenGL), window and DirectSound mixer
+	# the recomp's renderer (OpenGL) and window
 	for f in kernel/nv2a_render.c kernel/nv2a_rb_dispatch.c \
 	         kernel/nv2a_rb_gl.c kernel/nv2a_combiner.c kernel/nv2a_vsh_interp.c third_party/glad/src/gl.c \
-	         video/fb_present.c apu/dsound_host.c apu/i3dl2_reverb.c; do echo "$RS/$f"; done
+	         video/fb_present.c; do echo "$RS/$f"; done
 } | sort > "$B/sources.txt"
 
 FAIL=0

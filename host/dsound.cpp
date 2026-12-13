@@ -1,5 +1,5 @@
-/* port/host/dsound.cpp -- DirectSound (Xbox) for the native port. Buffers are voices of the recomp's
-   host DirectSound mixer (xboxrecomp/src/apu/dsound_host.c, from andeecollard/jsrf-recomp, MIT): PCM and
+/* port/host/dsound.cpp -- DirectSound (Xbox) for the native port. Buffers are voices of the
+   host DirectSound mixer (dsound_host.c, from andeecollard/jsrf-recomp, MIT): PCM and
    Xbox ADPCM, volume, headroom, mix bins, frequency, loop regions and 3D falloff and pan against the
    listener, mixed to 48 kHz stereo and played through SDL's audio device. Handles are the buffer
    objects' own addresses, and the data pointers the game gives are used as they are (a 32-bit
@@ -12,7 +12,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "port_log.h"
-#include "../../xboxrecomp/src/apu/dsound_host.h"
+#include "dsound_host.h"
 
 struct PortSound { LONG refs; };
 static PortSound *S(LPDIRECTSOUND p) { return (PortSound *)p; }
