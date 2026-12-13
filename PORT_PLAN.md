@@ -860,6 +860,12 @@ Changes inside `port/jet2/` (all marked `// port:`):
   model drawn over the scene whose parts hide each other only by depth and which fades as a whole:
   its draws keep the title's exact depth and the see-through fix leaves them alone. Used by
   `CEffectModel::DrawType2` (the banner, CLEARED) and `CFlagMarker::DrawListDefault` (the arrow).
+- (2026-12-13) p149 tested: FINAL LAP and the entry arrow right. Seen next: in versus, a player
+  made invisible (`ITEM_INVISIBLE`: `CPlayer::opacity` down to 0.25, applied to its model, parts and
+  speed trail through `alphaOverride`) cuts off the light rays drawn after it (with
+  `RECOMP_SEETHRU=0` too, so not the see-through fix): the ghost still writes depth as when solid.
+- (2026-12-13) p150: while an invisible player's phase 5 draws (`CPlayer::DrawPlayer`, opacity
+  below 1), draws wrote no depth (`port_depth_no_write`, cleared `depth_mask` in `d3dn_state`).
 - (2026-12-13) p150's run: the invisible player came out black: the character's outline is a black
   shell around the body whose inside only the body's depth hides, so with no depth written the
   shell covered it. And the light rays are the sun's lens flare (`CLensFlare::DrawListDefault`:
