@@ -630,3 +630,7 @@ Changes inside `port/jet2/` (all marked `// port:`):
   one hold: an event beginning within 3 s of a skip is ended at once and counts as a skip in turn.
   Each event's beginning is logged with its number and the time since the last event played, to
   set the 3 s by.
+- (2026-12-13) p120's run: events 200-204 of the opening went on one hold (each about 850 ms
+  after the last), 205 played whole and 206 needed a hold of its own: 205's player took the freed
+  204's address, and a new event was told by its address alone.
+- (2026-12-13) p121: an event is told by its address and its number.

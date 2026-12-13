@@ -23,6 +23,7 @@ static const DWORD kChain = 3000;   // an event beginning this soon after a skip
 extern "C" int __cdecl port_cutscene_skip(const void *event, int id) {
 	static int on = -1;
 	static const void *s_event;
+	static int s_id = -1;
 	static int s_armed, s_fired;
 	static DWORD s_begin, s_last, s_skipped;
 	if (on < 0) {
@@ -31,8 +32,9 @@ extern "C" int __cdecl port_cutscene_skip(const void *event, int id) {
 	}
 	if (!on) return 0;
 	DWORD now = GetTickCount();
-	if (event != s_event) {
+	if (event != s_event || id != s_id) {   // the next part's player can take the freed one's place
 		s_event = event;
+		s_id = id;
 		s_fired = 0;
 		s_begin = 0;
 		s_armed = 0;
