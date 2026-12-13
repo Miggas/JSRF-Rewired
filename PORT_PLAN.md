@@ -639,3 +639,4 @@ Changes inside `port/jet2/` (all marked `// port:`):
 - (2026-12-13) p122: "Skipping cutscenes" at the bottom while parts are skipped, in the
   renderer's note box (`g_xbox_note`, as "Building Shaders"), from the first skip until 1.5 s
   after the last (`host_skip_frame` at each flip); a cutscene that plays takes it off at once.
+  Tested: works.
