@@ -119,8 +119,7 @@ double xbox_PresentAspect(void)
         if (a < 1.0 || a > 4.0)
             a = 4.0 / 3.0;
         if (a != 4.0 / 3.0)
-            fprintf(stderr, "[WS] widescreen: shown at %.3f:1, 3D squeezed by %.4f "
-                    "(RECOMP_WIDESCREEN / RECOMP_ASPECT)\n", a, (4.0 / 3.0) / a);
+            fprintf(stderr, "[WS] the picture shown at %.3f:1\n", a);
     }
     return a;
 }
@@ -221,6 +220,13 @@ static void frame_published(void)
     InterlockedIncrement(&s_frame_seq);
     if (s_frame_ev)
         SetEvent(s_frame_ev);
+}
+
+/* The game's frame size (640x480 for the console; wider for a wide screen: host/screen.cpp),
+ * set before the window opens. A frame of another size is not taken from the GPU (window_Accepts) */
+void window_SetFrameSize(uint32_t w, uint32_t h)
+{
+    if (w && h) { s_fb_width = w; s_fb_height = h; s_rgb_w = w; s_rgb_h = h; }
 }
 
 void window_Set(uint32_t fb_va, uint32_t pitch)
@@ -902,8 +908,7 @@ double xbox_PresentAspect(void)
         if (a < 1.0 || a > 4.0)
             a = 4.0 / 3.0;
         if (a != 4.0 / 3.0)
-            fprintf(stderr, "[WS] widescreen: shown at %.3f:1, 3D squeezed by %.4f "
-                    "(RECOMP_WIDESCREEN / RECOMP_ASPECT)\n", a, (4.0 / 3.0) / a);
+            fprintf(stderr, "[WS] the picture shown at %.3f:1\n", a);
     }
     return a;
 }
@@ -954,6 +959,7 @@ void xbox_PresentFit(int cw, int ch, int *dw, int *dh)
 }
 
 /* Frames only ever reach this window from the GPU; the CPU paths are off. */
+void window_SetFrameSize(uint32_t w, uint32_t h) { (void)w; (void)h; }
 void window_Set(uint32_t fb_va, uint32_t pitch) { (void)fb_va; (void)pitch; }
 void window_Present(uint32_t fb_va, uint32_t pitch) { (void)fb_va; (void)pitch; }
 int window_Accepts(uint32_t w, uint32_t h)

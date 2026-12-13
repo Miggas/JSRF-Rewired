@@ -25,6 +25,8 @@ static unsigned s_width = 640;
 static volatile LONG s_full;   // nesting of "drawn across the whole screen"
 
 // The setting ([video] widescreen: off, auto, or w:h; 16:9 is a w:h): the screen's width
+extern "C" void window_SetFrameSize(unsigned w, unsigned h);   // render/window.c
+
 extern "C" void host_screen_init(const char *setting) {
 	double a = 4.0 / 3.0, x = 0, y = 0;
 	if (setting && !_stricmp(setting, "auto")) {
@@ -36,6 +38,7 @@ extern "C" void host_screen_init(const char *setting) {
 	if (a > 3.0) a = 3.0;
 	s_width = (unsigned)(480.0 * a / 32.0 + 0.5) * 32u;
 	if (s_width < 640) s_width = 640;
+	window_SetFrameSize(s_width, 480);   // the window takes frames of this size from the GPU
 	if (s_width != 640) {
 		char s[64];
 		_snprintf(s, sizeof s, "RECOMP_ASPECT=%u:480", s_width);   // the window's shape (render/window.c)

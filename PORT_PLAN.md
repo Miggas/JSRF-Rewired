@@ -691,3 +691,9 @@ Changes inside `port/jet2/` (all marked `// port:`):
   the screen's size among the console's modes, and there is no 864x480.
 - (2026-12-13) p126: a screen wider than 640 takes the format of the 640x480 mode (JSRF_PORT). The
   miniport finds no display mode for 864x480 and simply sets none, which the port doesn't use.
+- (2026-12-13) p126's run: the game runs wide, but the picture was the frame's left 640 columns at
+  1x, stretched. The window takes frames from the GPU only at its own frame size, 640x480
+  (`window_Accepts`), so the 864-wide frame went through the CPU path, which copies 640 columns.
+  Also seen: the title animation's black bars, resting just past the 4:3 edges, now in view.
+- (2026-12-13) p127: the window's frame size is the game's (`window_SetFrameSize`, from
+  `host_screen_init`).
