@@ -562,3 +562,4 @@ Changes inside `port/jet2/` (all marked `// port:`):
   jsrf-recomp, MIT, `NOTICE`) and the I3DL2 reverb (`i3dl2_reverb.c/.h`) moved from xboxrecomp's
   `src/apu` into `host/`, unchanged but for their notes. Their objects are byte-identical to
   p115's; the exe differs only by where the linker places them.
+  Tested: sound fine.
