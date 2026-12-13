@@ -327,9 +327,15 @@ HRESULT CMGameGL::SetDefaultState(MGLCLASS * params) {
 int CMGameGL::FindDisplayFormat(MGLCLASS * params) {
 	UINT count = Direct3D_GetAdapterModeCount(0);
 	D3DDISPLAYMODE mode;
+	UINT width = params->width;
+#ifdef JSRF_PORT
+	// port: a screen wider than the console's (host/screen.cpp) takes the format of its 640-wide
+	// mode; the port shows the frame itself, at its own width
+	if (width > 640) width = 640;
+#endif
 	for (UINT i = 0; i < count; i++) {
 		memset(&mode, 0, sizeof mode);
-		if (Direct3D_EnumAdapterModes(0, i, &mode) >= 0 && mode.Width == params->width && mode.Height == params->height) {
+		if (Direct3D_EnumAdapterModes(0, i, &mode) >= 0 && mode.Width == width && mode.Height == params->height) {
 			if (params->colorBits == 0x20) {
 				if (mode.Format == 0x1E) goto found;
 			} else if (params->colorBits == 0x10) {

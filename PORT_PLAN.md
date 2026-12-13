@@ -687,3 +687,7 @@ Changes inside `port/jet2/` (all marked `// port:`):
     W x 480 times the scale, so no detail is lost across.
   Next: fades and other full-screen layers drawn with 640 written in; boost's copy of the screen;
   the HUD at the screen's edges; screens made for 4:3.
+- (2026-12-13) p125's run: no graphics. `CMGameGL::FindDisplayFormat` looks for a display mode of
+  the screen's size among the console's modes, and there is no 864x480.
+- (2026-12-13) p126: a screen wider than 640 takes the format of the 640x480 mode (JSRF_PORT). The
+  miniport finds no display mode for 864x480 and simply sets none, which the port doesn't use.
