@@ -10,6 +10,9 @@ The object after MGameGL: the order the compiler emits MGameGL in ends there.
 // W / 640, or 1 for a box the 640 layout placed, or a texture), and where that layout starts on
 // the screen: setViewport sets them, SetProjection and setSomeGlobals use them
 static float g_portWide = 1.0f, g_port2dX = 0.0f;
+// port: a scene laid out for 4:3 drawn stretched across the wide screen (its view not widened)
+static int g_portStretch;
+extern "C" void __cdecl port_screen_stretch(int on) { g_portStretch = on; }
 #endif
 
 // Address: 0x00152DE0
@@ -964,7 +967,8 @@ HRESULT __stdcall CMGameGL::SetProjection(int angle, float nearZ, float farZ) {
 	this->farZ = farZ;
 	float tangent = Tan(angle >> 1);
 #ifdef JSRF_PORT
-	tangent *= g_portWide;   // port: the view across widened with the screen, its height kept
+	if (!g_portStretch)
+		tangent *= g_portWide;   // port: the view across widened with the screen, its height kept
 #endif
 	this->halfFovTangent = tangent;
 	this->depthScale = farZ / (farZ - nearZ);

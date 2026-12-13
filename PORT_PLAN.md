@@ -705,3 +705,12 @@ Changes inside `port/jet2/` (all marked `// port:`):
 - (2026-12-13) p130: a render target's width is its own (from its size), the pitch only spacing
   its rows (`d3d_state.c`).
   Tested: the wide frame shown at full resolution.
+- (2026-12-13) p131, widescreen: the game's full-screen 2D layers across the wide screen, at
+  source (each draws with `port_screen_2d_full` and its right edge at the screen's width): the
+  fades (`CFadeManager::DrawListDefault`, which also fades the boot logos, whose cards clear the
+  whole screen; `CEventCamera`'s cutscene fade; the camera's fade overlay in PlayerCameraModes),
+  the shadow volumes' darkening (`CShadowVolumes::Draw`), and the cutscene bars
+  (`CScreenBars::DrawListDefault`, their x stretched to the screen). The title animation (the black
+  bars sweeping across and resting just past the 4:3 edges) is drawn with the 4:3 view stretched
+  across the screen (`CTitleScreen::DrawAnimationStretched`, `port_screen_stretch`: SetProjection
+  leaves the view unwidened), so the bars rest past the edges at any width.

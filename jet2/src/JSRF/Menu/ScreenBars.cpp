@@ -7,6 +7,9 @@ id 0x1164.
 */
 
 #include "ScreenBars.hpp"
+#ifdef JSRF_PORT
+#include "port_screen.h"   // port: a screen wider than 640 (host/screen.cpp)
+#endif
 
 // Address: 0x000F7990
 // Status: matching
@@ -137,10 +140,28 @@ void CScreenBars::DrawListDefault(unsigned phase) {
 		}
 		this->child->SetScale(this->scale, 0);
 		if (this->child->BeginBatch() >= 0) {
+#ifdef JSRF_PORT
+			// port: the bars across the whole wide screen: the 640 layout's x stretched to it
+			BarVertex top[4], bottom[4];
+			float k = (float)port_screen_width() / 640.0f;
+			for (int i = 0; i < 4; i++) {
+				top[i] = this->top[i];
+				top[i].x *= k;
+				bottom[i] = this->bottom[i];
+				bottom[i].x *= k;
+			}
+			this->child->WriteQuad(&top[0], 0);
+			this->child->WriteQuad(&bottom[0], 0);
+			this->child->EndBatch();
+			port_screen_2d_full(1);
+			this->child->DrawQuads(2);
+			port_screen_2d_full(0);
+#else
 			this->child->WriteQuad(&this->top[0], 0);
 			this->child->WriteQuad(&this->bottom[0], 0);
 			this->child->EndBatch();
 			this->child->DrawQuads(2);
+#endif
 		}
 		break;
 	case 7:

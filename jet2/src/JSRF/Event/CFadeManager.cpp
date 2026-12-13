@@ -10,6 +10,9 @@ order (the destructor stays at 0x000243F0).
 */
 
 #include "CEventCamera.hpp"
+#ifdef JSRF_PORT
+#include "port_screen.h"   // port: a screen wider than 640 (host/screen.cpp)
+#endif
 
 // Address: 0x00024670
 // Status: matching
@@ -42,7 +45,14 @@ void CFadeManager::DrawListDefault(unsigned) {
 			g_pMGameGLInterface->setTextureByIndex(0, -1);
 		}
 		g_quadBatch->SetScale(1.0f, 0);
+#ifdef JSRF_PORT
+		g_fadeManagerQuad[1].x = (float)port_screen_width();   // port: the whole wide screen
+		port_screen_2d_full(1);
+#endif
 		g_quadBatch->DrawQuad(g_fadeManagerQuad, 1);
+#ifdef JSRF_PORT
+		port_screen_2d_full(0);
+#endif
 		g_quadBatch->SetScale(5.0f, 0);
 	}
 }

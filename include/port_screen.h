@@ -9,6 +9,8 @@ extern "C" {
 #endif
 unsigned __cdecl port_screen_width(void);
 void __cdecl port_screen_2d_full(int on);   /* 1: the 2D drawn now spans the whole screen; 0: done */
+void __cdecl port_screen_stretch(int on);   /* 1: projections set now keep the 4:3 view, stretched
+                                                across the screen (MUSASHI/DeviceLights.cpp) */
 #ifdef __cplusplus
 }
 #endif

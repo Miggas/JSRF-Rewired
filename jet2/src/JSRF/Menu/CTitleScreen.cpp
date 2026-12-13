@@ -13,6 +13,9 @@ DrawMenuItems.
 */
 
 #include "CTitleScreen.hpp"
+#ifdef JSRF_PORT
+#include "port_screen.h"   // port: a screen wider than 640 (host/screen.cpp)
+#endif
 #include "../Sound/CTrtADXStreamManagerXbox.hpp"
 #include "../Event/CFadeManager.hpp"
 #include "../Mission/CProgress.hpp"
@@ -350,7 +353,11 @@ void CTitleScreen::DeleteDemoWhenReady() {
 // Address: 0x0007D890
 // Status: matching
 inline void CTitleScreen::DrawAnimationFrame() {
+#ifdef JSRF_PORT
+	this->DrawAnimationStretched(*this->animation, this->animFrame);
+#else
 	this->titleSprites->sprites[3]->Draw(*this->animation, this->animFrame);
+#endif
 }
 
 // Address: 0x0007DFA0
@@ -363,7 +370,11 @@ void CTitleScreen::DrawPressStartScreen() {
 // Address: 0x0007DFD0
 // Status: matching
 void CTitleScreen::DrawMenuScreen() {
+#ifdef JSRF_PORT
+	this->DrawAnimationStretched(*this->animation, (float)(*this->animation)->frames - 1.0f);
+#else
 	this->titleSprites->sprites[3]->Draw(*this->animation, (float)(*this->animation)->frames - 1.0f);
+#endif
 	this->DrawMenuItems();
 }
 
@@ -377,8 +388,25 @@ void CTitleScreen::DrawLogoParts() {
 // Address: 0x0007D8E0
 // Status: matching
 void CTitleScreen::DrawAnimationAtStart() {
+#ifdef JSRF_PORT
+	this->DrawAnimationStretched(NULL, 0);
+#else
 	this->titleSprites->sprites[3]->Draw(NULL, 0);
+#endif
 }
+
+#ifdef JSRF_PORT
+// port: the title animation (the black bars sweeping across, resting just past the picture's
+// edges) drawn with the 4:3 view stretched across the wide screen, so the bars cross all of it and
+// rest past its edges at any width; the rest of the title keeps its shape (host/screen.cpp)
+void CTitleScreen::DrawAnimationStretched(Motion * anim, float frame) {
+	port_screen_stretch(1);
+	this->SetView();
+	this->titleSprites->sprites[3]->Draw(anim, frame);
+	port_screen_stretch(0);
+	this->SetView();
+}
+#endif
 
 // Address: 0x0007D8F0
 // Status: matching

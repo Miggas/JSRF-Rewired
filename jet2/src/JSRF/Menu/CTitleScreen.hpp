@@ -57,6 +57,9 @@ struct CTitleScreen : CActBase {
 	void DrawAnimationFrame();
 	void DrawLogoParts();
 	void DrawAnimationAtStart();
+#ifdef JSRF_PORT
+	void DrawAnimationStretched(Motion * anim, float frame);   // port: across the wide screen
+#endif
 	void DrawPressStart();
 	void DrawMenuItems();
 	void DrawPressStartScreen();

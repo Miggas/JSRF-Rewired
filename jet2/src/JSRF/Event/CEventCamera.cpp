@@ -9,6 +9,9 @@ the vtable after the rest of the object (with the scalar deleting destructor
 */
 
 #include "CEventCamera.hpp"
+#ifdef JSRF_PORT
+#include "port_screen.h"   // port: a screen wider than 640 (host/screen.cpp)
+#endif
 #include "../Stage/CStageRegions.hpp"
 #include "../Core/CTextureSlots.hpp"
 
@@ -179,7 +182,14 @@ void CEventCamera::DrawListEvent(unsigned phase) {
 				g_pMGameGLInterface->setTextureByIndex(1, -1);
 			}
 			g_quadBatch->SetScale(1.51f, 0);
+#ifdef JSRF_PORT
+			g_fadeQuad[1].x = (float)port_screen_width();   // port: the whole wide screen
+			port_screen_2d_full(1);
 			g_quadBatch->DrawQuad(g_fadeQuad, 1);
+			port_screen_2d_full(0);
+#else
+			g_quadBatch->DrawQuad(g_fadeQuad, 1);
+#endif
 			g_quadBatch->SetScale(5.0f, 0);
 			if (g_alphaBlendEnabled != blend) {
 				g_alphaBlendEnabled = blend;

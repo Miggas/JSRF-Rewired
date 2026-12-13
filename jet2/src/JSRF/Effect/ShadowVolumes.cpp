@@ -3,6 +3,9 @@ CPathThrower_MAYBE, CShadowVolumes, 0x000E4F10-0x000E5430.
 */
 
 #include "../Actor/CPathThrower_MAYBE.hpp"
+#ifdef JSRF_PORT
+#include "port_screen.h"   // port: a screen wider than 640 (host/screen.cpp)
+#endif
 #include "../../MUSASHI/CQuadBatch.hpp"
 
 // Address: 0x000E4F10
@@ -55,6 +58,10 @@ static ScreenVertex g_darkenScreenCorners[4] = {
 void CShadowVolumes::Draw(unsigned phase) {
 	if (phase == 10) {
 		this->buffer->SetScale(1.0f, 1.0f);
+#ifdef JSRF_PORT
+		// port: the darkening across the whole wide screen
+		g_darkenScreenCorners[1].x = g_darkenScreenCorners[3].x = (float)port_screen_width();
+#endif
 		this->buffer->AppendQuads(g_darkenScreenCorners, 1, 0);
 		CPathNode * first = this->owner->first;
 		CPathThrower_MAYBE * node = static_cast<CPathThrower_MAYBE *>(first);
@@ -101,7 +108,13 @@ void CShadowVolumes::Draw(unsigned phase) {
 				g_pMGameGLInterface->SetDepthFunc(0x203);
 				g_pMGameGLInterface->setStencilSettings(0x1E00, 0x202, 1);
 				g_pMGameGLInterface->SetBlendFunc(0x302, 1);
+#ifdef JSRF_PORT
+				port_screen_2d_full(1);
 				this->buffer->DrawQuads(1);
+				port_screen_2d_full(0);
+#else
+				this->buffer->DrawQuads(1);
+#endif
 			}
 			if (node->next == 0) {
 				break;
