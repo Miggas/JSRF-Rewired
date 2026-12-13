@@ -860,13 +860,10 @@ Changes inside `port/jet2/` (all marked `// port:`):
   model drawn over the scene whose parts hide each other only by depth and which fades as a whole:
   its draws keep the title's exact depth and the see-through fix leaves them alone. Used by
   `CEffectModel::DrawType2` (the banner, CLEARED) and `CFlagMarker::DrawListDefault` (the arrow).
-- (2026-12-13) p149 tested: FINAL LAP and the entry arrow right. Seen next: in versus, a player
-  made invisible (`ITEM_INVISIBLE`: `CPlayer::opacity` down to 0.25, applied to its model, parts and
-  speed trail through `alphaOverride`) cuts off the light rays at the skates drawn after it (with
-  `RECOMP_SEETHRU=0` too, so not the see-through fix). The ghost still writes depth as when solid,
-  and the rays, drawn later in the frame, fail the depth test behind it. Most likely the console
-  does the same (the game's draw order and state); improved here as a modern rebuild would.
-- (2026-12-13) p150: while an invisible player's phase 5 draws (`CPlayer::DrawPlayer`, opacity
-  below 1), draws write no depth (`port_depth_no_write`, include/port_menu.h; `d3dn_state` clears
-  `depth_mask`, so MUSASHI's state presets inside the model draw cannot turn it back on). To be
-  checked: the ghost's own parts overlapping, and its outline.
+- (2026-12-13) p150's run: the invisible player came out black: the character's outline is a black
+  shell around the body whose inside only the body's depth hides, so with no depth written the
+  shell covered it. And the light rays are the sun's lens flare (`CLensFlare::DrawListDefault`:
+  billboard quads, additive, no depth writes, the depth test on so that what stands before the sun
+  hides them); the game makes no exception for an invisible player, so the console most likely
+  cuts them at the ghost too.
+- (2026-12-13) p151: p150 reverted; an invisible player is drawn as the game draws it.

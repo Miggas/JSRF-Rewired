@@ -24,9 +24,6 @@ expand them, and the object still holds each one for its callers elsewhere.
 #include "../Stage/CStageRegions.hpp"
 #include "../Files/Files.hpp"
 #include "../../MUSASHI/MMath.hpp"
-#ifdef JSRF_PORT
-#include "port_menu.h"
-#endif
 
 #define ABS(x) ((x) < 0 ? -(x) : (x))
 
@@ -1035,16 +1032,6 @@ void CPlayer::DrawPlayer(unsigned phase) {
 	if (fade > 0.0f) {
 		switch (phase) {
 		case 5: {
-#ifdef JSRF_PORT
-			// port: invisible (an item in versus), the player is drawn faded but wrote depth as when
-			// solid, so the light rays drawn later behind it were cut off by the ghost; it writes
-			// none while it fades (host/d3d_native.c)
-			struct NoDepthWrite {
-				int on;
-				explicit NoDepthWrite(int o) : on(o) { if (on) port_depth_no_write(1); }
-				~NoDepthWrite() { if (on) port_depth_no_write(0); }
-			} noDepth(this->opacity < 1.0f);
-#endif
 			D3DVECTOR d[2];
 			PushMatrix();
 			SetTranslateTransformedCoord((float *)&this->position);

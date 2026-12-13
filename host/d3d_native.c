@@ -53,21 +53,6 @@ int d3dn_title_z(void)
     return g_title_z;
 }
 
-/* A player made invisible (Jet2's CPlayer::DrawPlayer, an item in versus): drawn faded to a
-   quarter, but with depth writes as when solid, so what is drawn later behind it (the light rays
-   at the skates) was cut off by the ghost. While this is on, draws write no depth. */
-static int g_no_zwrite;
-
-void __cdecl port_depth_no_write(int on)
-{
-    g_no_zwrite = on;
-}
-
-int d3dn_no_depth_write(void)
-{
-    return g_no_zwrite;
-}
-
 int d3dn_menu_screen(void)
 {
     static int on = -1;

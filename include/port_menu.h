@@ -14,11 +14,4 @@ void __cdecl port_menu_screen(void);
 extern "C"
 #endif
 void __cdecl port_depth_title_z(int on);
-
-/* While on, draws write no depth: a player made invisible, so what is drawn after it behind it
-   still shows through (host/d3d_native.c) */
-#ifdef __cplusplus
-extern "C"
-#endif
-void __cdecl port_depth_no_write(int on);
 #endif
