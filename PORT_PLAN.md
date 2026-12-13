@@ -704,3 +704,4 @@ Changes inside `port/jet2/` (all marked `// port:`):
   of 32" in p125 did not avoid that).
 - (2026-12-13) p130: a render target's width is its own (from its size), the pitch only spacing
   its rows (`d3d_state.c`).
+  Tested: the wide frame shown at full resolution.
