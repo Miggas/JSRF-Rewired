@@ -505,6 +505,22 @@ Changes inside `port/jet2/` (all marked `// port:`):
   `RECOMP_GL_EXACT_VSH=0` turns it off. Both variants checked with glslangValidator. p112's dump
   removed. Fixed function is left as it is (it rounds the same way, but works here).
   Tested: fixed; every graffiti menu icon shows, selected or not.
+- (2026-12-13) p114: Jet2 updated to jet2decomp `a99f368` (176 commits: names, types and stand-in
+  marks; the build still matches the original byte for byte, so no behaviour changes). The port's
+  changes were carried over by a three-way merge (the zero-context patch would have put pure
+  insertions at stale line numbers), 23 files by hand: where Jet2 now does what the port changed
+  (va_list in CRI's error functions, no gotos past declarations, `Progress` as the event part's and
+  particle's class, MMath's and MMatrix's export blocks, the shared-records array of 137) Jet2's
+  form is kept. New for our build: the game's units are compiled with `-fpack-struct=4` (Jet2 now
+  sets `/Zp4` as a flag instead of the `#pragma pack(4)` Action.hpp left open; `main.cpp` wraps its
+  include of Action.hpp in pack 4); `include/xbox/xd3d8.h` gains the Direct3D names MUSASHI now
+  uses (the deferred and other render states, dirty flags, the Xbox's blend, stencil, shade, fog,
+  filter, texture op and argument values, and the caps bits), the values from the library's own
+  defines, the numbers the code used before and Direct3D 8's documented values (not checked by
+  comparing the compiled code); `src/cri_commons.c` (from `tools/commons.py`) gives CRI's commons,
+  now a MASM unit in Jet2; `src/folded.c` regenerated (42 names); `fold.h`'s stand-ins build to
+  nothing in the port; FRNG's constructor and `CMiniport::ReserveInstMem` stay out of line, as VC7
+  compiled them; the new jump and spare blend curve tables are 16-byte aligned.
 
 ## Next
 

@@ -2,11 +2,13 @@
    set up. */
 #include <stddef.h>
 #include <stdlib.h>
+#pragma pack(push, 4)   // the game's headers, as its units see them (/Zp4; build_port.sh)
 #include "../jet2/src/JSRF/Event/Action.hpp"
+#pragma pack(pop)
 #include "port_log.h"
 #include "host.h"
 
-#define PORT_VERSION "p113"   // each build sent is kept with its PDB under this name
+#define PORT_VERSION "p114"   // each build sent is kept with its PDB under this name
 
 extern CActMan * g_lpActMan;
 extern "C" void host_watch(void *a, void *b, void *c, void *d);

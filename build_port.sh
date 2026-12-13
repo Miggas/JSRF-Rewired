@@ -29,6 +29,9 @@ COMMON="-target x86-windows-gnu -DJSRF_PORT -fms-extensions -fno-auto-import -w 
  -fno-strict-aliasing -fwrapv -fno-omit-frame-pointer -fno-delete-null-pointer-checks -I$HERE/include -I$HERE/jet2/src"
 CXX="-nostdinc++ -I$HERE/include/vc7 -Xclang -fno-wchar -include $HERE/include/port_prelude.h"
 CC="-x c -std=gnu89 -Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=incompatible-pointer-types"
+# The game's own units (src/JSRF) were built with /Zp4: structures packed to 4 bytes (Jet2's
+# config/project.json, flags_game). MUSASHI, CRI and the XDK keep the default of 8.
+GAME="-fpack-struct=4"
 # The Xbox's Direct3D library (src/XDK/D3D, XGraphics) was built with /Gz: functions are __stdcall unless
 # they say otherwise
 XDK="-mrtd -Wno-c++11-narrowing"
@@ -64,6 +67,7 @@ xargs -P "$(nproc)" -I{} bash -c '
 	case "$f" in
 	*/xboxrecomp/*|*/host/*.c) cmd="$ZIG cc $RCC";;
 	*/XDK/*) cmd="$ZIG c++ $COMMON $CXX $XDK";;
+	*/jet2/src/JSRF/*) cmd="$ZIG c++ $COMMON $CXX $GAME";;
 	*.c) cmd="$ZIG c++ $COMMON $CC";;
 	*) cmd="$ZIG c++ $COMMON $CXX";;
 	esac
