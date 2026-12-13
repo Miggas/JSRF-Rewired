@@ -457,7 +457,8 @@ int d3dn_state(void *dev, RdState *st)
             st->rc.final0 = rs[RS_SPECULARENABLE] ? 0xeu : 0xcu;
         st->rc.final1 = 0x1c80u;
     }
-    st->bg_far = d3dn_menu_screen() ? 2u : 0u;   /* a menu screen: its exact depth (d3d_native.c) */
+    /* a menu screen: its exact depth; layers set apart by a depth bias: the title's z (d3d_native.c) */
+    st->bg_far = d3dn_menu_screen() ? 2u : d3dn_title_z() ? 3u : 0u;
     return 1;
 }
 

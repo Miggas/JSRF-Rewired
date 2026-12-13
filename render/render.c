@@ -988,6 +988,11 @@ static const char *FS =
 "     * graffiti button's icon drawn at its body's z); 1 - d over the range */\n"
 "    if (u_bgfar == 2)\n"
 "      gl_FragDepth = clamp((u_zfr - v_zr) * u_zs2, 0.0, 1.0);\n"
+"    /* p143: u_bgfar 3, layers the title sets apart by a depth bias (the\n"
+"     * race's FINAL LAP banner): the title's z in the near band at any w,\n"
+"     * as 1/w would drop the bias and tie them (the last one on top) */\n"
+"    else if (u_bgfar == 3)\n"
+"      gl_FragDepth = 1.0 - 0.5 * clamp(zl, 0.0, 1.0);\n"
 "    else if (u_zdirect != 0 && u_poff.x > 1.5)\n"   /* v315e: the sun, put at w u_poff.z */
 "      gl_FragDepth = 0.5 * WDEPTH_NEAR / u_poff.z;\n"
 "    else\n"

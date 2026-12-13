@@ -36,6 +36,21 @@ void __cdecl port_menu_screen(void)
     g_menu = 2;
 }
 
+/* Layers the game sets apart by a depth bias (Jet2's CEffectModel::DrawType2: the race's FINAL LAP
+   banner, CLEARED). Past w 128 the renderer orders by 1/w, which drops the bias and ties the layers
+   (the last drawn on top); while this is on, draws keep the title's own z (bg_far 3, render.c). */
+static int g_title_z;
+
+void __cdecl port_depth_title_z(int on)
+{
+    g_title_z = on;
+}
+
+int d3dn_title_z(void)
+{
+    return g_title_z;
+}
+
 int d3dn_menu_screen(void)
 {
     static int on = -1;

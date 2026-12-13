@@ -19,6 +19,7 @@ Data: 0x0021FDA8-0x0021FDC7 (the tables of the states), 0x0021FDD0-0x0021FEBF
 #include "LightStack.hpp"
 #ifdef JSRF_PORT
 #include "port_screen.h"
+#include "port_menu.h"
 #endif
 
 // The state functions of the three types: make the files, run, draw
@@ -693,11 +694,13 @@ void CEffectModel::DrawType0Or1() {
 // own matrix; the model 0x60 is also drawn with a push towards the camera (the glow).
 #ifdef JSRF_PORT
 // port: the layers of a type 2 effect (the race's FINAL LAP banner, CLEARED) are set apart by depth
-// biases a fraction of a depth step apart (-25, -25.5, -26), which order them on the console but
-// tie at the depth the port draws with, and the later layer, the dark one, came out on top while
-// the banner was fully shown (right only while it faded in or out, drawn blended). Spread eight
-// times as far, in the same order.
-static inline float PortLayerBias(float bias) { return -25.0f + (bias + 25.0f) * 8.0f; }
+// biases (-25, -25.5, -26). The port's renderer orders far draws by 1/w, which drops the bias, so
+// the layers tied and the last drawn, the dark one, came out on top; while they are drawn the
+// renderer keeps the title's own z, which the bias moves, as the console does.
+struct PortTitleDepth {
+	PortTitleDepth() { port_depth_title_z(1); }
+	~PortTitleDepth() { port_depth_title_z(0); }
+};
 // The race's FINAL LAP banner is drawn right of the middle, over the lap count; it is centred
 // (its middle at x 358 of the 640 layout: 38 to the left), as JSRF-Recomp's v305
 struct PortBannerShift {
@@ -705,13 +708,11 @@ struct PortBannerShift {
 	PortBannerShift() : on(port_race_hud_recent()) { if (on) port_hud_shift(-38.0f); }
 	~PortBannerShift() { if (on) port_hud_shift(0.0f); }
 };
-#define DEPTH_BIAS(b) PortLayerBias(b)
-#else
-#define DEPTH_BIAS(b) (b)
 #endif
 void CEffectModel::DrawType2() {
 #ifdef JSRF_PORT
 	PortBannerShift banner;
+	PortTitleDepth depth;
 #endif
 	PushMatrix();
 	if (this->kind != 8) {
@@ -786,16 +787,16 @@ void CEffectModel::DrawType2() {
 				TranslateTransformed(&this->models[0]->meshes->sphere.x);
 				TranslateTransformed(this->models[0]->meshes->nodeMatrix.m);
 			}
-			g_pMGameGLInterface->SetDepthBias(DEPTH_BIAS(-26.0f));
+			g_pMGameGLInterface->SetDepthBias(-26.0f);
 			this->models[0]->Draw(0, 0);
-			g_pMGameGLInterface->SetDepthBias(DEPTH_BIAS(-25.0f));
+			g_pMGameGLInterface->SetDepthBias(-25.0f);
 			PopMatrix();
 			if (this->state == 6) {
 				this->models[0]->alphaOverride = 1.0f;
 			}
 		}
 	}
-	g_pMGameGLInterface->SetDepthBias(DEPTH_BIAS(-25.5f));
+	g_pMGameGLInterface->SetDepthBias(-25.5f);
 	if (this->models[1] != NULL && this->alpha > 0.0f) {
 		if (this->alpha < 1.0f) {
 			this->models[1]->SetPartColour((rint(this->alpha * 255.0f) << 24) | 0xFFFFFF);

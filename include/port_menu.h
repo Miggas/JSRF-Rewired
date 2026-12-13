@@ -7,4 +7,11 @@
 extern "C"
 #endif
 void __cdecl port_menu_screen(void);
+
+/* Layers the game sets apart by a depth bias: while on, the renderer keeps the title's own z for the
+   draws, which the bias moves (host/d3d_native.c) */
+#ifdef __cplusplus
+extern "C"
+#endif
+void __cdecl port_depth_title_z(int on);
 #endif

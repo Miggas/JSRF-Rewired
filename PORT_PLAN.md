@@ -793,3 +793,10 @@ Changes inside `port/jet2/` (all marked `// port:`):
   spread eight times as far, in the same order (`PortLayerBias`). The banner is centred during a
   race (38 pixels of the 640 layout to the left, as JSRF-Recomp's v305; a race is told by the lap
   count having drawn in the last half second, `port_race_hud_drawn`), through `port_hud_shift`.
+- (2026-12-13) p143, FINAL LAP's colour, the cause: p142's spread changed nothing. Past w 128 the
+  renderer orders depth by 1/w (its far band, render.c), and a depth bias moves only z, not w, so
+  every layer of the banner tied and the last drawn (the dark one) won. p142's spread is undone (the
+  game's own biases again); while `DrawType2` draws, the game asks the renderer to keep the title's
+  own z (`port_depth_title_z`, include/port_menu.h → render state `bg_far` 3: the near band's
+  1 - z/2 at any w), which the bias moves, so the layers order as on the console and stay in front
+  of the world as the bias meant.
