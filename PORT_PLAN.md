@@ -766,3 +766,4 @@ Changes inside `port/jet2/` (all marked `// port:`):
   KELVIN_BORDER is 0 (XDK/D3D/d3dbase.cpp, JSRF_PORT). Also the bars at the top and bottom at
   16:9: W is now the even width nearest 480 x the shape (854; the tiled pitch no longer matters
   since p130) and the window shows the frame at the shape itself.
+  Tested: fixed.
