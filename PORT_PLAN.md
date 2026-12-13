@@ -809,3 +809,13 @@ Changes inside `port/jet2/` (all marked `// port:`):
   models (kind, state, alphas, near, far, tangent, depth bias, position) and the shadow volumes and
   their darkening. The log starts by itself the first time a race's banner is fully shown
   (`port_drawlog_start`, 600 draws). To be removed.
+- (2026-12-13) p144's run: the banner (kind 0x2C) is one model of three parts, drawn in the HUD's
+  pass after the shadows, through Jet2's plain vertex program 0 (`DrawMesh5`): oD0 = c[1] (the
+  part's material colour, alpha from `alphaOverride` when set), oT0 from v2, oFog = view z; no
+  lighting, no texture bound (stage 0 empty: the port's combiner then passes diffuse). Depth band 3
+  as p143 asks. So not the shadows and not the layers' depth; the colour is what c[1] and the
+  combiner make of it.
+- (2026-12-13) p145, diagnostic: the F9 log adds the combiner's control, stage 0's colour and alpha
+  inputs and output, the final combiner (fog, specular) and constant c[1]; the banner's notes add
+  `alphaOverride`. The log also starts by itself once while the banner fades in (400 draws), and
+  once fully shown (400). To be removed.

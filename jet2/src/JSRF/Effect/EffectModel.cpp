@@ -704,9 +704,9 @@ static void PortBannerNote(const char * what, CEffectModel * e) {
 	char b[200];
 	float * m = GetCurrentMatrixPointer();
 	snprintf(b, sizeof b, "DrawType2 %s: kind %X state %d alpha %.3f alpha2 %.3f | near %g far %g tan %g bias %g"
-		" | at %.2f %.2f %.2f", what, e->kind, (int)e->state, e->alpha, e->alpha2,
+		" | at %.2f %.2f %.2f | override %.3f", what, e->kind, (int)e->state, e->alpha, e->alpha2,
 		g_pMGameGLInterface->nearZ, g_pMGameGLInterface->farZ, g_pMGameGLInterface->halfFovTangent,
-		g_pMGameGLInterface->depthBias, m[12], m[13], m[14]);
+		g_pMGameGLInterface->depthBias, m[12], m[13], m[14], e->models[0] ? e->models[0]->alphaOverride : -9.0f);
 	port_drawlog_note(b);
 }
 #define BANNER_NOTE(what) PortBannerNote(what, this)
@@ -726,10 +726,14 @@ void CEffectModel::DrawType2() {
 #ifdef JSRF_PORT
 	PortBannerShift banner;
 	PortTitleDepth depth;
-	static int s_captured;
+	static int s_captured, s_fadeCaptured;
+	if (!s_fadeCaptured && banner.on && this->alpha > 0.3f && this->alpha < 1.0f) {
+		s_fadeCaptured = 1;   // p145: once while it fades in
+		port_drawlog_start(400);
+	}
 	if (!s_captured && banner.on && this->alpha >= 1.0f && this->alpha2 >= 1.0f) {
 		s_captured = 1;
-		port_drawlog_start(600);
+		port_drawlog_start(400);
 	}
 	BANNER_NOTE("begin");
 #else

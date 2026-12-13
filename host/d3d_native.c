@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <windows.h>
 #include "d3d_native.h"
 
@@ -112,6 +113,18 @@ static void log_draw(const NativeDraw *d, int why, uint32_t n)
                   s->stencil_fail, s->stencil_zfail, s->stencil_zpass, s->stencil_wmask,
                   s->alpha_test, s->alpha_func, s->alpha_ref, s->cull_enable, s->cull_face, s->front_face,
                   g_why_name[why]);
+    /* p145, diagnostic: the final combiner (fog) and stage 0's inputs, and constant c[1] (the
+       colour of Jet2's plain vertex program 0) */
+    {
+        const float *k = d3dn_constants(NULL);
+        size_t e = strlen(b);
+        if (e && b[e - 1] == '\n')
+            b[--e] = 0;
+        snprintf(b + e, sizeof b - e, " | rc %X icw %08X %08X ocw %08X final %08X %08X"
+                 " | c1 %g %g %g %g\n", s->rc.control, s->rc.color_icw[0],
+                 s->rc.alpha_icw[0], s->rc.color_ocw[0], s->rc.final0, s->rc.final1,
+                 k ? k[97 * 4] : 0.0f, k ? k[97 * 4 + 1] : 0.0f, k ? k[97 * 4 + 2] : 0.0f, k ? k[97 * 4 + 3] : 0.0f);
+    }
     port_log("%s", b);
     g_log_n++;
     if (!--g_log_left)
