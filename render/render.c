@@ -3177,6 +3177,13 @@ uint32_t render_present(uint32_t surf_va)
         }
         if (win && surf_cpu_wrote(s))
             win = 0;                      /* guest is current again: show it */
+        {
+            static int said;
+            if (!said && s_frame > 2) {
+                said = 1;
+                fprintf(stderr, "[GL] present: win %d sync %d surface %ux%u\n", win, sync, s ? s->w : 0, s ? s->h : 0);
+            }
+        }
         if (win && gl_window_present(s)) {
             present_collect();            /* a read still in flight, if any */
             s_last_win = s;
