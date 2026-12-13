@@ -389,7 +389,7 @@ int d3dn_state(void *dev, RdState *st)
 
     st->depth_test = rs[RS_ZENABLE] != 0 && zb != NULL;
     st->depth_func = rs[RS_ZFUNC];
-    st->depth_mask = rs[RS_ZWRITEENABLE];
+    st->depth_mask = rs[RS_ZWRITEENABLE] && !d3dn_no_depth_write();   /* p150: an invisible player */
     st->stencil_test = rs[RS_STENCILENABLE] && zb != NULL;
     st->stencil_wmask = rs[RS_STENCILWRITEMASK];
     st->stencil_func = rs[RS_STENCILFUNC];
