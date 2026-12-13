@@ -775,7 +775,7 @@ Changes inside `port/jet2/` (all marked `// port:`):
   widening; `setViewport` keeps the width each viewport was laid out for, `g_portLayoutW`, so a
   square texture's projection keeps its own proportion), the 3D quad's corners are the wide
   screen's (in the 640 layout, past 0 and 640) and the 2D quad covers the wide screen.
-  Pushed (with p139).
+  Pushed.
 - (2026-12-13) p141, the HUD at the wide screen's edges (the pieces of JSRF-Recomp's list, after
   Piaka's widescreen patch). Each piece's `DrawListDefault` anchors itself to its side for its
   scope (`PortHudAnchor`, JSRF/Hud/PortHud.hpp): `port_hud_anchor` moves Direct3D's screen-space
