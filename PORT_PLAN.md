@@ -755,3 +755,6 @@ Changes inside `port/jet2/` (all marked `// port:`):
   The radii set the bars apart: 20 parts of 29.5 (two groups of 10), the rest 0.7 to 12.8.
 - (2026-12-13) p137: the title's bars are told by their size (leaf parts with a bounding radius at
   least 3/4 of the largest), and only they are spread.
+  Tested: right, but only the first time: back at the title the bars stayed on screen.
+- (2026-12-13) p138: the title's bars are found again whenever the animation's meshes are other
+  ones (the title file is loaded again, at other addresses, on each return to the title).

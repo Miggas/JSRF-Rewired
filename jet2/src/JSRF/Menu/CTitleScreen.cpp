@@ -411,6 +411,7 @@ static int g_titlePartCount;
 static ProgressMesh * g_titleWideParts[64];
 static int g_titleWidePartCount = -1;
 static float g_titleWide = 1.0f;
+static ProgressMesh * g_titleWideOf;   // the animation's meshes the parts were found in
 
 // (the drawn parts with nothing hanging from them)
 static void CollectTitleParts(ProgressMesh * mesh, void *) {
@@ -442,9 +443,13 @@ void CTitleScreen::DrawAnimationStretched(Motion * anim, float frame) {
 		sprite->Draw(anim, frame);
 		return;
 	}
-	if (g_titleWidePartCount < 0) {
+	// (found again for each title screen: returning to the title loads its file again, at other
+	// addresses)
+	if (g_titleWidePartCount < 0 || g_titleWideOf != sprite->meshes) {
 		float largest = 0.0f;
+		g_titleWideOf = sprite->meshes;
 		g_titleWidePartCount = 0;
+		g_titlePartCount = 0;
 		PortVisitAnimated(sprite->meshes, anim, 0.0f, CollectTitleParts, NULL);
 		for (int i = 0; i < g_titlePartCount; i++)
 			if (g_titlePartRadius[i] > largest) largest = g_titlePartRadius[i];
