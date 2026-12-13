@@ -398,31 +398,26 @@ void CTitleScreen::DrawAnimationAtStart() {
 
 #ifdef JSRF_PORT
 // port: the title animation on a wide screen. Its black bars sweep across and come to rest just
-// past the 4:3 picture's edges, inside a wider one; the radio, the logo and the lines under it
-// rest inside it. The parts resting outside the 4:3 view are found once, from the animation's last
-// frame, and drawn with their x spread across the wide screen the whole time, so the bars cross
-// all of it and rest past its edges at any width; the other parts keep their shape.
+// past the 4:3 picture's edges, inside a wider one. The animation is laid out in a 64 x 48 plane
+// whose parts all hang from its corner (their nodes and bounding spheres say nothing of where
+// they are drawn), so the bars are told by their size: they are the screen's height, the largest
+// parts by far (bounding radius 29.5; the radio's and the logo's at most 12.8). Those are drawn
+// with their view x spread across the wide screen the whole time, so they cross all of it and
+// rest past its edges at any width; every other part keeps its shape.
 extern "C" void port_log(const char * fmt, ...);
+static ProgressMesh * g_titleParts[128];
+static float g_titlePartRadius[128];
+static int g_titlePartCount;
 static ProgressMesh * g_titleWideParts[64];
 static int g_titleWidePartCount = -1;
 static float g_titleWide = 1.0f;
 
-// (each part's bounding sphere's centre, in view space, against the projection's 4:3 tangent)
-static void FindWideParts(ProgressMesh * mesh, void *) {
-	float m[16], p[16];
-	StoreMatrix(m);
-	g_pMGameGLInterface->getTransform(1, (D3DMATRIX *)p, 0);
-	const D3DVECTOR4 & s = mesh->sphere;
-	float x = s.x * m[0] + s.y * m[4] + s.z * m[8] + m[12];
-	float z = s.x * m[2] + s.y * m[6] + s.z * m[10] + m[14];
-	// (only drawn parts with nothing hanging from them: a group's sphere covers its parts, and a
-	// spread group would spread its parts again)
-	int out = mesh->entry != NULL && mesh->child == NULL && z > 0.0f && (x > z * p[11] || -x > z * p[11]);
-	port_log("title: part %p %s: centre x/z %.4f (4:3 edge %.4f), radius %.1f, origin x/z %.4f%s\n", (void *)mesh,
-	         mesh->entry ? (mesh->child ? "drawn, with parts" : "drawn") : "group", z != 0.0f ? x / z : 0.0f, p[11],
-	         s.w, m[14] != 0.0f ? m[12] / m[14] : 0.0f, out ? ": spread" : "");
-	if (out && g_titleWidePartCount < 64)
-		g_titleWideParts[g_titleWidePartCount++] = mesh;
+// (the drawn parts with nothing hanging from them)
+static void CollectTitleParts(ProgressMesh * mesh, void *) {
+	if (mesh->entry != NULL && mesh->child == NULL && g_titlePartCount < 128) {
+		g_titleParts[g_titlePartCount] = mesh;
+		g_titlePartRadius[g_titlePartCount++] = mesh->sphere.w;
+	}
 }
 
 static void SpreadWideParts(ProgressMesh * mesh) {
@@ -430,7 +425,7 @@ static void SpreadWideParts(ProgressMesh * mesh) {
 		if (g_titleWideParts[i] == mesh) {
 			float m[16];
 			StoreMatrix(m);
-			m[0] *= g_titleWide;   // view x, of the part and what hangs from it
+			m[0] *= g_titleWide;   // view x, about the screen's middle
 			m[4] *= g_titleWide;
 			m[8] *= g_titleWide;
 			m[12] *= g_titleWide;
@@ -448,12 +443,16 @@ void CTitleScreen::DrawAnimationStretched(Motion * anim, float frame) {
 		return;
 	}
 	if (g_titleWidePartCount < 0) {
+		float largest = 0.0f;
 		g_titleWidePartCount = 0;
-		PushMatrix();
-		PortVisitAnimated(sprite->meshes, anim, (float)anim->frames - 1.0f, FindWideParts, NULL);
-		PopMatrix();
-		port_log("title: %d of the animation's parts rest outside the 4:3 view, spread across the screen\n",
-		         g_titleWidePartCount);
+		PortVisitAnimated(sprite->meshes, anim, 0.0f, CollectTitleParts, NULL);
+		for (int i = 0; i < g_titlePartCount; i++)
+			if (g_titlePartRadius[i] > largest) largest = g_titlePartRadius[i];
+		for (int i = 0; i < g_titlePartCount && g_titleWidePartCount < 64; i++)
+			if (g_titlePartRadius[i] >= 0.75f * largest)
+				g_titleWideParts[g_titleWidePartCount++] = g_titleParts[i];
+		port_log("title: %d of the animation's %d parts are the bars (radius %.1f), spread across the screen\n",
+		         g_titleWidePartCount, g_titlePartCount, largest);
 	}
 	g_portMeshAdjust = SpreadWideParts;
 	sprite->Draw(anim, frame);

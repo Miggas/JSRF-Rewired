@@ -749,3 +749,9 @@ Changes inside `port/jet2/` (all marked `// port:`):
 - (2026-12-13) p136: only drawn parts with no parts below them are spread; the title logs every
   part of the animation at its last frame (centre and origin x/z against the 4:3 edge, radius,
   whether spread), to check the choice.
+  Tested: still stretched but for the copyright line. The log: every part's node sits at the
+  layout's corner (view x/z -0.0082, the 64 x 48 plane's corner: the eye is at (32, -24)), its
+  bounding sphere centred there, so neither tells where a part is drawn; 46 of 47 were taken.
+  The radii set the bars apart: 20 parts of 29.5 (two groups of 10), the rest 0.7 to 12.8.
+- (2026-12-13) p137: the title's bars are told by their size (leaf parts with a bounding radius at
+  least 3/4 of the largest), and only they are spread.
