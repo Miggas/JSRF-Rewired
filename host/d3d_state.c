@@ -1,14 +1,14 @@
 /* port/host/d3d_state.c -- a draw's state from Direct3D (Xbox): the render target and depth buffer
    with their clip and scissors, the raster state, the fog colour, the four texture stages, and the
    register combiners (a pixel shader's, or the fixed-function texture stages built into combiner
-   stages), as the renderer's NvGlState. Read from the library's render and texture state arrays
+   stages), as the renderer's RdState. Read from the library's render and texture state arrays
    and its device. Each value was checked against the decoded GPU commands at 200,000 draws
    (p45-p51) before the native path used it. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
 #include "d3d_native.h"
-#include "d3d/d3d8_swizzle.h"
+#include "../render/swizzle.h"
 
 /* ---- the state of a draw, from Direct3D ---- */
 
@@ -62,7 +62,7 @@ static int size_from_format(uint32_t fmt)
 /* One stage's texture, as SetTexture and the library's lazy texture state set the registers: the
    texture's own Data, Format (and a linear one's pitch and size), the address modes and the filter
    from the stage states, enabled when the stage has a texture */
-static void build_texture(void *dev, int stage, NvGlTexture *g)
+static void build_texture(void *dev, int stage, RdTexture *g)
 {
     static const uint32_t min_filter[2][3] = {
         { 0x00010000, 0x00030000, 0x00050000 }, { 0x00020000, 0x00040000, 0x00060000 } };
@@ -243,7 +243,7 @@ static uint32_t ff_half(FfCtx *c, uint32_t op, int a0, int a1, int a2, uint32_t 
     }
 }
 
-static void build_ff_combiners(void *dev, Nv2aCombiner *rc)
+static void build_ff_combiners(void *dev, Combiner *rc)
 {
     const uint32_t *rs = D3D__RenderState;
     int start = rs[RS_POINTSPRITEENABLE] ? 3 : 0, stage, used = 0;
@@ -313,7 +313,7 @@ static int additive_depth_kept(void)
     return keep;
 }
 
-int d3dn_state(void *dev, NvGlState *st)
+int d3dn_state(void *dev, RdState *st)
 {
     const uint32_t *rs = D3D__RenderState;
     const Surface *rt = (const Surface *)DEV_PTR(dev, DEV_RENDERTARGET);
@@ -417,7 +417,7 @@ int d3dn_state(void *dev, NvGlState *st)
         /* the register holds R in bits 0-7 (the library swaps R and B); as the executor reads it */
         uint32_t c = rs[RS_FOGCOLOR], v = (c & 0xFF00FF00u) | ((c >> 16) & 0xFF) | ((c & 0xFF) << 16);
         float f[4];
-        nv2a_rc_unpack(v, f);
+        combiner_unpack(v, f);
         st->fog_color[0] = f[2]; st->fog_color[1] = f[1];
         st->fog_color[2] = f[0]; st->fog_color[3] = f[3];
     }

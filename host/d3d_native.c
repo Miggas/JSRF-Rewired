@@ -25,7 +25,7 @@ static unsigned long g_draws, g_clears, g_flips;
 /* Menu screens. The graffiti menu's buttons and icons are small models, an icon one to four steps of
    the 24-bit depth in front of its button or at the button's own depth, where the later draw wins.
    The renderer's usual depth (1 - z/2 near, 1/w further out) loses the last step, so on these screens
-   it keeps the depth exactly instead (bg_far 2, nv2a_render.c). The game's menu code reports each
+   it keeps the depth exactly instead (bg_far 2, render.c). The game's menu code reports each
    frame it runs (port_menu_screen, from Jet2 under JSRF_PORT); a report holds for its frame and the
    next, so it covers the draws of a frame whatever order the report comes in, and a swap with no
    report in the frame before ends it. RECOMP_GL_MENU_DEPTH=0 turns it off. */
@@ -55,13 +55,13 @@ static const char *const g_why_name[D3DN_WHY] = { "drawn", "no GPU", "constant w
 /* The draw log's line for a draw: what it is and the state it is drawn with */
 static void log_draw(const NativeDraw *d, int why, uint32_t n)
 {
-    static const char *const mode[] = { "?", "fixed", "program", "passthrough" };   /* NV_GL_VS_FF 1, _PROGRAM 2 */
-    const NvGlState *s = &d->st;
+    static const char *const mode[] = { "?", "fixed", "program", "passthrough" };   /* RD_VS_FF 1, _PROGRAM 2 */
+    const RdState *s = &d->st;
     char b[1024];
     int o, t;
     o = snprintf(b, sizeof b, "[DRAWLOG] %5u: kind %u prim %u n %u %s", g_log_n, d->kind, d->prim, n,
                  mode[d->mode & 3]);
-    if (d->mode != NV_GL_VS_FF)
+    if (d->mode != RD_VS_FF)
         o += snprintf(b + o, sizeof b - (size_t)o, " %u ins", d->nins);
     else if (d->ff.lighting) {               /* lit: where its normal comes from */
         uint32_t ever;
@@ -279,10 +279,10 @@ uint32_t __cdecl port_native_begin(void)
 {
     NativeDraw *d = drawing(5);
     uint32_t need, i;
-    if (!d || !nv2a_gl_active())
+    if (!d || !render_active())
         return 0;
     after_state(d);
-    need = d->mode == NV_GL_VS_FF ? d3dn_ff_need(&d->ff) : d->need;
+    need = d->mode == RD_VS_FF ? d3dn_ff_need(&d->ff) : d->need;
     for (g_bk = 0, i = 0; i < 16; i++)
         if ((need >> i) & 1)
             g_bslot[g_bk++] = (uint8_t)i;
@@ -367,9 +367,9 @@ uint32_t __cdecl port_native_swap_copy(void *dev, const float *v)
 uint32_t __cdecl port_native_clear(void *dev, uint32_t flags, uint32_t color, uint32_t zs, uint32_t rh,
                                    uint32_t rv)
 {
-    static NvGlState st;
+    static RdState st;
     uint32_t argb = color;
-    if (!d3dn_on() || !nv2a_gl_active() || !d3dn_state(dev, &st))
+    if (!d3dn_on() || !render_active() || !d3dn_state(dev, &st))
         return 0;
     g_clears++;
     if (st.bpp == 2 && !(color & 0xFFFF0000u)) {   /* a 5:6:5 colour, widened */
@@ -378,7 +378,7 @@ uint32_t __cdecl port_native_clear(void *dev, uint32_t flags, uint32_t color, ui
              | ((b << 3) | (b >> 2));
     }
     st.surf_host = (uint8_t *)xbox_GetMemoryOffset() + st.surf_va;
-    nv2a_gl_clear_rect(&st, flags, argb, st.zmax == 65535.0f ? (float)(zs & 0xFFFF) : (float)(zs >> 8),
+    render_clear_rect(&st, flags, argb, st.zmax == 65535.0f ? (float)(zs & 0xFFFF) : (float)(zs >> 8),
                        zs & 0xFF, (int)(rh & 0xFFFF), (int)(rh >> 16), (int)(rv & 0xFFFF), (int)(rv >> 16));
     if (g_log_left)
         port_log("[DRAWLOG]        clear %X colour %08X | rt %08X %ux%u z %08X | x %u..%u y %u..%u\n", flags, argb,
@@ -389,7 +389,7 @@ uint32_t __cdecl port_native_clear(void *dev, uint32_t flags, uint32_t color, ui
 /* Swap, when it shows a frame: the render target it is called with, shown now (d3d_present.c) */
 void __cdecl port_native_present(void *dev)
 {
-    static NvGlState st;
+    static RdState st;
     if (!d3dn_on())
         return;
     if (++g_flips % 3600 == 0)

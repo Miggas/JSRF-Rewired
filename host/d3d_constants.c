@@ -11,7 +11,7 @@
 
    A draw is made within its call (d3d_native.c), so each write goes straight into the image the
    draws read, with a generation per constant: the renderer sends a program only the constants
-   changed since it last ran (NvGlVsState.const_changed). */
+   changed since it last ran (RdVsState.const_changed). */
 #include <stdlib.h>
 #include "d3d_native.h"
 

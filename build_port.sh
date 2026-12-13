@@ -36,10 +36,9 @@ GAME="-fpack-struct=4"
 # The Xbox's Direct3D library (src/XDK/D3D, XGraphics) was built with /Gz: functions are __stdcall unless
 # they say otherwise
 XDK="-mrtd -Wno-c++11-narrowing"
-# The recomp's renderer (C): its own headers, glad and SDL2 (32-bit MinGW build: SDL_I686)
-RS=$(cd "$HERE/../xboxrecomp/src" && pwd)
+# The renderer (C, render/): its own headers, glad and SDL2 (32-bit MinGW build: SDL_I686)
 SDL=${SDL_I686:-/tmp/sdlm/SDL2-2.30.9/i686-w64-mingw32}
-RCC="-target x86-windows-gnu -DRECOMP_NO_SUN -fno-auto-import -w $OPT -msse2 -mfpmath=sse -fno-omit-frame-pointer -I$RS/kernel -I$RS -I$RS/third_party/glad/include -I$SDL/include/SDL2"
+RCC="-target x86-windows-gnu -DRECOMP_NO_SUN -fno-auto-import -w $OPT -msse2 -mfpmath=sse -fno-omit-frame-pointer -I$HERE/render -I$HERE/third_party/glad/include -I$SDL/include/SDL2"
 export ZIG COMMON CXX CC XDK RCC B HERE
 
 {
@@ -49,10 +48,9 @@ export ZIG COMMON CXX CC XDK RCC B HERE
 	ls "$HERE"/jet2/src/XDK/D3D/*.cpp
 	echo "$HERE/jet2/src/XDK/XGraphics/header.cpp"
 	find "$HERE/src" "$HERE/host" \( -name "*.c" -o -name "*.cpp" \)
-	# the recomp's renderer (OpenGL) and window
-	for f in kernel/nv2a_render.c kernel/nv2a_rb_dispatch.c \
-	         kernel/nv2a_rb_gl.c kernel/nv2a_combiner.c kernel/nv2a_vsh_interp.c third_party/glad/src/gl.c \
-	         video/fb_present.c; do echo "$RS/$f"; done
+	# the renderer (OpenGL) and the window, and glad
+	ls "$HERE"/render/*.c
+	echo "$HERE/third_party/glad/src/gl.c"
 } | sort > "$B/sources.txt"
 
 FAIL=0
@@ -66,7 +64,7 @@ xargs -P "$(nproc)" -I{} bash -c '
 		[ $stale = 0 ] && exit 0
 	fi
 	case "$f" in
-	*/xboxrecomp/*|*/host/*.c) cmd="$ZIG cc $RCC";;
+	*/render/*|*/third_party/*|*/host/*.c) cmd="$ZIG cc $RCC";;
 	*/XDK/*) cmd="$ZIG c++ $COMMON $CXX $XDK";;
 	*/jet2/src/JSRF/*) cmd="$ZIG c++ $COMMON $CXX $GAME";;
 	*.c) cmd="$ZIG c++ $COMMON $CC";;

@@ -563,3 +563,23 @@ Changes inside `port/jet2/` (all marked `// port:`):
   `src/apu` into `host/`, unchanged but for their notes. Their objects are byte-identical to
   p115's; the exe differs only by where the linker places them.
   Tested: sound fine.
+- (2026-12-13) p117, step 2: the renderer and the window are the port's own, in `render/`, and
+  the build no longer looks outside the repository (`../xboxrecomp` gone). From JSRF-Recomp's
+  xboxrecomp, with no file or identifier named for the GPU: `nv2a_render.c` is `render.c`
+  (`nv2a_gl_*` `render_*`, `NvGl*` `Rd*`, `NV_GL_*` `RD_*`), `nv2a_gl.h` `render.h`, `nv2a_rb*`
+  `backend*`, `nv2a_combiner` `combiner` (`nv2a_rc_*` `combiner_*`), `fb_present.c` `window.c`
+  (`xbox_FramebufferWindow*` `window_*`), `d3d8_swizzle.h` `swizzle.h`, `nv2a_gl_quit.h`
+  `overlay.h`, `nv2a_tm.h` `timing.h`; glad, stb, SMAA and the font in `third_party/`. Left out or
+  removed: the Vulkan mirror (`XBOXRECOMP_HAVE_VK`), the window's Vulkan frames, the executor's
+  entry points nothing in the port calls (its CPU vertex drawing, mapped vertices, stats, probes,
+  traces, visibility tests, read-backs to guest memory) and what only they used; the memory
+  layout header (`render/host.h` declares the two things the renderer takes: the memory offset
+  and the write-watch, both off in the port). `vertex_program.c` is new: only the decoding and
+  packing the GPU path needs, not the CPU interpreter. Kept for the coming steps: the texture
+  stand-ins, the boost effect, the window's menu, widescreen and title hooks, the overlay.
+  `tools/gen_backend.py` (JSRF-Recomp's generator) writes `backend_ops.h`, `backend_names.h` and
+  `backend.c` from `backend.h` and reproduces them; `gl_thread.h` is kept as written (its
+  generator's output today would route more GL calls through the thread). `host/recomp_shims.c`
+  is `host/render_host.c`. NOTICE carries xboxrecomp's licence and the third-party files'.
+  Not yet trimmed: the backend's 23 unused entry points (wrappers, kept with the interface for a
+  second backend).

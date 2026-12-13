@@ -1,8 +1,8 @@
 /* port/host/d3d_native.h -- the native drawing path's own header (d3d_*.c only).
 
    The game's Direct3D (Xbox) state is turned straight into the renderer's description of a draw
-   (NvGlState, NvGlVsState: nv2a_gl.h). The files:
-     d3d_state.c      the render target, raster state, textures and combiners (NvGlState)
+   (RdState, RdVsState: nv2a_gl.h). The files:
+     d3d_state.c      the render target, raster state, textures and combiners (RdState)
      d3d_vertex.c     the vertex shader: program, vertex arrays, fog, fixed function
      d3d_constants.c  the vertex constants and the attributes' current values, in call order
      d3d_native.c     the draws, clears and swaps the library hands over, to the renderer at once
@@ -16,8 +16,8 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
-#include "nv2a_gl.h"
-#include "nv2a_vsh_interp.h"
+#include "../render/render.h"
+#include "../render/vertex_program.h"
 #include "../include/port_ff.h"
 
 ptrdiff_t xbox_GetMemoryOffset(void);       /* the Xbox memory's host base */
@@ -90,9 +90,9 @@ static inline float F(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
 typedef struct {
     uint32_t kind;                   /* 1 DrawVerticesUP ... 5 Begin (draw.cpp), 6 the swap's copy */
     int      ok, has_ps;
-    NvGlState st;                    /* d3d_state.c */
+    RdState st;                    /* d3d_state.c */
     /* the vertex side (d3d_vertex.c) */
-    uint8_t  mode;                   /* NV_GL_VS_FF, NV_GL_VS_PROGRAM, or 3: the passthrough program */
+    uint8_t  mode;                   /* RD_VS_FF, RD_VS_PROGRAM, or 3: the passthrough program */
     uint8_t  layout;                 /* 0 none, 1 type, size and offset (UP), 2 also stride and address */
     uint16_t prog;                   /* the program cache's entry, 0xFFFF none */
     uint32_t prog_hash, nins, need;  /* the program, its length, the inputs the draw reads */
@@ -110,7 +110,7 @@ typedef struct {
 } NativeDraw;
 
 /* d3d_state.c */
-int  d3dn_state(void *dev, NvGlState *st);
+int  d3dn_state(void *dev, RdState *st);
 int  d3dn_menu_screen(void);                        /* a menu screen is shown (d3d_native.c) */
 uint32_t d3dn_gpu_va(uint32_t data);
 

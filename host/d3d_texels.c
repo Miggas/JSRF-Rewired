@@ -1,16 +1,16 @@
 /* port/host/d3d_texels.c -- a texture's texels as 32-bit ARGB, for the renderer to upload what the
-   GPU cannot take as it is stored (nv2a_render.c calls nv2a_exec_decode_gl_texture: the formats
+   GPU cannot take as it is stored (render.c calls host_texture_decode: the formats
    without a GL equivalent, the palette, YUV).
 
    Swizzled textures are read through their linear twin (the same texels, a different address
    calculation), DXT ones block by block. A format with no decoder here is drawn white, and named
-   in the log once. Taken from the recomp's executor (nv2a_pb_exec.c), which the port does not
+   in the log once. Taken from the recomp's executor (the recomp's executor), which the port does not
    build. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include "../../xboxrecomp/src/kernel/nv2a_gl.h"
-#include "../../xboxrecomp/src/d3d/d3d8_swizzle.h"
+#include "../render/render.h"
+#include "../render/swizzle.h"
 
 /* The linear format that decodes the same texels as a swizzled one */
 static uint32_t linear_twin(uint32_t fmt)
@@ -32,7 +32,7 @@ static uint32_t x(uint32_t v, uint32_t bits) { return d3d8_expand_channel(v, bit
 
 /* Texel u of a row (or of a swizzled image, u its swizzled index), in linear format fmt; 0 for a
    format not decoded here */
-static int texel(const NvGlTexture *t, uint32_t fmt, const uint8_t *p, uint32_t u, uint32_t *argb)
+static int texel(const RdTexture *t, uint32_t fmt, const uint8_t *p, uint32_t u, uint32_t *argb)
 {
     uint32_t c;
     switch (fmt) {
@@ -116,7 +116,7 @@ static uint32_t texel_bytes(uint32_t fmt)
 }
 
 /* Bytes between a cube map's faces: one face with all its mip levels, aligned to 128 bytes */
-static uint32_t face_stride(const NvGlTexture *t)
+static uint32_t face_stride(const RdTexture *t)
 {
     uint32_t block = d3d8_format_dxt_block_bytes(t->color), levels = t->levels ? t->levels : 1;
     uint32_t lv, total = 0;
@@ -130,7 +130,7 @@ static uint32_t face_stride(const NvGlTexture *t)
 }
 
 /* Face `face` of the texture, its top level, into out (width x height ARGB); 0 when it has none */
-int nv2a_exec_decode_gl_texture(const NvGlTexture *t, uint32_t face, uint32_t *out)
+int host_texture_decode(const RdTexture *t, uint32_t face, uint32_t *out)
 {
     const uint8_t *base;
     uint32_t W = t->width, H = t->height, u, v;

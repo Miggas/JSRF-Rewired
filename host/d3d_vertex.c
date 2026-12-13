@@ -14,7 +14,7 @@ enum { RS_FOGTABLEMODE = 83, RS_FOGSTART, RS_FOGEND, RS_FOGDENSITY };
 /* The programs, packed as the renderer takes them, by content: a draw names its entry. The game
    uses a few dozen; an entry is only ever replaced by a program not seen before. */
 #define PROGS 256
-typedef struct { uint32_t hash, n, gen; uint32_t w[NV2A_VSH_SLOTS][4]; } Prog;
+typedef struct { uint32_t hash, n, gen; uint32_t w[VSH_SLOTS][4]; } Prog;
 static Prog *g_progs;
 static uint32_t g_prog_next, g_prog_gen;
 
@@ -34,12 +34,12 @@ static uint32_t hash_words(const uint32_t *w, size_t n)
 /* The program at slot `start` of a program image, packed, into the cache; its entry */
 static uint16_t program_entry(const uint32_t (*slots)[4], uint32_t start, NativeDraw *d)
 {
-    static uint32_t pk[NV2A_VSH_SLOTS][4];
+    static uint32_t pk[VSH_SLOTS][4];
     uint32_t i;
-    int n = nv2a_vsh_pack_program(slots, start, pk);
+    int n = vsh_pack_program(slots, start, pk);
     d->nins = (uint32_t)(n > 0 ? n : 0);
     d->prog_hash = hash_words(&pk[0][0], d->nins * 4);
-    d->need = nv2a_vsh_program_inputs(slots, start);
+    d->need = vsh_program_inputs(slots, start);
     if (n <= 0)
         return 0xFFFF;
     for (i = 0; i < PROGS; i++)
@@ -58,15 +58,15 @@ static uint16_t program_entry(const uint32_t (*slots)[4], uint32_t start, Native
 /* The passthrough program (XYZRHW vertices: positions already on the screen), as
    CommonSetPassthroughProgram loads it for the fog in use; it may be chosen while the library
    flushes its state, so a draw takes it after (d3dn_passthrough, from port_native_draw_vertices) */
-static uint32_t g_pass[NV2A_VSH_SLOTS][4];
+static uint32_t g_pass[VSH_SLOTS][4];
 static uint32_t g_pass_n;
 
 void __cdecl port_native_passthrough(const uint32_t *slots, uint32_t count)
 {
-    if (count > NV2A_VSH_SLOTS)
-        count = NV2A_VSH_SLOTS;
+    if (count > VSH_SLOTS)
+        count = VSH_SLOTS;
     memcpy(g_pass, slots, count * 16);
-    if (count < NV2A_VSH_SLOTS)
+    if (count < VSH_SLOTS)
         memset(g_pass[count], 0, 16);        /* no instruction past the last: the end */
     g_pass_n = count;
 }
@@ -110,14 +110,14 @@ void d3dn_vertex(void *dev, NativeDraw *d)
     const void *vsh = DEV_PTR(dev, DEV_VSHADER);
     uint32_t flags = vsh ? VSH_FLAGS(vsh) : 0, i, kind = d->kind;
 
-    d->mode = (flags & VSHF_PROGRAM) ? NV_GL_VS_PROGRAM : (flags & VSHF_PASSTHROUGH) ? 3 : NV_GL_VS_FF;
+    d->mode = (flags & VSHF_PROGRAM) ? RD_VS_PROGRAM : (flags & VSHF_PASSTHROUGH) ? 3 : RD_VS_FF;
     d->prog = 0xFFFF;
     d->nins = d->need = 0;
     d->cxt_write = (flags & VSHF_WRITE) != 0;
-    if (d->mode == NV_GL_VS_PROGRAM)
+    if (d->mode == RD_VS_PROGRAM)
         d->prog = program_entry((const uint32_t (*)[4])((uint8_t *)dev + DEV_VSSLOTS),
                                 DEV_U32(dev, DEV_VSSTART), d);
-    else if (d->mode == NV_GL_VS_FF)
+    else if (d->mode == RD_VS_FF)
         port_d3d_ff(&d->ff);
 
     /* the vertex arrays: attribute i is the shader's slot g_SlotMapping[i] */

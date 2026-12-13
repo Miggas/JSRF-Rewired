@@ -10,6 +10,52 @@ Jet2 (CC0)
   changes. Its licence is jet2/LICENSE (CC0 1.0); jet2/README.md says what is kept.
 
 
+xboxrecomp (MIT)
+----------------
+
+  https://github.com/sp00nznet/xboxrecomp (by way of JSRF-Recomp, whose copy and additions are
+  MIT too)
+
+  render/: the renderer, its OpenGL backend and the window, from JSRF-Recomp's
+  xboxrecomp/src/kernel and src/video, renamed and trimmed for the port; render/swizzle.h uses
+  xemu's swizzle algorithm, as its notes say.
+
+  Its notice:
+
+    MIT License
+
+    Copyright (c) 2026 sp00nz
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+
+Third-party code under third_party/
+-----------------------------------
+
+  glad (OpenGL loader, generated): (WTFPL OR CC0-1.0) AND Apache-2.0, as its files say.
+  stb (stb_image_write, stb_truetype, stb_easy_font, by Sean Barrett): public domain or MIT, as
+  each file says.
+  SMAA: MIT, third_party/smaa/LICENSE.txt (its authors are listed there).
+  NiseJSRF (a font by Yoyo, dafont.com, marked "100% Free"), with JSRF-Recomp's edit of three
+  letters: third_party/fonts.
+
+
 andeecollard/jsrf-recomp (MIT)
 ------------------------------
 

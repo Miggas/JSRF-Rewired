@@ -1,15 +1,15 @@
-/* port/host/recomp_shims.c -- what the recomp's renderer (xboxrecomp/src/kernel: nv2a_render.c,
-   nv2a_rb_gl.c; video/fb_present.c) takes from the rest of the recomp, for the native
-   port: guest memory is the port's own (offset 0: the Xbox's addresses are the program's), and the
-   recomp's own menus, marks, photo mode and write-watch are not here (yet). */
+/* host/render_host.c -- what the renderer (render/: render.c,
+   backend_gl.c; window.c) takes from the program around it (render/host.h and the hooks it declares
+   where it uses them): guest memory is the port's own (offset 0: the Xbox's addresses are the
+   program's), and the recomp's menus, marks, photo mode and write-watch are not here (yet). */
 #include <stdint.h>
 #include <stddef.h>
 #include <windows.h>
-#include "../../xboxrecomp/src/kernel/xbox_marks.h"
+#include "../render/marks.h"
 
 /* the recomp's widescreen (its executor's): none, so no squeeze and no filled sides */
-double nv2a_pb_ws_k(void) { return 1.0; }
-double nv2a_ws_fill_latch(void) { return 0.0; }
+double ws_squeeze_k(void) { return 1.0; }
+double ws_fill_latch(void) { return 0.0; }
 
 /* guest memory */
 ptrdiff_t xbox_GetMemoryOffset(void) { return 0; }

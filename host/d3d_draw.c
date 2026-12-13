@@ -4,7 +4,7 @@
    d3d_native.c) whose vertex shader the renderer runs:
    the state (d3d_state.c), the program or fixed-function pipeline, the constants and the attributes'
    values (d3d_vertex.c, d3d_constants.c), and the vertex arrays copied as the game stored them
-   into the renderer's vertex ring (nv2a_gl_map_native), then nv2a_gl_draw_raw. An indexed draw
+   into the renderer's vertex ring (render_map_native), then render_draw_raw. An indexed draw
    that uses a scattered few of a large buffer's vertices has just those gathered, in the order
    first used, and its indices renumbered.
 
@@ -126,7 +126,7 @@ static uint32_t triangles(uint32_t prim, const uint32_t *idx, uint32_t n)
     return m;
 }
 
-static void vs_ff(const PortFF *ff, NvGlVsState *vs)
+static void vs_ff(const PortFF *ff, RdVsState *vs)
 {
     static const float ident[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
     unsigned i;
@@ -169,8 +169,8 @@ static void vs_ff(const PortFF *ff, NvGlVsState *vs)
 
 int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tris)
 {
-    static NvGlState st;
-    static NvGlVsState vs;
+    static RdState st;
+    static RdVsState vs;
     const uint32_t (*prog)[4] = NULL;
     const float (*aval)[4];
     const uint8_t *gm = (const uint8_t *)xbox_GetMemoryOffset(), *base = d->data ? d->data : gm;
@@ -180,10 +180,10 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     uint8_t slots[16];
     uint32_t ord[16], boff[16], ext[16], len[16], str[16];
     const uint8_t *src[16];
-    NvGlNatAttr at[16];
+    RdNatAttr at[16];
     float cval[16][4];
 
-    if (!d->ok || d->layout != 2 || !nv2a_gl_active() || !nv2a_gl_gpu_vs_ok())
+    if (!d->ok || d->layout != 2 || !render_active() || !render_gpu_vs_ok())
         return D3DN_NO_GPU;
     for (i = 0; i < n; i++) {
         if (idx[i] < lo) lo = idx[i];
@@ -196,13 +196,13 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
         *tris = 0;
         return D3DN_EMPTY;
     }
-    if (d->mode == NV_GL_VS_PROGRAM || d->mode == 3) {
+    if (d->mode == RD_VS_PROGRAM || d->mode == 3) {
         if (d->cxt_write)
             return D3DN_CXT_WRITE;           /* runs on the CPU */
-        if (!(prog = d3dn_program(d, NULL)) || !nv2a_gl_prepare_vsh(prog, (int)d->nins, d->st.bg_far == 2))
+        if (!(prog = d3dn_program(d, NULL)) || !render_prepare_vsh(prog, (int)d->nins, d->st.bg_far == 2))
             return D3DN_PROGRAM;
         need = d->need;
-    } else if (d->mode == NV_GL_VS_FF) {
+    } else if (d->mode == RD_VS_FF) {
         if (!d->ff.matrices)
             return D3DN_FF_DIRECT;           /* SetModelView: matrices not taken here yet */
         need = d3dn_ff_need(&d->ff);
@@ -232,7 +232,7 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
             if (!((aever >> slots[i]) & 1))
                 return D3DN_FORMAT;          /* slot 0 with nothing: no position */
             memcpy(cval[i], aval[slots[i]], sizeof cval[i]);
-            at[i].type = NV_GL_NAT_CONST;
+            at[i].type = RD_NAT_CONST;
             at[i].size = 4;
             at[i].stream = 0;
             at[i].rel = 0;
@@ -284,7 +284,7 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
         else
             src[i] = gather(base + boff[i], str[i], ext[i], used, &gat);
     }
-    if (!nv2a_gl_map_native(k, at, (const float (*)[4])cval, ns, src, len, str))
+    if (!render_map_native(k, at, (const float (*)[4])cval, ns, src, len, str))
         return D3DN_RING;
 
     /* the state */
@@ -293,7 +293,7 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     st.zdirect_off = 0;
     st.screen_space = d->mode == 3;          /* positions already on the screen: drawn flat */
     memset(&vs, 0, sizeof vs);
-    vs.mode = d->mode == 3 ? NV_GL_VS_PROGRAM : d->mode;
+    vs.mode = d->mode == 3 ? RD_VS_PROGRAM : d->mode;
     vs.present = present;
     vs.consts = d3dn_constants(&vs.const_gen);
     vs.const_changed = d3dn_constants_changed;
@@ -301,13 +301,13 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     vs.fog_mode = d->fog_mode;
     vs.fog_param[0] = d->fog_param[0];
     vs.fog_param[1] = d->fog_param[1];
-    if (d->mode != NV_GL_VS_FF) {
+    if (d->mode != RD_VS_FF) {
         vs.prog = d3dn_program(d, &vs.prog_gen);
         vs.nins = (int)d->nins;
-        vs.exact = d->st.bg_far == 2;        /* a menu screen: rounded as the console does (nv2a_render.c) */
+        vs.exact = d->st.bg_far == 2;        /* a menu screen: rounded as the console does (render.c) */
     } else
         vs_ff(&d->ff, &vs);
-    nv2a_gl_draw_raw(&st, &vs, slots, k, g_tri, m);
+    render_draw_raw(&st, &vs, slots, k, g_tri, m);
     *tris = m / 3;
     return D3DN_DRAWN;
 }
