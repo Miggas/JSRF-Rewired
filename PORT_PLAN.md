@@ -727,3 +727,13 @@ Changes inside `port/jet2/` (all marked `// port:`):
 - (2026-12-13) p133: a stretched projection keeps the 640 layout's proportion: its y scale, focal
   length and top and bottom culling sides use the 640 layout's width (`PortLayoutWidth`), only x
   covering the wide viewport.
+  Tested: the stretch right, but layers out of order in the title (the menu and PRESS START
+  behind the logo), the loading screen (the text behind the panel) and the save menu (the slots'
+  text over the message box); all right at 4:3. Cause: the view was widened through the
+  projection's tangent, which also sets its depth and w (_33, _34, _43: the depth bias's share of
+  z/w shrank by W/640, and w grew by it, moving draws across the renderer's depth bands), so
+  layers set apart by depth bias changed order.
+- (2026-12-13) p134: the projection keeps the game's tangent, depth and w at any width; only its x
+  scale changes (`_11` = 640 / W for more across, 1 when stretched; `_22` from the 640 layout's
+  width). The culling sides take the tangent across (`PortTangentAcross`), the focal length the
+  640 layout's.

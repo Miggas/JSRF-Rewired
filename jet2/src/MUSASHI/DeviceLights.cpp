@@ -11,13 +11,18 @@ The object after MGameGL: the order the compiler emits MGameGL in ends there.
 // the screen: setViewport sets them, SetProjection and setSomeGlobals use them
 static float g_portWide = 1.0f, g_port2dX = 0.0f;
 // port: a scene laid out for 4:3 drawn stretched across the wide screen (its view not widened)
-// (the view keeps the 4:3 layout's tangent; the matrix's x and y keep their 4:3 proportion, so the
-// picture is stretched across, not enlarged: g_portStretched, the projection set that way)
-static int g_portStretch, g_portStretched;
+static int g_portStretch, g_portStretched;   // g_portStretched: the projection set that way
 extern "C" void __cdecl port_screen_stretch(int on) { g_portStretch = on; }
-// the width the view is laid out for: the viewport's, or the 640 layout's when stretched
+// The projection of a wider viewport keeps the game's own (its tangent, so its depth and w, which
+// the menus' layers and the renderer's depth bands depend on, are as at 4:3): only the matrix's x
+// scale shows more across (Hor+), or, stretched, keeps the 640 layout spread over the width. The
+// width the view is laid out for: the 640 layout's
 static inline float PortLayoutWidth() {
-	return g_portStretched ? (float)g_viewport.Width / g_portWide : (float)g_viewport.Width;
+	return (float)g_viewport.Width / g_portWide;
+}
+// the tangent of the half view across
+static inline float PortTangentAcross(float tangent) {
+	return g_portStretched ? tangent : tangent * g_portWide;
 }
 #endif
 
@@ -659,7 +664,7 @@ void CMGameGL::setSomeGlobals() {
 	int angle = ATan(height, this->focalLength);
 	g_viewVolume[0][0] = 1.0f / Cos(angle);
 #ifdef JSRF_PORT
-	g_viewVolume[0][1] = height * this->halfFovTangent / (g_portStretched ? PortLayoutWidth() * 0.5f : (float)(int)(g_viewport.Width >> 1));
+	g_viewVolume[0][1] = height * this->halfFovTangent / (g_portWide != 1.0f ? PortLayoutWidth() * 0.5f : (float)(int)(g_viewport.Width >> 1));
 #else
 	g_viewVolume[0][1] = height * this->halfFovTangent / (int)(g_viewport.Width >> 1);
 #endif
@@ -667,11 +672,12 @@ void CMGameGL::setSomeGlobals() {
 	g_viewVolume[3][1] = -g_viewVolume[0][1];
 #ifdef JSRF_PORT
 	if (g_portWide != 1.0f) {
-		// port: the sides of a widened view (SetProjection) from its own tangent: the angle kept
-		// in fieldOfView is the game's
-		float sec = __builtin_sqrtf(1.0f + this->halfFovTangent * this->halfFovTangent);
+		// port: the sides of the view across a wider viewport
+		float t = PortTangentAcross(this->halfFovTangent), sec = __builtin_sqrtf(1.0f + t * t);
 		g_viewVolume[1][0] = sec;
+		g_viewVolume[1][1] = -t;
 		g_viewVolume[2][0] = sec;
+		g_viewVolume[2][1] = t;
 	}
 #endif
 	g_worldMatrixPtr = this->m_lplpMMatrixCurrentMatrix;
@@ -959,6 +965,7 @@ HRESULT __stdcall CMGameGL::setViewport(D3DRECT * region) {
 HRESULT CMGameGL::UpdateProjection() {
 	float q = this->depthScale * this->halfFovTangent;
 #ifdef JSRF_PORT
+	g_projectionBuffer._11 = g_portStretched ? 1.0f : 1.0f / g_portWide;   // port: more across, or stretched
 	g_projectionBuffer._22 = PortLayoutWidth() / ((float)g_viewport.Height * this->pixelAspect);
 #else
 	g_projectionBuffer._22 = (float)g_viewport.Width / ((float)g_viewport.Height * this->pixelAspect);
@@ -982,8 +989,6 @@ HRESULT __stdcall CMGameGL::SetProjection(int angle, float nearZ, float farZ) {
 	float tangent = Tan(angle >> 1);
 #ifdef JSRF_PORT
 	g_portStretched = g_portStretch && g_portWide != 1.0f;
-	if (!g_portStretched)
-		tangent *= g_portWide;   // port: the view across widened with the screen, its height kept
 #endif
 	this->halfFovTangent = tangent;
 	this->depthScale = farZ / (farZ - nearZ);
@@ -991,9 +996,9 @@ HRESULT __stdcall CMGameGL::SetProjection(int angle, float nearZ, float farZ) {
 	this->focalLength = (float)(g_viewport.Width >> 1) / tangent;
 	g_someHomogeneousScalingFactorX = this->focalLength;
 #ifdef JSRF_PORT
-	if (g_portStretched) {   // port: the 640 layout's focal length, stretched across
+	if (g_portWide != 1.0f) {   // port: the 640 layout's focal length (stretched: across the width)
 		this->focalLength = PortLayoutWidth() * 0.5f / tangent;
-		g_someHomogeneousScalingFactorX = this->focalLength * g_portWide;
+		g_someHomogeneousScalingFactorX = this->focalLength * (g_portStretched ? g_portWide : 1.0f);
 	}
 #endif
 	g_viewportCentreX = (float)(int)((g_viewport.Width >> 1) + g_viewport.X);
