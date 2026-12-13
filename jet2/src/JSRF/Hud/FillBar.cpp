@@ -6,6 +6,9 @@ handler 0x00189C48 serves its constructor and its destructor).
 #include "FillBar.hpp"
 #include "../Core/CTextureSlots.hpp"
 #include "../Files/Files.hpp"
+#ifdef JSRF_PORT
+#include "../Hud/PortHud.hpp"   // port: the HUD at the wide screen's edges
+#endif
 
 // Address: 0x0010CF70
 // Status: matching
@@ -149,6 +152,9 @@ void CFillBar::Exec0Default() {
 // The state that ends the quads is read uninitialised when no quad object can draw (the original
 // has the same defect: it keeps the value of its register).
 void CFillBar::DrawListDefault(unsigned phase) {
+#ifdef JSRF_PORT
+	PortHudAnchor anchor(+1);   // port: the gauge at the lower right at the right edge
+#endif
 	CMissionWindow * owner = (CMissionWindow *)g_lpActMan->GetAction(this->ownerId);
 	UINT state;
 	switch (phase) {

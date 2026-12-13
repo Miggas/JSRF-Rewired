@@ -775,3 +775,14 @@ Changes inside `port/jet2/` (all marked `// port:`):
   widening; `setViewport` keeps the width each viewport was laid out for, `g_portLayoutW`, so a
   square texture's projection keeps its own proportion), the 3D quad's corners are the wide
   screen's (in the 640 layout, past 0 and 640) and the 2D quad covers the wide screen.
+  Pushed (with p139).
+- (2026-12-13) p141, the HUD at the wide screen's edges (the pieces of JSRF-Recomp's list, after
+  Piaka's widescreen patch). Each piece's `DrawListDefault` anchors itself to its side for its
+  scope (`PortHudAnchor`, JSRF/Hud/PortHud.hpp): `port_hud_anchor` moves Direct3D's screen-space
+  offset by (W - 640) / 2, which moves its quads and its 3D models alike, and `drawText` /
+  `drawTextEx` shift the text it adds (drawn later by the text renderer) by as much
+  (`port_hud_text_x`). Right: the health bar (`CTickGauge`), the gauge at the lower right
+  (`CFillBar`), the spray can and count (`CCanCounter`), the boost icon (`CEntryPictures`), the
+  versus race position and lap count (`CSlotGlyphs_MAYBE`, `CSummaryGlyphs_MAYBE`). Left: the
+  trick count and score (`CCounterWindow`), the trick name's counter (`CDigitCounter`) and the trick
+  name (`CTrickName`). Not in split screen.

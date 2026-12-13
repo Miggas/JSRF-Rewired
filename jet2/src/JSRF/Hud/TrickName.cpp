@@ -6,6 +6,9 @@ exception handler).
 #include "TrickName.hpp"
 #include "../Files/Language.hpp"
 #include "../Mission/CMissionWindow.hpp"
+#ifdef JSRF_PORT
+#include "../Hud/PortHud.hpp"   // port: the HUD at the wide screen's edges
+#endif
 
 // Address: 0x00104490
 // Status: matching
@@ -77,6 +80,9 @@ void CTrickName::Exec0Default() {
 // Draws the name of the trick (the parent must show it: bit 0x10000000 of its word at
 // 0x16AC) in every pass, sliding in by the width of the text. The Japanese font is smaller.
 void CTrickName::DrawListDefault(unsigned phase) {
+#ifdef JSRF_PORT
+	PortHudAnchor anchor(-1);   // port: the trick name at the left edge
+#endif
 	if (this->m_lpParent != NULL && (((CMissionWindow *)this->m_lpParent)->partFlags & 0x10000000) && this->alpha != 0.0f) {
 		float scale = 1.0f;
 		if (g_Language.Get() == eLANGUAGE_JA) {

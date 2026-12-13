@@ -16,6 +16,9 @@ floats at 0x0021FF70-0x0021FF87 are not read by this object's code.
 #include "CounterWindow.hpp"
 #include "../Core/CTextureSlots.hpp"
 #include "../Files/Files.hpp"
+#ifdef JSRF_PORT
+#include "../Hud/PortHud.hpp"   // port: the HUD at the wide screen's edges
+#endif
 
 // The x of the glyphs of the first number, of the second, and of the third
 // Address: 0x0021FEF0
@@ -153,6 +156,9 @@ void CCounterWindow::Exec0Default() {
 // window: bit 0x100 of its word at 0x16AC) and the label; passes 2 and 7 sort
 // the action in front.
 void CCounterWindow::DrawListDefault(unsigned phase) {
+#ifdef JSRF_PORT
+	PortHudAnchor anchor(-1);   // port: the trick count and the score at the left edge
+#endif
 	CMissionWindow * owner = (CMissionWindow *)g_lpActMan->GetAction(this->ownerId);
 	if (owner != NULL) {
 		switch (phase) {

@@ -9,6 +9,9 @@ window calls.
 #include "../Files/Files.hpp"
 #include "../Effect/LightStack.hpp"
 #include "../Sound/TrtSoundXbox.hpp"
+#ifdef JSRF_PORT
+#include "../Hud/PortHud.hpp"   // port: the HUD at the wide screen's edges
+#endif
 
 // Address: 0x0010D820
 // Status: matching
@@ -128,6 +131,9 @@ void CCanCounter::Exec0Default() {
 // digits from the quad object, then the can sprite tinted red when empty, white when below the limit and
 // green when full, scaled when there is more than one camera. Pass 2 and 7 sort the counter in front.
 void CCanCounter::DrawListDefault(unsigned phase) {
+#ifdef JSRF_PORT
+	PortHudAnchor anchor(+1);   // port: the spray can and its count at the right edge
+#endif
 	CMissionWindow * owner = (CMissionWindow *)g_lpActMan->GetAction(this->ownerId);
 	switch (phase) {
 	case 0:

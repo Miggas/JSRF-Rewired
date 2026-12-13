@@ -12,6 +12,9 @@ current entry of the window (CMissionWindow::GetPlayerWord(12)), at the screen o
 #include "CEntryPictures.hpp"
 #include "../Files/Files.hpp"
 #include "../Effect/LightStack.hpp"
+#ifdef JSRF_PORT
+#include "../Hud/PortHud.hpp"   // port: the HUD at the wide screen's edges
+#endif
 
 extern BOOL g_alphaBlendEnabled;
 int rint(float x);
@@ -172,6 +175,9 @@ CEntryPictures::~CEntryPictures() {
 // alpha and scaled around its own origin, and in states 3 and 4 a second, bigger and fainter
 // copy of the current one (the pulse). Passes 2 and 7 sort the action in front.
 void CEntryPictures::DrawListDefault(unsigned phase) {
+#ifdef JSRF_PORT
+	PortHudAnchor anchor(+1);   // port: the boost icon at the right edge
+#endif
 	CMissionWindow * owner = (CMissionWindow *)g_lpActMan->GetAction(this->ownerId);
 	switch (phase) {
 	case 0:

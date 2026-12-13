@@ -7,6 +7,9 @@ destructor).
 #include "DigitCounter.hpp"
 #include "../Core/CTextureSlots.hpp"
 #include "../Files/Files.hpp"
+#ifdef JSRF_PORT
+#include "../Hud/PortHud.hpp"   // port: the HUD at the wide screen's edges
+#endif
 
 // Address: 0x00101BE0
 // Status: matching
@@ -119,6 +122,9 @@ void CDigitCounter::Exec0Default() {
 // the action in front. As in CCounterWindow the original copies the y of the row, the
 // x of the glyph and the copies of them as dwords.
 void CDigitCounter::DrawListDefault(unsigned phase) {
+#ifdef JSRF_PORT
+	PortHudAnchor anchor(-1);   // port: the trick name's counter at the left edge
+#endif
 	CActBase * owner = g_lpActMan->GetAction(this->ownerId);
 	if (owner != NULL) {
 		switch (phase) {

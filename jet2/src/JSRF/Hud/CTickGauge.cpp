@@ -10,6 +10,9 @@ owner and the ticks are drawn one by one, four units apart.
 #include "CTickGauge.hpp"
 #include "../Core/CTextureSlots.hpp"
 #include "../Files/Files.hpp"
+#ifdef JSRF_PORT
+#include "../Hud/PortHud.hpp"   // port: the HUD at the wide screen's edges
+#endif
 
 // Address: 0x001052D0
 // Status: matching
@@ -293,6 +296,9 @@ void CTickGauge::Exec0Default() {
 // The state that quad slot 0x28 puts back is a local here, and it is uninitialized when the quad
 // object is not drawable (the original reads it as it is).
 void CTickGauge::DrawListDefault(unsigned phase) {
+#ifdef JSRF_PORT
+	PortHudAnchor anchor(+1);   // port: the health bar at the right edge
+#endif
 	UINT saved;
 	CActBase * owner = g_lpActMan->GetAction(this->ownerId);
 	switch (phase) {

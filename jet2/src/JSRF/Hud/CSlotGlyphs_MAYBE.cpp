@@ -12,6 +12,9 @@ Exec0Default compute the same corners.
 #include "CSlotGlyphs_MAYBE.hpp"
 #include "../Core/CTextureSlots.hpp"
 #include "../Files/Files.hpp"
+#ifdef JSRF_PORT
+#include "../Hud/PortHud.hpp"   // port: the HUD at the wide screen's edges
+#endif
 
 // Address: 0x00102920
 // Status: matching
@@ -113,6 +116,9 @@ void CSlotGlyphs_MAYBE::Exec0Default() {
 // the colour; passes 2 and 7 sort the action in front. The coordinates of the second strip
 // come from the glyph table by the slot, as raw dword copies.
 void CSlotGlyphs_MAYBE::DrawListDefault(unsigned phase) {
+#ifdef JSRF_PORT
+	PortHudAnchor anchor(+1);   // port: the race position (versus) at the right edge
+#endif
 	if (this->phase == 2) {
 		DWORD colour = this->alpha << 24 | 0xFFFFFF;
 		CActBase * owner = g_lpActMan->GetAction(this->ownerId);

@@ -10,6 +10,9 @@ same object and are written by whoever takes the range from 0x001035C0.
 #include "CSummaryGlyphs_MAYBE.hpp"
 #include "../Core/CTextureSlots.hpp"
 #include "../Files/Files.hpp"
+#ifdef JSRF_PORT
+#include "../Hud/PortHud.hpp"   // port: the HUD at the wide screen's edges
+#endif
 
 // Address: 0x00103040
 // Status: matching
@@ -212,6 +215,9 @@ void CSummaryGlyphs_MAYBE::Exec0Default() {
 // passes 2 and 7 sort the action in front. Only the first strip gets its coordinates here
 // (from the glyph table by the slot, as raw dword copies); the others are made by Exec0Default.
 void CSummaryGlyphs_MAYBE::DrawListDefault(unsigned phase) {
+#ifdef JSRF_PORT
+	PortHudAnchor anchor(+1);   // port: the lap count (versus) at the right edge
+#endif
 	DWORD colour = this->alpha << 24 | 0xFFFFFF;
 	CActBase * owner = g_lpActMan->GetAction(this->ownerId);
 	if (this->phase == 2) {

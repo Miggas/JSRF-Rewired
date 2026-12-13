@@ -57,6 +57,18 @@ extern "C" float __cdecl port_screen_2d_x_for(unsigned long w, unsigned long h) 
 	return (float)(s_width - 640u) * 0.5f;
 }
 
+// A HUD piece anchored to the left (-1) or right (+1) edge of the wide screen (JSRF/Hud/PortHud.hpp):
+// what it draws now moves by half the width the screen gains (Direct3D's screen-space offset, which
+// moves pre-transformed and 3D draws alike), and the text it adds, drawn later, by as much
+extern "C" void __stdcall D3DDevice_SetScreenSpaceOffset(float x, float y);
+static int s_hudSide;
+extern "C" void __cdecl port_hud_anchor(int side) {
+	if (s_width == 640 || side == s_hudSide) return;
+	s_hudSide = side;
+	D3DDevice_SetScreenSpaceOffset((float)side * (float)(s_width - 640u) * 0.5f, 0.0f);
+}
+extern "C" float __cdecl port_hud_text_x(void) { return (float)s_hudSide * (float)(s_width - 640u) * 0.5f; }
+
 // The game draws across the whole wide screen (1) until it says it is done (0); the passthrough
 // program's constants follow at once
 extern "C" void __cdecl port_d3d_2d_refresh(void);   // XDK/D3D/vshader.cpp

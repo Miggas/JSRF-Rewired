@@ -10,6 +10,9 @@ the first object relies on what they preserve. VC7 only knows a callee's registe
 #include <stdlib.h>
 #include "CTextRenderer.hpp"
 #include "../Files/SaveData.hpp"
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 
 extern int g_texIndexPerStage[4];
 extern BOOL g_alphaBlendEnabled;
@@ -115,6 +118,9 @@ void CTextRenderer::FillGlyph(char * str, TextGlyph * out) {
 // Address: 0x0003D5D0
 // Status: matching
 void drawText(float x, float y, float z, D3DCOLOR colour, float scaleX, float scaleY, char * str) {
+#ifdef JSRF_PORT
+	x += port_hud_text_x();   // port: a HUD piece's text at its edge (Hud/PortHud.hpp)
+#endif
 	CTextRenderer * text = (CTextRenderer *)g_lpActMan->GetAction(eACTID_TEXTRENDERER);
 	if (text != NULL) {
 		text->DrawText(x, y, z, colour, scaleX, scaleY, str);
@@ -124,6 +130,9 @@ void drawText(float x, float y, float z, D3DCOLOR colour, float scaleX, float sc
 // Address: 0x0003D610
 // Status: matching
 void drawTextEx(float x, float y, float z, D3DCOLOR colour, float scaleX, float scaleY, char * str) {
+#ifdef JSRF_PORT
+	x += port_hud_text_x();   // port: a HUD piece's text at its edge (Hud/PortHud.hpp)
+#endif
 	CTextRenderer * text = (CTextRenderer *)g_lpActMan->GetAction(eACTID_TEXTRENDERER);
 	if (text != NULL) {
 		text->DrawTextEx(x, y, z, colour, scaleX, scaleY, str);
