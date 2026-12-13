@@ -415,7 +415,13 @@ static void FindWideParts(ProgressMesh * mesh, void *) {
 	const D3DVECTOR4 & s = mesh->sphere;
 	float x = s.x * m[0] + s.y * m[4] + s.z * m[8] + m[12];
 	float z = s.x * m[2] + s.y * m[6] + s.z * m[10] + m[14];
-	if (z > 0.0f && (x > z * p[11] || -x > z * p[11]) && g_titleWidePartCount < 64)
+	// (only drawn parts with nothing hanging from them: a group's sphere covers its parts, and a
+	// spread group would spread its parts again)
+	int out = mesh->entry != NULL && mesh->child == NULL && z > 0.0f && (x > z * p[11] || -x > z * p[11]);
+	port_log("title: part %p %s: centre x/z %.4f (4:3 edge %.4f), radius %.1f, origin x/z %.4f%s\n", (void *)mesh,
+	         mesh->entry ? (mesh->child ? "drawn, with parts" : "drawn") : "group", z != 0.0f ? x / z : 0.0f, p[11],
+	         s.w, m[14] != 0.0f ? m[12] / m[14] : 0.0f, out ? ": spread" : "");
+	if (out && g_titleWidePartCount < 64)
 		g_titleWideParts[g_titleWidePartCount++] = mesh;
 }
 

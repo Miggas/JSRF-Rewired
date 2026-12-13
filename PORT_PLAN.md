@@ -745,3 +745,7 @@ Changes inside `port/jet2/` (all marked `// port:`):
   (`CTitleScreen::DrawAnimationStretched`). `DrawMeshTreeAtKeys` gains a per-node hook
   (`g_portMeshAdjust`) and `PortVisitAnimated` walks the tree at a frame without drawing
   (KeyframeAnimation.cpp). The log says how many parts were found.
+  Tested: the radio and logo more stretched (about 1.8x: spread twice, a group and its part).
+- (2026-12-13) p136: only drawn parts with no parts below them are spread; the title logs every
+  part of the animation at its last frame (centre and origin x/z against the 4:3 edge, radius,
+  whether spread), to check the choice.
