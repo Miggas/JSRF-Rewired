@@ -62,11 +62,28 @@ extern "C" float __cdecl port_screen_2d_x_for(unsigned long w, unsigned long h) 
 // moves pre-transformed and 3D draws alike), and the text it adds, drawn later, by as much
 extern "C" void __stdcall D3DDevice_SetScreenSpaceOffset(float x, float y);
 static int s_hudSide;
+static float s_hudDx;
+static void HudOffset() {
+	D3DDevice_SetScreenSpaceOffset((float)s_hudSide * (float)(s_width - 640u) * 0.5f + s_hudDx, 0.0f);
+}
 extern "C" void __cdecl port_hud_anchor(int side) {
 	if (s_width == 640 || side == s_hudSide) return;
 	s_hudSide = side;
-	D3DDevice_SetScreenSpaceOffset((float)side * (float)(s_width - 640u) * 0.5f, 0.0f);
+	HudOffset();
 }
+
+// A HUD piece moved sideways by dx pixels of the 640 layout while it draws (0: back), at any width
+// (the race's FINAL LAP banner, centred: CEffectModel::DrawType2)
+extern "C" void __cdecl port_hud_shift(float dx) {
+	if (dx == s_hudDx) return;
+	s_hudDx = dx;
+	HudOffset();
+}
+
+// The race HUD (the lap count) drew lately: a banner drawn now is the race's
+static volatile DWORD s_raceHudAt;
+extern "C" void __cdecl port_race_hud_drawn(void) { s_raceHudAt = GetTickCount(); }
+extern "C" int __cdecl port_race_hud_recent(void) { return s_raceHudAt && GetTickCount() - s_raceHudAt < 500; }
 extern "C" float __cdecl port_hud_text_x(void) { return (float)s_hudSide * (float)(s_width - 640u) * 0.5f; }
 
 // The game draws across the whole wide screen (1) until it says it is done (0); the passthrough

@@ -217,6 +217,7 @@ void CSummaryGlyphs_MAYBE::Exec0Default() {
 void CSummaryGlyphs_MAYBE::DrawListDefault(unsigned phase) {
 #ifdef JSRF_PORT
 	PortHudAnchor anchor(+1);   // port: the lap count (versus) at the right edge
+	port_race_hud_drawn();      // port: a race runs (its FINAL LAP banner is centred: EffectModel.cpp)
 #endif
 	DWORD colour = this->alpha << 24 | 0xFFFFFF;
 	CActBase * owner = g_lpActMan->GetAction(this->ownerId);

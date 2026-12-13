@@ -786,3 +786,10 @@ Changes inside `port/jet2/` (all marked `// port:`):
   versus race position and lap count (`CSlotGlyphs_MAYBE`, `CSummaryGlyphs_MAYBE`). Left: the
   trick count and score (`CCounterWindow`), the trick name's counter (`CDigitCounter`) and the trick
   name (`CTrickName`). Not in split screen.
+- (2026-12-13) p142, the race's FINAL LAP banner (`CEffectModel::DrawType2`): dark while fully
+  shown, bright only while fading in or out, and right of the middle. Its layers are set apart by
+  depth biases half a depth step apart (-25, -25.5, -26), which tie at the port's depth, so the
+  last-drawn dark layer won; fading, the layers are drawn blended in their order. The biases are
+  spread eight times as far, in the same order (`PortLayerBias`). The banner is centred during a
+  race (38 pixels of the 640 layout to the left, as JSRF-Recomp's v305; a race is told by the lap
+  count having drawn in the last half second, `port_race_hud_drawn`), through `port_hud_shift`.
