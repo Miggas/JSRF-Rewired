@@ -333,7 +333,9 @@ int d3dn_state(void *dev, RdState *st)
     st->surf_va = d3dn_gpu_va(rt->data);
     st->bpp = bpp;
     st->pitch = pitch;
-    st->width = pitch / bpp;
+    /* the surface's own width: its pitch can be more (the screen's rows are rounded up to a tiled
+       pitch: 864 pixels of 16 bits in 1792 bytes) */
+    st->width = w && w * bpp <= pitch ? w : pitch / bpp;
     {
         /* The surface clip, as SetRenderTarget gives it: the back buffer's is the size after the
            anti-aliasing filter times its scale (no bigger than the buffer); multisampling halves

@@ -697,3 +697,10 @@ Changes inside `port/jet2/` (all marked `// port:`):
   Also seen: the title animation's black bars, resting just past the 4:3 edges, now in view.
 - (2026-12-13) p127: the window's frame size is the game's (`window_SetFrameSize`, from
   `host_screen_init`).
+- (2026-12-13) p127's run: right shape, but still 1x. p128/p129 (diagnostics, removed again): the
+  frame's GL surface was 896 wide, not 864, so the window turned it down and the CPU path showed
+  it. The renderer took a target's width as pitch / bytes per pixel, and the screen's rows are
+  rounded up to one of the GPU's tiled pitches (864 pixels of 16 bits in 1792 bytes; the "multiple
+  of 32" in p125 did not avoid that).
+- (2026-12-13) p130: a render target's width is its own (from its size), the pitch only spacing
+  its rows (`d3d_state.c`).

@@ -3164,26 +3164,8 @@ uint32_t render_present(uint32_t surf_va)
     {
         int win = !sync && s && s->host && s->dirty && present_direct()
                && window_Accepts((uint32_t)SC(s->w), (uint32_t)SC(s->h));
-        {   /* why a frame is not shown from the GPU: each new reason once */
-            static int last = -1;
-            int why = !s ? 1 : !s->host ? 2 : !s->dirty ? 3 : !window_Accepts((uint32_t)SC(s->w), (uint32_t)SC(s->h)) ? 4 : 0;
-            if (why != last && why && s_frame > 2) {
-                fprintf(stderr, "[GL] frame %08X not shown from the GPU: %s (surface %ux%u)\n", surf_va,
-                        why == 1 ? "no surface drawn at that address" : why == 2 ? "no guest memory"
-                        : why == 3 ? "nothing drawn into it" : "the window takes another size",
-                        s ? s->w : 0, s ? s->h : 0);
-            }
-            last = why;
-        }
         if (win && surf_cpu_wrote(s))
             win = 0;                      /* guest is current again: show it */
-        {
-            static int said;
-            if (!said && s_frame > 2) {
-                said = 1;
-                fprintf(stderr, "[GL] present: win %d sync %d surface %ux%u\n", win, sync, s ? s->w : 0, s ? s->h : 0);
-            }
-        }
         if (win && gl_window_present(s)) {
             present_collect();            /* a read still in flight, if any */
             s_last_win = s;

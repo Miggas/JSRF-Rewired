@@ -1469,32 +1469,17 @@ static struct {
 } s_gw;
 static int s_gw_tries, s_gw_wait;   /* v147: retries of the window setup */
 
-/* diagnostic: why the window present gave up, each reason once */
-static void gw_why(int n, const char *why)
-{
-    static unsigned said;
-    if (!(said & (1u << n))) {
-        said |= 1u << n;
-        fprintf(stderr, "[GL] window present: %s\n", why);
-    }
-}
-
 static int gl_window_present_impl(const RbFrame *f)
 {
     RECT cr;
     int cw, ch, dw, dh, dx, dy;
-    gw_why(0, "called");
-    if (s_gw.state < 0) {
-        gw_why(1, "the window's GL setup is off");
+    if (s_gw.state < 0)
         return 0;
-    }
     /* v108: DXGI first; the window's own GL setup only if that is off */
     if (s_dx.state >= 0) {
         HWND hw = (HWND)window_Hwnd();
-        if (!hw) {
-            gw_why(2, "no window yet");
+        if (!hw)
             return 0;
-        }
         if (GetClientRect(hw, &cr)) {
             cw = cr.right - cr.left; ch = cr.bottom - cr.top;
             if (cw <= 0 || ch <= 0)
@@ -1509,15 +1494,11 @@ static int gl_window_present_impl(const RbFrame *f)
                 return 1;
             }
         }
-        if (s_dx.state >= 0) {
-            gw_why(3, "DXGI did not present");
+        if (s_dx.state >= 0)
             return 0;
-        }
     }
-    if (s_gw.state == 2) {
-        gw_why(4, "DXGI owns the window");
+    if (s_gw.state == 2)
         return 0;
-    }
     if (s_gw.state == 0 && s_gw_wait > 0) {
         s_gw_wait--;                        /* v147: a retry is due later */
         return 0;
