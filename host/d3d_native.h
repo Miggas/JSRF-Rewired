@@ -131,7 +131,6 @@ const float (*d3dn_attributes(uint32_t *ever))[4];  /* the 16 attributes' values
 enum { D3DN_DRAWN, D3DN_NO_GPU, D3DN_CXT_WRITE, D3DN_PROGRAM, D3DN_FF_DIRECT,
        D3DN_SPREAD, D3DN_FORMAT, D3DN_RING, D3DN_EMPTY, D3DN_LARGE, D3DN_WHY };
 int  d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tris);
-void d3dn_wide(const NativeDraw *d, RdState *st, const uint32_t *idx, uint32_t n);  /* widescreen: the draw's squeeze (d3d_wide.c) */
 
 /* d3d_native.c */
 int  d3dn_on(void);                                 /* set up on first use; 0: out of memory */

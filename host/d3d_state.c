@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "d3d_native.h"
+#include "../include/port_screen.h"
 #include "../render/swizzle.h"
 
 /* ---- the state of a draw, from Direct3D ---- */
@@ -357,7 +358,7 @@ int d3dn_state(void *dev, RdState *st)
         }
         st->clip_x = 0; st->clip_y = 0; st->clip_w = cw; st->clip_h = ch;
         st->height = ch;
-        if (st->width == 640 && st->height < 480)   /* as the executor keeps the screen */
+        if (st->width == port_screen_width() && st->height < 480)   /* as the executor keeps the screen */
             st->height = 480;
         st->sclip_x = 0; st->sclip_w = cw ? cw : st->width;
         /* narrowed to the first scissor rectangle (inclusive scissors only), as the executor does

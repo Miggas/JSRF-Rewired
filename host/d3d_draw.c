@@ -8,7 +8,7 @@
    that uses a scattered few of a large buffer's vertices has just those gathered, in the order
    first used, and its indices renumbered.
 
-   Widescreen: d3d_wide.c. Not yet here: the recomp's HUD scale; the see-through fix is the
+   Widescreen: host/screen.cpp. Not yet here: the recomp's HUD scale; the see-through fix is the
    renderer's own and applies. A draw this cannot take returns why, and is
    not drawn. Points and lines are not drawn (nor were they by the recomp's executor). */
 #include <stdlib.h>
@@ -292,7 +292,6 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     st.surf_host = (uint8_t *)gm + st.surf_va;
     st.zdirect_off = 0;
     st.screen_space = d->mode == 3;          /* positions already on the screen: drawn flat */
-    d3dn_wide(d, &st, idx, n);               /* widescreen (d3d_wide.c) */
     memset(&vs, 0, sizeof vs);
     vs.mode = d->mode == 3 ? RD_VS_PROGRAM : d->mode;
     vs.present = present;

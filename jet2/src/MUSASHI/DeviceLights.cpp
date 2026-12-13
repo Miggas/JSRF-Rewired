@@ -5,7 +5,11 @@ The object after MGameGL: the order the compiler emits MGameGL in ends there.
 #include "fold_DeviceLights.h"
 #include "MGameGL.hpp"
 #ifdef JSRF_PORT
-#include "port_wide.h"   // port: widescreen, the wider view culled for
+#include "port_screen.h"   // port: a screen wider than 640 (host/screen.cpp)
+// port: how much wider than the game's own the view across the current viewport is (the screen
+// W / 640, or 1 for a box the 640 layout placed, or a texture), and where that layout starts on
+// the screen: setViewport sets them, SetProjection and setSomeGlobals use them
+static float g_portWide = 1.0f, g_port2dX = 0.0f;
 #endif
 
 // Address: 0x00152DE0
@@ -649,18 +653,12 @@ void CMGameGL::setSomeGlobals() {
 	g_viewVolume[3][0] = 1.0f / Cos(angle);
 	g_viewVolume[3][1] = -g_viewVolume[0][1];
 #ifdef JSRF_PORT
-	{
-		// port: in widescreen the picture shows 1/k more across (host/d3d_wide.c): the left and
-		// right sides opened out to match, so what is at the wider picture's edges is not culled.
-		// The top and bottom stay as they are.
-		float k = port_wide_k();
-		if (k < 1.0f) {
-			float t = this->halfFovTangent / k, sec = __builtin_sqrtf(1.0f + t * t);
-			g_viewVolume[1][0] = sec;
-			g_viewVolume[1][1] = -t;
-			g_viewVolume[2][0] = sec;
-			g_viewVolume[2][1] = t;
-		}
+	if (g_portWide != 1.0f) {
+		// port: the sides of a widened view (SetProjection) from its own tangent: the angle kept
+		// in fieldOfView is the game's
+		float sec = __builtin_sqrtf(1.0f + this->halfFovTangent * this->halfFovTangent);
+		g_viewVolume[1][0] = sec;
+		g_viewVolume[2][0] = sec;
 	}
 #endif
 	g_worldMatrixPtr = this->m_lplpMMatrixCurrentMatrix;
@@ -901,11 +899,40 @@ HRESULT __stdcall CMGameGL::setViewport(D3DRECT * region) {
 		g_viewport.Y = region->y1;
 		g_viewport.Width = region->x2 - region->x1;
 		g_viewport.Height = region->y2 - region->y1;
+#ifdef JSRF_PORT
+		// port: a region of the screen is in the game's 640-wide layout: the whole width or a
+		// split-screen half stretches to the wide screen, and its view widens with it; any other
+		// box goes where the 2D around it is, the middle, at its own shape
+		g_portWide = 1.0f;
+		g_port2dX = 0.0f;
+		UINT w = port_screen_width();
+		if (this->textureArrayIndex == -1 && w != 640) {
+			g_port2dX = (float)(w - 640) * 0.5f;
+			if (region->x1 == 0 && region->x2 == 640) {
+				g_viewport.Width = w;
+				g_portWide = (float)w / 640.0f;
+			} else if ((region->x1 == 0 && region->x2 == 320) || (region->x1 == 320 && region->x2 == 640)) {
+				g_viewport.X = region->x1 * w / 640;
+				g_viewport.Width = w / 2;
+				g_portWide = (float)w / 640.0f;
+			} else
+				g_viewport.X = region->x1 + (w - 640) / 2;
+		}
+#endif
 	} else {
 		g_viewport.X = 0;
 		g_viewport.Y = 0;
 		g_viewport.Width = this->viewportCorners.right - this->viewportCorners.left;
 		g_viewport.Height = this->viewportCorners.bottom - this->viewportCorners.top;
+#ifdef JSRF_PORT
+		// port: the whole screen, as wide as it is shown
+		g_portWide = 1.0f;
+		g_port2dX = 0.0f;
+		if (this->textureArrayIndex == -1 && port_screen_width() != 640) {
+			g_portWide = (float)port_screen_width() / 640.0f;
+			g_port2dX = (float)(port_screen_width() - 640) * 0.5f;
+		}
+#endif
 	}
 	g_currentShader_MAYBE = 0;
 	D3DDevice_SetViewport(&g_viewport);
@@ -936,12 +963,20 @@ HRESULT __stdcall CMGameGL::SetProjection(int angle, float nearZ, float farZ) {
 	this->fieldOfView = angle;
 	this->farZ = farZ;
 	float tangent = Tan(angle >> 1);
+#ifdef JSRF_PORT
+	tangent *= g_portWide;   // port: the view across widened with the screen, its height kept
+#endif
 	this->halfFovTangent = tangent;
 	this->depthScale = farZ / (farZ - nearZ);
 	this->inverseFarZ = 1.0f / farZ;
 	this->focalLength = (float)(g_viewport.Width >> 1) / tangent;
 	g_someHomogeneousScalingFactorX = this->focalLength;
 	g_viewportCentreX = (float)(int)((g_viewport.Width >> 1) + g_viewport.X);
+#ifdef JSRF_PORT
+	// port: points projected to the screen land in the 640-wide 2D layout (the 2D is drawn in the
+	// wide screen's middle)
+	g_viewportCentreX -= g_port2dX;
+#endif
 	g_someHomogeneousScalingFactorY = -(this->pixelAspect * this->focalLength);
 	g_viewportCentreY = (float)(int)((g_viewport.Height >> 1) + g_viewport.Y);
 	this->setSomeGlobals();

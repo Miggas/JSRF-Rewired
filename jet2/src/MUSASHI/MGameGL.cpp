@@ -43,6 +43,9 @@ constructor that may throw.
 #include "MGameGL.hpp"
 
 #include "CSurface.hpp"
+#ifdef JSRF_PORT
+#include "port_screen.h"   // port: a screen wider than 640 (host/screen.cpp)
+#endif
 
 // An image surface of the device (CreateImageSurface)
 struct CImageSurface : CSurfaceBase {
@@ -3239,6 +3242,9 @@ HRESULT __stdcall CMGameGL::SetStencilDecrementState() {
 // diffuse colour of g_diffuseVertexData with texture coordinates 0..1.
 HRESULT __stdcall CMGameGL::DrawScreenQuad(RECT * rect) {
 	float x1, x2, y2, y1;
+#ifdef JSRF_PORT
+	if (rect == 0) port_screen_2d_full(1);   // port: the whole wide screen, not the 640 layout's middle
+#endif
 	D3DDevice_SetRenderState_Simple(D3DSIMPLERENDERSTATEENCODE[D3DRS_SRCBLEND], D3DBLEND_SRCALPHA);
 	D3D__RenderState[D3DRS_SRCBLEND] = D3DBLEND_SRCALPHA;
 	D3DDevice_SetRenderState_Simple(D3DSIMPLERENDERSTATEENCODE[D3DRS_DESTBLEND], D3DBLEND_INVSRCALPHA);
@@ -3276,6 +3282,9 @@ HRESULT __stdcall CMGameGL::DrawScreenQuad(RECT * rect) {
 	D3DDevice_SetVertexData2f(9, 1.0f, 1.0f);
 	D3DDevice_SetVertexData4f(-1, x2, y2, 0.5f, 0.5f);
 	D3DDevice_End();
+#ifdef JSRF_PORT
+	if (rect == 0) port_screen_2d_full(0);
+#endif
 	D3DDevice_SetRenderState_Simple(D3DSIMPLERENDERSTATEENCODE[D3DRS_ZWRITEENABLE], TRUE);
 	D3D__RenderState[D3DRS_ZWRITEENABLE] = TRUE;
 	D3DDevice_SetRenderState_StencilEnable(0);

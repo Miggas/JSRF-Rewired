@@ -7,9 +7,9 @@
 #include <windows.h>
 #include "../render/marks.h"
 
-/* widescreen: the squeeze (render/window.c); no filled sides yet */
-double xbox_WidescreenK(void);
-double ws_squeeze_k(void) { return xbox_WidescreenK(); }
+/* the recomp's widescreen squeeze: none (the game's screen is as wide as shown: host/screen.cpp),
+   and no filled sides */
+double ws_squeeze_k(void) { return 1.0; }
 double ws_fill_latch(void) { return 0.0; }
 
 /* guest memory */

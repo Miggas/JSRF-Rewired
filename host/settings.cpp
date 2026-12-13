@@ -4,8 +4,8 @@
      [video] scale       1-8: the 3D drawn at 480 x that many lines and the window that size (made
                          to fit the desktop); auto: the most whole times 480 that fit the screen
              fullscreen  1: full screen from the start (F11 or Alt+Enter switch either way)
-             widescreen  off, auto (the monitor's shape), 16:9 or any w:h: the picture that shape,
-                         wider (RECOMP_WIDESCREEN / RECOMP_ASPECT; host/d3d_wide.c)
+             widescreen  off, auto (the monitor's shape), 16:9 or any w:h: the game's screen made
+                         that shape, the 3D wider (host/screen.cpp)
              aa          off, fxaa, smaa_low, smaa_medium, smaa_high, smaa_ultra (RECOMP_GL_AA)
              msaa        1 (off), 2, 4 or 8 samples (RECOMP_GL_MSAA)
              anisotropic 1 (off), 2, 4, 8 or 16 (RECOMP_GL_ANISO)
@@ -124,8 +124,10 @@ void host_settings_init(void) {
 
 	AddMissing(ini, L"video", L"widescreen", L"auto");
 	Get(ini, L"video", L"widescreen", L"auto", v, sizeof v);
-	if (!_stricmp(v, "auto")) Set("RECOMP_WIDESCREEN", "auto");
-	else if (strchr(v, ':')) Set("RECOMP_ASPECT", v);
+	char wide[32];
+	strncpy(wide, v, sizeof wide - 1);
+	wide[sizeof wide - 1] = 0;
+	host_screen_init(_stricmp(v, "off") && _stricmp(v, "0") ? v : NULL);
 
 	AddMissing(ini, L"video", L"aa", L"off");
 	Get(ini, L"video", L"aa", L"off", v, sizeof v);
@@ -160,7 +162,7 @@ void host_settings_init(void) {
 	         "skip intro %s, quit window %s, hold START to skip %s (jsrf_port.ini)\n", getenv("RECOMP_GL_SCALE"),
 	         640 * atoi(getenv("RECOMP_GL_SCALE")), 480 * atoi(getenv("RECOMP_GL_SCALE")),
 	         getenv("RECOMP_FULLSCREEN") ? "on" : "off",
-	         getenv("RECOMP_ASPECT") ? getenv("RECOMP_ASPECT") : getenv("RECOMP_WIDESCREEN") ? getenv("RECOMP_WIDESCREEN") : "off",
+	         wide,
 	         getenv("RECOMP_GL_AA") ? getenv("RECOMP_GL_AA") : "off",
 	         getenv("RECOMP_GL_MSAA") ? getenv("RECOMP_GL_MSAA") : "1", getenv("RECOMP_GL_ANISO") ? getenv("RECOMP_GL_ANISO") : "1",
 	         getenv("RECOMP_GL_VSYNC") ? "on" : "off", getenv("RECOMP_APU_GAIN") ? getenv("RECOMP_APU_GAIN") : "0.5",

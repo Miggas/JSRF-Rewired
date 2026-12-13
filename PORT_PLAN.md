@@ -664,3 +664,26 @@ Changes inside `port/jet2/` (all marked `// port:`):
   draw of at most 6 vertices, untextured or stencil-tested, reaching both edges within 2% (a
   triangle up to 4 widths past them), its screen x read from its vertices (pre-transformed, or
   through the fixed-function composite).
+- (2026-12-13) **The port's objective, restated by its director: the game rebuilt as if made for
+  modern hardware; changing the game's own code is fine as long as it plays like the original.**
+  So widescreen is redone at source, without the recomp's renderer squeeze (p123/p124 replaced).
+- (2026-12-13) p125, widescreen at source:
+  - `host/screen.cpp`: `[video] widescreen` gives the game's screen width W (480 x the shape,
+    to a multiple of 32: 864 at 16:9, 768 at 16:10, 1120 at 21:9; 640 when off); the window shows
+    W:480 (`RECOMP_ASPECT`).
+  - `CMusashi::Init` creates the device W x 480 (`port_screen_width`).
+  - `CMGameGL::setViewport`: drawing into the screen, a region of the 640 layout across its whole
+    width, or a split-screen half, stretches to the wide screen and its view widens (W/640); any
+    other box is placed in the middle at its own shape. `SetProjection` widens the half angle's
+    tangent by that factor (the vertical view kept; the focal length is unchanged), and
+    `setSomeGlobals` takes the sides' secant from that tangent, so the game's own culling covers
+    the wide view. Projected points (`g_viewportCentreX`) are given in the 640 layout.
+  - The 2D (pre-transformed draws, laid out for 640) is drawn in the middle: the passthrough
+    program's offset constant adds (W - 640) / 2 when drawing into the screen
+    (`CommonSetPassthroughProgram`, XDK/D3D/vshader.cpp; SetRenderTarget reloads it); the swap's
+    copy takes it back (present.cpp). `CMGameGL::DrawScreenQuad` across the whole viewport (the
+    shadows' darkening) is drawn across the wide screen (`port_screen_2d_full`).
+  - `host/d3d_wide.c`, `include/port_wide.h` and the renderer squeeze gone; the frame is drawn at
+    W x 480 times the scale, so no detail is lost across.
+  Next: fades and other full-screen layers drawn with 640 written in; boost's copy of the screen;
+  the HUD at the screen's edges; screens made for 4:3.

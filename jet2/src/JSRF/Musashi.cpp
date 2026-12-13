@@ -24,6 +24,7 @@ extern CQuadBatch * g_quadBatch;
 #ifdef JSRF_PORT
 extern "C" void port_log(const char * fmt, ...);
 #define PORT_TRACE(step, hr) port_log("start-up: %s %08lx\n", step, (unsigned long)(hr))
+#include "port_screen.h"   // port: the screen's width
 #else
 #define PORT_TRACE(step, hr) ((void)0)
 #endif
@@ -75,7 +76,11 @@ int CMusashi::Init(UINT * instance, UINT window) {
 		settings.multiSampleType = 0;
 		settings.size = sizeof settings;
 		settings.window = window;
+#ifdef JSRF_PORT
+		settings.width = port_screen_width();   // port: as wide as the picture is shown (host/screen.cpp)
+#else
 		settings.width = 640;
+#endif
 		settings.height = 480;
 		settings.colorBits = 16;
 		settings.backBufferCount = 2;

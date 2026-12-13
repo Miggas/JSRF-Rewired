@@ -575,19 +575,26 @@ diff --git a/src/XDK/D3D/present.cpp b/src/XDK/D3D/present.cpp
 +#ifdef JSRF_PORT
 +    volatile DWORD *pStart = pPush;
 +#endif
-@@ -456,0 +465,5 @@ static void SwapCopyBlt(CDevice *pDevice)
+@@ -433,0 +442,6 @@ static void SwapCopyBlt(CDevice *pDevice)
++#ifdef JSRF_PORT
++    {
++        extern float g_port2dOffset;   // port: the 2D's place in a wide screen, taken back too
++        xAdjust -= g_port2dOffset / xScale;
++    }
++#endif
+@@ -456,0 +471,5 @@ static void SwapCopyBlt(CDevice *pDevice)
 +#ifdef JSRF_PORT
 +    if (port_native_swap_copy(pDevice, pVertices))
 +        pPush = pStart;
 +#endif
 +
-@@ -676,0 +690,5 @@ __forceinline void SwapStart(CDevice *pDevice)
+@@ -676,0 +696,5 @@ __forceinline void SwapStart(CDevice *pDevice)
 +#ifdef JSRF_PORT
 +// port: the native path shows the frame (port/host/d3d_native.c): the render target this Swap is
 +// called with, when it finishes a frame
 +extern "C" void __cdecl port_native_present(void *pDevice);
 +#endif
-@@ -682,0 +701,5 @@ DWORD WINAPI D3DDevice_Swap(
+@@ -682,0 +707,5 @@ DWORD WINAPI D3DDevice_Swap(
 +#ifdef JSRF_PORT
 +    if (Flags == 0 || (Flags & D3DSWAP_FINISH))
 +        port_native_present(pDevice);
@@ -690,20 +697,40 @@ diff --git a/src/XDK/D3D/vshader.cpp b/src/XDK/D3D/vshader.cpp
 +#ifdef JSRF_PORT
 +        port_native_constants(60 * 4, g_FixedFunctionPipelineConstants, 12);
 +#endif
-@@ -927,0 +939,4 @@ void WINAPI D3DDevice_DeleteVertexShader(
+@@ -927,0 +939,8 @@ void WINAPI D3DDevice_DeleteVertexShader(
 +#ifdef JSRF_PORT
 +// port: the passthrough program as loaded (at slot 0), for the native path (port/host/d3d_vertex.c)
 +extern "C" void __cdecl port_native_passthrough(const DWORD *pSlots, DWORD count);
++// port: the 2D, laid out for 640, in the middle of a wider screen (port/host/screen.cpp): the
++// offset the passthrough program adds, for the screen only (by its size)
++extern "C" float __cdecl port_screen_2d_x_for(DWORD width, DWORD height);
++float g_port2dOffset;   // what the loaded constants add (present.cpp's copy takes it back)
 +#endif
-@@ -956,0 +972,3 @@ void D3DFASTCALL CommonSetPassthroughProgram(
+@@ -956,0 +976,3 @@ void D3DFASTCALL CommonSetPassthroughProgram(
 +#ifdef JSRF_PORT
 +        port_native_passthrough(pProgram, programDwords / 4);   // port: the native path's copy
 +#endif
-@@ -987,0 +1006,3 @@ void D3DFASTCALL CommonSetPassthroughProgram(
+@@ -987,0 +1010,10 @@ void D3DFASTCALL CommonSetPassthroughProgram(
 +#ifdef JSRF_PORT
++        // (a render target's size is linear: Size holds width - 1 and height - 1)
++        g_port2dOffset = pDevice->m_pRenderTarget && pDevice->m_pRenderTarget->Size
++            ? port_screen_2d_x_for((pDevice->m_pRenderTarget->Size & 0x00000FFF) + 1,
++                                   ((pDevice->m_pRenderTarget->Size & 0x00FFF000) >> 12) + 1)
++                  * pDevice->m_SuperSampleScaleX
++            : 0.0f;
++        pConstant[4] += g_port2dOffset;
 +        port_native_constants(0, pConstant, 8);
 +#endif
-@@ -1077,0 +1099,15 @@ void WINAPI D3DDevice_SetVertexShader(
+@@ -996,0 +1029,8 @@ void D3DFASTCALL CommonSetPassthroughProgram(
++#ifdef JSRF_PORT
++// port: the passthrough constants again, after the 2D's place changed (port/host/screen.cpp)
++extern "C" void __cdecl port_d3d_2d_refresh(void)
++{
++    CommonSetPassthroughProgram(g_pDevice);
++}
++#endif
++
+@@ -1077,0 +1118,15 @@ void WINAPI D3DDevice_SetVertexShader(
 +#ifdef JSRF_PORT
 +    // port: the same defaults as the native path's attribute values (port/host/d3d_constants.c),
 +    // as the GPU reads the bytes: 0xffffffff (1, 1, 1, 1), 0 (0, 0, 0, 0)
@@ -719,7 +746,7 @@ diff --git a/src/XDK/D3D/vshader.cpp b/src/XDK/D3D/vshader.cpp
 +            port_native_constants(192 * 4 + 8 * 4, black, 4);
 +    }
 +#endif
-@@ -1117,0 +1154,3 @@ void WINAPI D3DDevice_SetVertexShaderConstant(
+@@ -1117,0 +1173,3 @@ void WINAPI D3DDevice_SetVertexShaderConstant(
 +#ifdef JSRF_PORT
 +    port_native_constants(Register * 4, pConstantData, totalCount);
 +#endif
