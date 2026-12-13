@@ -758,3 +758,4 @@ Changes inside `port/jet2/` (all marked `// port:`):
   Tested: right, but only the first time: back at the title the bars stayed on screen.
 - (2026-12-13) p138: the title's bars are found again whenever the animation's meshes are other
   ones (the title file is loaded again, at other addresses, on each return to the title).
+  Tested: the bars leave the screen on every return to the title.
