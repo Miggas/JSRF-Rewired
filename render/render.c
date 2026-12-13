@@ -988,7 +988,6 @@ static const char *FS =
 "     * graffiti button's icon drawn at its body's z); 1 - d over the range */\n"
 "    if (u_bgfar == 2)\n"
 "      gl_FragDepth = clamp((u_zfr - v_zr) * u_zs2, 0.0, 1.0);\n"
-
 "    else if (u_zdirect != 0 && u_poff.x > 1.5)\n"   /* v315e: the sun, put at w u_poff.z */
 "      gl_FragDepth = 0.5 * WDEPTH_NEAR / u_poff.z;\n"
 "    else\n"
@@ -5295,7 +5294,10 @@ static int s_td_on = -1;
  * their outlines, whose inside the body's depth must hide, and the shadows),
  * screen-space draws, and draws over the finished picture (after a depth
  * clear of a surface the frame has already drawn to with the depth test: the
- * HUD's 3D icons, menus). RECOMP_SEETHRU=0 turns it off; RECOMP_SEETHRU_LOG=1
+ * HUD's 3D icons, menus), and draws the game asks to keep the exact depth
+ * of (bg_far 2: menu screens, the race's FINAL LAP banner, whose parts -- a
+ * face inside a black outline shell, all at alpha 0.85 -- hide each other
+ * only by depth; p148). RECOMP_SEETHRU=0 turns it off; RECOMP_SEETHRU_LOG=1
  * lists one frame in 600's split draws. */
 static int s_see_fix = -1, s_see_log = -1;
 static uint32_t s_see_fr, s_see_n_split, s_see_n_draws;
@@ -5545,8 +5547,8 @@ static int see_split(const RdState *st, uint32_t n_idx)
     if (!s_see_fix || !st->blend_enable || st->blend_dfactor == 0
             || !(st->color_mask & 0x00010101u) || !st->depth_test || !st->depth_mask
             || !st->alpha_test || (st->alpha_func & 0xFFFu) == 0x0200u
-            || st->screen_space)
-        return 0;
+            || st->screen_space || st->bg_far == 2)
+        return 0;                              /* p148: exact depth (menus, the race banner) as drawn */
     if (st->stencil_test && (!st->tex[0].valid || see_piece_find(see_sig(st, n_idx), 0)))
         return 0;                              /* an outline, or a piece one follows */
     if ((i = see_sf(st->surf_va)) >= 0 && s_see_sf[i].over)

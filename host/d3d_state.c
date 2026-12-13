@@ -457,8 +457,8 @@ int d3dn_state(void *dev, RdState *st)
             st->rc.final0 = rs[RS_SPECULARENABLE] ? 0xeu : 0xcu;
         st->rc.final1 = 0x1c80u;
     }
-    /* a menu screen, or parts a step or two of depth apart (the race's banner): the title's exact
-       depth (d3d_native.c) */
+    /* a menu screen, or parts that hide each other only by depth (the race's banner): the title's
+       exact depth, and the see-through fix leaves them alone (d3d_native.c) */
     st->bg_far = d3dn_menu_screen() || d3dn_title_z() ? 2u : 0u;
     return 1;
 }

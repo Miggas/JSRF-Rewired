@@ -838,3 +838,17 @@ Changes inside `port/jet2/` (all marked `// port:`):
 - (2026-12-13) p147, diagnostic: while the banner draws and the draw log runs, each of its vertex
   program draws is worked out on the CPU as the program does (`probe_banner`, d3d_draw.c): the
   triangles facing each way on the screen and their screen z range and mean. To be removed.
+- (2026-12-13) p147's run: worked out on the CPU, the banner's geometry is right for the console's
+  culling: the letters' front face (flat, nearest, clockwise on screen) is kept, and the black part
+  is an outline shell wound inside out (its near side anticlockwise, culled). The stutter when the
+  banner showed was the diagnostics' logging (two 400-draw traces and the probe). With
+  `RECOMP_SEETHRU=0` the banner showed right: **the cause was the renderer's see-through fix.**
+  Once shown, the banner stays at alpha 0.85 (the game's own `alphaOverride`), it is blended with
+  depth writes and the alpha test, so the fix took every pixel for glass and drew it without depth
+  writes; its parts, which hide each other only by depth, were then drawn in order, the shell last
+  on top. Fading in, everything was faint enough for the face to show.
+- (2026-12-13) p148: the see-through fix leaves draws with `bg_far` 2 as the game makes them (the
+  title's exact depth: menu screens and, through `port_depth_title_z`, `CEffectModel::DrawType2`).
+  The p144-p147 diagnostics are removed; the F9 log keeps each draw's depth band and stencil ops
+  and write mask. p142-p146's depth reasoning was wrong (the layers were never tied); exact depth
+  for the banner is kept as the console orders it.

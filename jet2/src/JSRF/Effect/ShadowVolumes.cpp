@@ -5,7 +5,6 @@ CPathThrower_MAYBE, CShadowVolumes, 0x000E4F10-0x000E5430.
 #include "../Actor/CPathThrower_MAYBE.hpp"
 #ifdef JSRF_PORT
 #include "port_screen.h"   // port: a screen wider than 640 (host/screen.cpp)
-#include "port_menu.h"     // port: p144, diagnostic notes in the draw log
 #endif
 #include "../../MUSASHI/CQuadBatch.hpp"
 
@@ -82,9 +81,6 @@ void CShadowVolumes::Draw(unsigned phase) {
 		g_pMGameGLInterface->SetDepthWriteEnable(0);
 		while (node != NULL) {
 			if ((node->flags & 0x1002000) == 0) {
-#ifdef JSRF_PORT
-				port_drawlog_note("shadow volumes");   // p144, diagnostic
-#endif
 				g_pMGameGLInterface->clear(2);
 				g_pMGameGLInterface->SetBlendFunc(0, 1);
 				g_pMGameGLInterface->SetDepthFunc(0x206);
@@ -113,7 +109,6 @@ void CShadowVolumes::Draw(unsigned phase) {
 				g_pMGameGLInterface->setStencilSettings(0x1E00, 0x202, 1);
 				g_pMGameGLInterface->SetBlendFunc(0x302, 1);
 #ifdef JSRF_PORT
-				port_drawlog_note("shadow darkening");   // p144, diagnostic
 				port_screen_2d_full(1);
 				this->buffer->DrawQuads(1);
 				port_screen_2d_full(0);

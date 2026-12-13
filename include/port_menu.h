@@ -14,14 +14,4 @@ void __cdecl port_menu_screen(void);
 extern "C"
 #endif
 void __cdecl port_depth_title_z(int on);
-
-/* p144, diagnostic: a note in the F9 draw log, and the log started from the game */
-#ifdef __cplusplus
-extern "C" {
-#endif
-void __cdecl port_drawlog_note(const char *text);
-void __cdecl port_drawlog_start(unsigned n);
-#ifdef __cplusplus
-}
-#endif
 #endif

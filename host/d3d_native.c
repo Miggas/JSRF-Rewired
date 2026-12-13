@@ -13,7 +13,6 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <windows.h>
 #include "d3d_native.h"
 
@@ -37,10 +36,10 @@ void __cdecl port_menu_screen(void)
     g_menu = 2;
 }
 
-/* Parts a step or two of the 24-bit depth apart (Jet2's CEffectModel::DrawType2: the race's FINAL
-   LAP banner, CLEARED: a face in front of its black backing). The renderer's usual depth (1/w past
-   w 128, 1 - z/2 nearer) rounds them together and the backing, drawn last, came out on top; while
-   this is on, draws keep the title's exact depth, as on menu screens (bg_far 2, render.c). */
+/* Parts that hide each other only by depth, a few steps of it apart (Jet2's CEffectModel::DrawType2:
+   the race's FINAL LAP banner, CLEARED: a face inside a black outline shell, drawn at alpha 0.85).
+   While this is on, draws keep the title's exact depth, as on menu screens (bg_far 2, render.c),
+   and the see-through fix leaves them as drawn. */
 static int g_title_z;
 
 void __cdecl port_depth_title_z(int on)
@@ -65,11 +64,6 @@ int d3dn_menu_screen(void)
 static unsigned long g_why[D3DN_WHY];      /* draws: drawn here, or why not */
 static uint32_t g_frame_draws;             /* drawn since the last swap (the window's title) */
 static uint32_t g_log_left, g_log_n;       /* the draw log (F9): draws still to log, logged so far */
-
-int d3dn_logging(void)
-{
-    return g_log_left != 0;
-}
 
 static const char *const g_why_name[D3DN_WHY] = { "drawn", "no GPU", "constant writes", "program",
     "SetModelView", "spread", "format", "ring full", "no triangles", "over 131072 vertices" };
@@ -119,18 +113,6 @@ static void log_draw(const NativeDraw *d, int why, uint32_t n)
                   s->stencil_fail, s->stencil_zfail, s->stencil_zpass, s->stencil_wmask,
                   s->alpha_test, s->alpha_func, s->alpha_ref, s->cull_enable, s->cull_face, s->front_face,
                   g_why_name[why]);
-    /* p145, diagnostic: the final combiner (fog) and stage 0's inputs, and constant c[1] (the
-       colour of Jet2's plain vertex program 0) */
-    {
-        const float *k = d3dn_constants(NULL);
-        size_t e = strlen(b);
-        if (e && b[e - 1] == '\n')
-            b[--e] = 0;
-        snprintf(b + e, sizeof b - e, " | rc %X icw %08X %08X ocw %08X final %08X %08X"
-                 " | c1 %g %g %g %g\n", s->rc.control, s->rc.color_icw[0],
-                 s->rc.alpha_icw[0], s->rc.color_ocw[0], s->rc.final0, s->rc.final1,
-                 k ? k[97 * 4] : 0.0f, k ? k[97 * 4 + 1] : 0.0f, k ? k[97 * 4 + 2] : 0.0f, k ? k[97 * 4 + 3] : 0.0f);
-    }
     port_log("%s", b);
     g_log_n++;
     if (!--g_log_left)
@@ -175,23 +157,6 @@ static void report(void)
         if (g_why[i])
             o += snprintf(b + o, sizeof b - (size_t)o, " %s %lu", g_why_name[i], g_why[i]);
     port_log("%s\n", b);
-}
-
-/* p144, diagnostic: a note from the game's code between the logged draws, and the log started
-   from the game's code (the race's FINAL LAP banner once fully shown) */
-void __cdecl port_drawlog_note(const char *text)
-{
-    if (g_log_left)
-        port_log("[DRAWLOG]        note: %s\n", text);
-}
-
-void __cdecl port_drawlog_start(unsigned n)
-{
-    if (g_log_left)
-        return;
-    g_log_left = n;
-    g_log_n = 0;
-    port_log("[DRAWLOG] the next %u draws, from swap %lu (started by the game)\n", n, g_flips);
 }
 
 /* F9 (looked at once a frame): the next draws to the log */
