@@ -714,3 +714,10 @@ Changes inside `port/jet2/` (all marked `// port:`):
   bars sweeping across and resting just past the 4:3 edges) is drawn with the 4:3 view stretched
   across the screen (`CTitleScreen::DrawAnimationStretched`, `port_screen_stretch`: SetProjection
   leaves the view unwidened), so the bars rest past the edges at any width.
+  Tested: the fades and boot logos right. The title screen wrong (the logo and menu moved to the
+  top left, the bars in the middle): DrawAnimationStretched called SetView again, and its LookAt
+  multiplies into the current matrix. The loading screen 4:3 with black sides; the save menu's
+  art shows past its 4:3 edges.
+- (2026-12-13) p132: the title's stretched draw sets only the projection again. The loading screen
+  (`CProgress::DrawListDefault`, `DrawListUncoveredPause`): its panel and band (sprite0) drawn
+  with the 4:3 view stretched across the screen, its text (sprite1) at its own shape.

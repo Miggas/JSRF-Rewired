@@ -399,12 +399,13 @@ void CTitleScreen::DrawAnimationAtStart() {
 // port: the title animation (the black bars sweeping across, resting just past the picture's
 // edges) drawn with the 4:3 view stretched across the wide screen, so the bars cross all of it and
 // rest past its edges at any width; the rest of the title keeps its shape (host/screen.cpp)
+// (only the projection is set again: SetView's LookAt multiplies into the current matrix)
 void CTitleScreen::DrawAnimationStretched(Motion * anim, float frame) {
 	port_screen_stretch(1);
-	this->SetView();
+	g_pMGameGLInterface->SetProjection(0xB6, 1.0f, 4000.0f);
 	this->titleSprites->sprites[3]->Draw(anim, frame);
 	port_screen_stretch(0);
-	this->SetView();
+	g_pMGameGLInterface->SetProjection(0xB6, 1.0f, 4000.0f);
 }
 #endif
 

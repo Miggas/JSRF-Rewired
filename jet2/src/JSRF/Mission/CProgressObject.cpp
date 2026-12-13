@@ -10,6 +10,9 @@ CProgressObject.hpp.
 #include "../Files/Files.hpp"
 #include "../Core/KeyframeAnimation.hpp"
 #include "../Sound/TrtSoundXbox.hpp"
+#ifdef JSRF_PORT
+#include "port_screen.h"   // port: a screen wider than 640 (host/screen.cpp)
+#endif
 
 // The translation of the progress screen in front of the camera (the same
 // vector twice; each draw function has its own)
@@ -77,7 +80,17 @@ void CProgress::DrawListDefault(unsigned phase) {
 		IdentityMatrix();
 		g_pMGameGLInterface->SetProjection(0x222, 1000.0f, 1300.0f);
 		SetTranslateTransformedCoord((float *)&g_progressOffset);
+#ifdef JSRF_PORT
+		// port: the loading screen's panel and band across the wide screen (the 4:3 view
+		// stretched), its text at its own shape (host/screen.cpp)
+		port_screen_stretch(1);
+		g_pMGameGLInterface->SetProjection(0x222, 1000.0f, 1300.0f);
 		this->file->sprite0->Draw(this->frames, this->frame);
+		port_screen_stretch(0);
+		g_pMGameGLInterface->SetProjection(0x222, 1000.0f, 1300.0f);
+#else
+		this->file->sprite0->Draw(this->frames, this->frame);
+#endif
 		this->file->sprite1->Draw(NULL, 0.0f);
 		g_pMGameGLInterface->SetDepthBias(0.0f);
 	}
@@ -106,7 +119,15 @@ void CProgress::DrawListUncoveredPause(UINT phase) {
 		IdentityMatrix();
 		g_pMGameGLInterface->SetProjection(0x222, 1000.0f, 1300.0f);
 		SetTranslateTransformedCoord((float *)&g_progressOffsetUncovered);
+#ifdef JSRF_PORT
+		port_screen_stretch(1);   // port: as DrawListDefault
+		g_pMGameGLInterface->SetProjection(0x222, 1000.0f, 1300.0f);
 		this->file->sprite0->Draw(this->frames, this->frame);
+		port_screen_stretch(0);
+		g_pMGameGLInterface->SetProjection(0x222, 1000.0f, 1300.0f);
+#else
+		this->file->sprite0->Draw(this->frames, this->frame);
+#endif
 		this->file->sprite1->Draw(NULL, 0.0f);
 		g_pMGameGLInterface->SetDepthBias(0.0f);
 	}
