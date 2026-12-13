@@ -721,3 +721,9 @@ Changes inside `port/jet2/` (all marked `// port:`):
 - (2026-12-13) p132: the title's stretched draw sets only the projection again. The loading screen
   (`CProgress::DrawListDefault`, `DrawListUncoveredPause`): its panel and band (sprite0) drawn
   with the 4:3 view stretched across the screen, its text (sprite1) at its own shape.
+  Tested: the title and loading screen enlarged, not stretched (the logo and menu huge, the
+  loading text gone): with the tangent left at the 4:3 one, the matrix's y scale (viewport width
+  over height) grew with the screen too.
+- (2026-12-13) p133: a stretched projection keeps the 640 layout's proportion: its y scale, focal
+  length and top and bottom culling sides use the 640 layout's width (`PortLayoutWidth`), only x
+  covering the wide viewport.
