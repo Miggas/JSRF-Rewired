@@ -1,9 +1,11 @@
 # JSRF native port: the plan
 
-The `port` branch of JSRF-Recomp: Jet Set Radio Future built from source (the Jet2
-decompilation, CC0, from github.com/2Jet2Set/jet2decomp at the commit in `port/JET2_COMMIT`,
-fetched into `port/jet2/` by the build with the port's changes from `port/jet2.patch`) with Zig/clang, no Xbox SDK, and as little emulation as
-possible. Branched from `test` at v316b; the recomp stays as it is on `test`.
+JSRF Rewired (until 2026-12-13 the `port` folder of JSRF-Recomp's `port` branch): Jet Set Radio
+Future built from source (the Jet2 decompilation, CC0, from github.com/2Jet2Set/jet2decomp at the
+commit in `JET2_COMMIT`, kept in `jet2/` with the port's changes made in the files; only
+Microsoft's libraries are fetched, with the port's changes from `xdk.patch`) with Zig/clang, no
+Xbox SDK, and as little emulation as possible. Started from the recomp at v316b; the renderer,
+window and sound mixer are still the recomp's (`../xboxrecomp`).
 
 ## Why
 
@@ -30,11 +32,12 @@ can go straight to our renderer.
   Our own headers stand in for the XDK's (`xtl.h`, Direct3D 8 for Xbox, XAPI), written
   from what the code uses.
 - No game files in the repo; players use their own copy, as with the recomp.
-- Jet2 is CC0, but some of its files are Microsoft's libraries as decompiled (their headers
-  say so), so this repository does not carry Jet2: `port/tools/jet2.sh fetch` (run by the
-  build) clones it at the pinned commit and applies `port/jet2.patch`, which has no context
-  lines so it quotes as little of Jet2 as it can; `jet2.sh patch` writes the patch back after
-  editing. It is kept apart in `port/jet2/` so it can be updated from upstream. New code goes in `port/include/`, `port/src/` and
+- Jet2 is CC0 and kept in `jet2/` (what the port builds: the game, MUSASHI, CRI; `jet2/README.md`),
+  except its Microsoft libraries as decompiled (`src/XDK`), which this repository does not carry:
+  `tools/jet2.sh fetch` (run by the build) takes them at the pinned commit and applies
+  `xdk.patch`, which has no context lines so it quotes as little of them as it can; `jet2.sh
+  patch` writes the patch back after editing. Jet2 is kept apart in `jet2/` so it can be updated
+  from upstream (a three-way merge of the port's changes, as for p114). New code goes in `port/include/`, `port/src/` and
   `port/host/`; changes inside `port/jet2/` are kept few and small, each marked
   `// port:` (or under `#ifdef JSRF_PORT` where VC7's version should stay readable),
   and listed below, so an update from upstream can carry them over.
@@ -544,3 +547,9 @@ Changes inside `port/jet2/` (all marked `// port:`):
 2. Longer play-testing for game-side bugs (freezes, crashes, saves).
 3. Linux (i386) and the Steam Deck; then the launcher building and running the port.
 4. Stage 2 leftovers: the `X*` section/launch functions still stubbed.
+- (2026-12-13) Moved to its own repository, JSRF Rewired: the `port` folder's history alone (131
+  commits, a stray compiler output removed from p114). Jet2 is now kept in `jet2/` at `a99f368`:
+  first untouched, then the port's changes made in the files; Microsoft's libraries are still
+  fetched, with `xdk.patch` (21 files). Built from the new layout, the exe's code and data are
+  identical to p115's. Still outside the repository: the recomp's `xboxrecomp/` (renderer, window,
+  sound mixer), found at `../xboxrecomp`.

@@ -1,59 +1,73 @@
 #!/bin/bash
-# port/tools/jet2.sh -- the Jet2 decompilation the port is built from, kept out of this repository.
+# port/tools/jet2.sh -- the part of Jet2 that is not kept in this repository: Microsoft's libraries
+# as decompiled (src/XDK), of which the port builds the Direct3D library and one XGraphics file.
 #
-#   jet2.sh fetch   make port/jet2 a checkout of Jet2 at the commit in port/JET2_COMMIT with
-#                   port/jet2.patch applied (the port's changes), unless it already is
-#   jet2.sh patch   write port/jet2.patch from the changes made in port/jet2 (after editing it)
+#   jet2.sh fetch   make jet2/src/XDK the XDK of Jet2 at the commit in JET2_COMMIT, with xdk.patch
+#                   (the port's changes to it) applied, unless it already is
+#   jet2.sh patch   write xdk.patch from the changes made in jet2/src/XDK (after editing it)
 #
-# Jet2 (github.com/2Jet2Set/jet2decomp; 2Jet2Set/Jet2 is now its own PC port) is fetched from upstream rather than kept here: some of its
-# files are Microsoft's libraries as decompiled, and this repository does not redistribute them.
-# The patch has no context lines, so it quotes as little of Jet2 as it can; it applies to the
-# pinned commit only (git apply --unidiff-zero).
+# Jet2 (github.com/2Jet2Set/jet2decomp, CC0) is otherwise kept in jet2/, at the same commit, with
+# the port's changes made in the files (jet2/README.md). Its XDK is fetched rather than kept: this
+# repository does not redistribute Microsoft's libraries. The checkout of upstream (only src/XDK)
+# is kept untouched in .jet2-cache; the patch has no context lines, so it quotes as little of the
+# library as it can, and applies to the pinned commit only (git apply --unidiff-zero).
 set -e
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-J="$HERE/jet2"
 URL=${JET2_URL:-https://github.com/2Jet2Set/jet2decomp}
 COMMIT=$(tr -d ' \r\n' < "$HERE/JET2_COMMIT")
-PATCH="$HERE/jet2.patch"
-STAMP="$J/.jsrf_port_stamp"
+CACHE="$HERE/.jet2-cache"
+XDK="$HERE/jet2/src/XDK"
+PATCH="$HERE/xdk.patch"
+STAMP="$XDK/.jsrf_port_stamp"
 
 want_stamp() { echo "$COMMIT $(sha1sum < "$PATCH" | cut -d' ' -f1)"; }
 
-# the checkout's own changes, as a patch (new files included)
-local_diff() {
-	git -C "$J" add -N src >/dev/null 2>&1 || true
-	git -C "$J" diff --unified=0 --no-color --no-ext-diff -- src
+# upstream's src/XDK at the pinned commit, untouched
+cache() {
+	if [ ! -d "$CACHE/.git" ]; then
+		git clone -q --filter=blob:none --no-checkout "$URL" "$CACHE"
+		git -C "$CACHE" sparse-checkout set src/XDK
+	fi
+	if [ "$(git -C "$CACHE" rev-parse HEAD 2>/dev/null)" != "$COMMIT" ] || [ ! -d "$CACHE/src/XDK" ]; then
+		git -C "$CACHE" cat-file -e "$COMMIT^{commit}" 2>/dev/null || git -C "$CACHE" fetch -q origin
+		git -C "$CACHE" -c advice.detachedHead=false checkout -q "$COMMIT"
+	fi
 }
 
-norm() { grep -v '^index ' || true; }
+# jet2/src/XDK against upstream's, as a patch with no context (new files included)
+local_diff() {
+	local t; t=$(mktemp -d)
+	mkdir -p "$t/src" && cp -r "$CACHE/src/XDK" "$t/src/XDK"
+	git -C "$t" init -q && git -C "$t" add -A && git -C "$t" -c user.name=x -c user.email=x commit -qm base
+	rm -rf "$t/src/XDK" && cp -r "$XDK" "$t/src/XDK" && rm -f "$t/src/XDK/.jsrf_port_stamp"
+	git -C "$t" add -A
+	git -C "$t" diff --cached --unified=0 --no-color --no-ext-diff -- src | grep -v '^index ' || true
+	rm -rf "$t"
+}
 
 case "$1" in
 fetch)
 	if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$(want_stamp)" ]; then exit 0; fi
-	if [ -d "$J" ]; then
-		# replaced only if what it holds is what was applied: edits not in the patch would be lost
-		if [ ! -d "$J/.git" ] || [ ! -f "$J/.jsrf_port_applied" ] \
-		   || ! diff -q <(local_diff | norm) <(norm < "$J/.jsrf_port_applied") >/dev/null; then
-			echo "port/jet2 holds changes that are not in port/jet2.patch (or is not a Jet2 checkout)."
-			echo "Run port/tools/jet2.sh patch to keep them, or delete port/jet2 to start over."
-			exit 1
-		fi
-		rm -rf "$J"
+	cache
+	if [ -d "$XDK" ] && [ -f "$STAMP" ] && ! diff -q <(local_diff) <(grep -v '^index ' "$PATCH") >/dev/null; then
+		echo "jet2/src/XDK holds changes that are not in xdk.patch."
+		echo "Run tools/jet2.sh patch to keep them, or delete jet2/src/XDK to start over."
+		exit 1
 	fi
-	echo "fetching Jet2 at $COMMIT"
-	git clone -q "$URL" "$J"
-	git -C "$J" -c advice.detachedHead=false checkout -q "$COMMIT"
-	git -C "$J" apply --unidiff-zero --whitespace=nowarn "$PATCH"
-	cp "$PATCH" "$J/.jsrf_port_applied"
+	rm -rf "$XDK"
+	cp -r "$CACHE/src/XDK" "$XDK"
+	t=$(mktemp -d)                         # applied in a scratch repository of its own
+	mkdir -p "$t/src" && cp -r "$XDK" "$t/src/XDK"
+	git -C "$t" init -q && git -C "$t" apply --unidiff-zero --whitespace=nowarn "$PATCH"
+	rm -rf "$XDK" && cp -r "$t/src/XDK" "$XDK" && rm -rf "$t"
 	want_stamp > "$STAMP"
-	echo "Jet2 ready, with the port's changes ($(grep -c '^diff ' "$PATCH") files)"
+	echo "Jet2's XDK ready, with the port's changes ($(grep -c '^diff ' "$PATCH") files)"
 	;;
 patch)
-	[ -d "$J/.git" ] || { echo "no checkout at port/jet2 (run port/tools/jet2.sh fetch)"; exit 1; }
+	[ -d "$XDK" ] && cache || { echo "no jet2/src/XDK (run tools/jet2.sh fetch)"; exit 1; }
 	local_diff > "$PATCH"
-	cp "$PATCH" "$J/.jsrf_port_applied"
 	want_stamp > "$STAMP"
-	echo "port/jet2.patch: $(grep -c '^diff ' "$PATCH") files"
+	echo "xdk.patch: $(grep -c '^diff ' "$PATCH") files"
 	;;
 *)
 	echo "usage: $0 fetch | patch"

@@ -1,6 +1,6 @@
 #!/bin/bash
 # port/build_port.sh -- builds the native port: jsrf_port.exe (Windows, x86) from the decompilation's
-# game, MUSASHI and CRI sources (port/jet2/src), our replacements (port/src) and the host (port/host).
+# game, MUSASHI and CRI sources (jet2/src), our replacements (src) and the host (host).
 # usage: port/build_port.sh [zig] [build dir]      (CLEAN=1 rebuilds everything; OPT=-O0 for debugging)
 # Zig 0.13.0, as the mod tool downloads it (pip install ziglang==0.13.0): the builds sent were made
 # with it (0.17's clang refuses the renderer's GLintptr/intptr_t mix; after another version, CLEAN=1).
@@ -14,7 +14,8 @@ OPT=${OPT:--O2}
 [ "$CLEAN" = 1 ] && rm -rf "$B"
 mkdir -p "$B/o"
 
-# Jet2 (port/jet2) is fetched from upstream at the pinned commit, with the port's changes applied
+# Jet2 is kept in jet2/, except Microsoft's libraries (jet2/src/XDK): those are fetched from upstream at
+# the same commit, with the port's changes to them (xdk.patch) applied
 "$HERE/tools/jet2.sh" fetch
 python3 "$HERE/tools/stubs.py" "$HERE" > /dev/null
 
@@ -43,7 +44,7 @@ export ZIG COMMON CXX CC XDK RCC B HERE
 
 {
 	cd "$HERE/jet2"
-	find src/JSRF src/MUSASHI src/CRI \( -name "*.c" -o -name "*.cpp" \) | grep -v "/fold_\|/unwind_\|JSRF/Jet2.cpp" | sed "s|^|$HERE/jet2/|"
+	find src/JSRF src/MUSASHI src/CRI \( -name "*.c" -o -name "*.cpp" \) | sed "s|^|$HERE/jet2/|"
 	# the Xbox's Direct3D library and XGraphics' resource headers, built as they are
 	ls "$HERE"/jet2/src/XDK/D3D/*.cpp
 	echo "$HERE/jet2/src/XDK/XGraphics/header.cpp"

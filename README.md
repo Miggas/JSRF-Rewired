@@ -151,7 +151,7 @@ The recomp's renderer and sound switches (`RECOMP_*` environment variables, see
 
 | Folder | What's in it |
 |---|---|
-| `port/jet2/` | The Jet2 decompilation. Not in this repository: the build fetches it from upstream at the commit in `JET2_COMMIT` and applies the port's changes from `jet2.patch` (few, small, marked `// port:`). After editing it, `port/tools/jet2.sh patch` saves the changes back to the patch. |
+| `jet2/` | The Jet2 decompilation (CC0) at the commit in `JET2_COMMIT`: the game, MUSASHI and CRI, with the port's changes made in the files (few, small, marked `// port:`); `jet2/README.md` says what is kept. Microsoft's libraries (`jet2/src/XDK`) are not in this repository: the build fetches them at the same commit and applies the port's changes from `xdk.patch`; after editing them, `tools/jet2.sh patch` saves the changes back. |
 | `port/host/` | The PC side: the entry point, the Xbox kernel and XAPI functions the game calls (memory, files and drive letters, threads, events, controllers), DirectSound, settings, the log and crash reports. |
 | `port/src/` | Replacements for parts of the game and its libraries that can't be used as they are. The bridge between the Xbox Direct3D library and the renderer is here. |
 | `port/include/` | The headers the game's code sees in place of the Xbox SDK's, written from what the code uses. |
