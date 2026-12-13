@@ -5,26 +5,26 @@
    at least once since the event began, so a START held from before doesn't skip it, and only the
    time while the event plays counts.
 
-   A cutscene of several events (the game's opening): a mission made only of cutscenes has a
-   command (0xF9, CMission::startBlockingCall) that ends the whole mission when A or START is
-   pressed, once its first event has been seen. A hold skip makes that command go too, for half a
-   second after it (port_cutscene_skip_all), so the whole cutscene goes, the first time as well.
-   Where there is no such command, the next event to begin within a second of a skip is armed while
-   START stays held, so holding on skips each part in turn.
+   A cutscene of several events (the game's opening) is skipped whole on one hold: an event that
+   begins within 3 s of a skip is ended at once, and that counts as a skip in turn. (Holding START
+   on through the parts is no way: some controllers turn off when START is held 2-3 s.) A
+   separate cutscene less than 3 s after one skipped would go too.
 
+   Each event's beginning is logged, with the time since the last one played, to set the 3 s by.
    [game] hold_skip=0 in jsrf_port.ini (RECOMP_HOLD_SKIP=0) turns it off. */
 #define WIN32_LEAN_AND_MEAN
 #include "pad.h"
 #include <stdlib.h>
 #include "port_log.h"
 
-static DWORD s_skipped;   // when the last skip fired (0: none waiting for the mission)
+static const DWORD kHold = 1333;    // START held this long skips
+static const DWORD kChain = 3000;   // an event beginning this soon after a skip goes too
 
-extern "C" int __cdecl port_cutscene_skip(const void *event) {
+extern "C" int __cdecl port_cutscene_skip(const void *event, int id) {
 	static int on = -1;
 	static const void *s_event;
 	static int s_armed, s_fired;
-	static DWORD s_begin, s_last, s_lastSkip;
+	static DWORD s_begin, s_last, s_skipped;
 	if (on < 0) {
 		const char *e = getenv("RECOMP_HOLD_SKIP");
 		on = !(e && e[0] == '0');
@@ -35,26 +35,26 @@ extern "C" int __cdecl port_cutscene_skip(const void *event) {
 		s_event = event;
 		s_fired = 0;
 		s_begin = 0;
-		s_armed = s_lastSkip && now - s_lastSkip < 1000;   // the next part, START still held
+		s_armed = 0;
+		if (s_last) port_log("cutscene: event %d begins, %lu ms after the last one played\n", id, (unsigned long)(now - s_last));
+		else port_log("cutscene: event %d begins\n", id);
+		if (s_skipped && now - s_skipped < kChain) {   // the next part of one skipped
+			s_fired = 1;
+			s_skipped = now;
+			s_last = now;
+			port_log("cutscene: event %d skipped with the one before\n", id);
+			return 1;
+		}
+		s_skipped = 0;
 	}
-	if (now - s_last > 250) s_begin = 0;   // another event or a pause between: start again
+	if (now - s_last > 250) s_begin = 0;   // a pause between: start again
 	s_last = now;
-	if (!host_pad_start_held()) { s_armed = 1; s_begin = 0; s_lastSkip = 0; return 0; }
+	if (!host_pad_start_held()) { s_armed = 1; s_begin = 0; return 0; }
 	if (!s_armed || s_fired) return 0;
 	if (!s_begin) { s_begin = now; return 0; }
-	if (now - s_begin < 1333) return 0;
+	if (now - s_begin < kHold) return 0;
 	s_fired = 1;
-	s_lastSkip = now;
-	s_skipped = now ? now : 1;
-	port_log("cutscene skipped (START held)\n");
-	return 1;
-}
-
-extern "C" int __cdecl port_cutscene_skip_all(void) {
-	if (!s_skipped) return 0;
-	DWORD age = GetTickCount() - s_skipped;
-	s_skipped = 0;
-	if (age > 500) return 0;
-	port_log("cutscene skipped: the whole of it (its mission ends)\n");
+	s_skipped = now;
+	port_log("cutscene: event %d skipped (START held)\n", id);
 	return 1;
 }

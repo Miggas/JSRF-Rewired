@@ -9,8 +9,7 @@ extern "C" {
 void __cdecl port_quit_title_offer(void);   /* a stage runs: Quit to Title can be offered */
 int  __cdecl port_quit_title_taken(void);   /* 1: Quit to Title was chosen (once) */
 void __cdecl port_quit_title_stage(void);   /* the sequence is in a story or versus mission */
-int  __cdecl port_cutscene_skip(const void *event);   /* 1: end this event now */
-int  __cdecl port_cutscene_skip_all(void);  /* 1: a skip just now: end the cutscene's mission too */
+int  __cdecl port_cutscene_skip(const void *event, int id);   /* 1: end this event now */
 int  __cdecl port_game_held(void);          /* 1: the quit window holds the game */
 void __cdecl port_hold_shift(long long *start);   /* a performance counter time moved on by the time held */
 #ifdef __cplusplus

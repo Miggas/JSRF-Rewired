@@ -622,3 +622,11 @@ Changes inside `port/jet2/` (all marked `// port:`):
     whole cutscene goes, the first time too. Elsewhere an event beginning within a second of a
     skip is armed while START stays held, so holding on skips each part. A skipped event is still
     marked seen, as the game does (`endEvent_MAYBE`).
+- (2026-12-13) p119's run: the game has no cutscene skip of its own (0xF9's seen check never holds
+  in the released game, as the recomp's notes say), so its hook did nothing; holding START on
+  through the parts is no way either, as some controllers turn off when START is held 2-3 s. The
+  music lasted through five quit-window holds.
+- (2026-12-13) p120: p119's 0xF9 hook removed. A cutscene of several events is skipped whole on
+  one hold: an event beginning within 3 s of a skip is ended at once and counts as a skip in turn.
+  Each event's beginning is logged with its number and the time since the last event played, to
+  set the 3 s by.

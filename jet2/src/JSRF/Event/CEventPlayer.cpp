@@ -168,7 +168,7 @@ void CEventPlayer::Exec0Event() {
 			this->endEvent_MAYBE();
 		}
 #ifdef JSRF_PORT
-		else if (port_cutscene_skip(this)) {   // port: START held 1.3 s (host/cutscene_skip.cpp)
+		else if (port_cutscene_skip(this, this->eventId)) {   // port: START held 1.3 s (host/cutscene_skip.cpp)
 			this->endEvent_MAYBE();
 		}
 #endif
