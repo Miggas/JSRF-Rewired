@@ -6,6 +6,9 @@
    changes. Written from the disassembly. */
 #include "fold_svm.h"
 #include "cri.h"
+#ifdef JSRF_PORT
+#include "port_play.h"   /* port: no ADX server while the game is held */
+#endif
 #include <stdarg.h>
 
 extern void *memset(void *, int, unsigned int);
@@ -255,6 +258,13 @@ extern void ADXT_ExecServer(void);
 // Server callback (SVM id 2) that runs the ADXT server, guarded against re-entry.
 Sint32 ADXXB_ExecServerEx(void *obj)
 {
+#ifdef JSRF_PORT
+	/* port: held by the quit window, the mixer plays nothing and a stream's play position stands
+	   still; the server, on the vertical blank's thread, kept counting, and after about 5 seconds
+	   ADXT took the stalled stream for an error and stopped the music for the rest of the stage
+	   (JSRF-Recomp's v313t). Held, the server waits too. */
+	if (port_game_held()) return 0;
+#endif
 	if (adxxb_exec_svr == 0) {
 		adxxb_exec_svr = 1;
 		ADXT_ExecServer();

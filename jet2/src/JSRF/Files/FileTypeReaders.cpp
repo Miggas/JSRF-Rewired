@@ -30,6 +30,9 @@ FileCheck, which take the other scratch register for their first value.
 #include <string.h>
 #include "FileTypeReaders.hpp"
 #include "../Event/ActSequence.hpp"
+#ifdef JSRF_PORT
+#include "port_play.h"   // port: the time the game was held
+#endif
 
 void freeCurrentFile();
 void RelocateSection(FileSection * file);
@@ -55,6 +58,11 @@ void RelocateSection(FileSection * file) {
 // Runs the reader of the file being read. A read that has not finished after
 // 15 million ticks of the performance counter is reported as a disc problem.
 void FileManager::Exec0Default() {
+#ifdef JSRF_PORT
+	// port: the time the quit window held the game doesn't count toward a slow read (each frame,
+	// so a hold before the read began is not counted against it)
+	port_hold_shift(&this->perfCount2.QuadPart);
+#endif
 	if (this->readPending == 1 && this->currentFileType < eFILETYPE_NUM) {
 		if (FileManager::fileReaders[this->currentFileType] != NULL &&
 			!(this->*FileManager::fileReaders[this->currentFileType])()) {

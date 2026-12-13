@@ -12,7 +12,9 @@
    Quit to Title is the game's own way back from a stage (CMission::gameOverIfDeadOrLost_4, a
    game over's "quit"): the sequence's next state, global 0x199, is the title (10), and the mission
    goes to its end state 0x63. The mission offers it each frame it runs (port_quit_title_offer, from
-   CMission::Exec0Default under JSRF_PORT) and takes the choice there (port_quit_title_taken).
+   CMission::Exec0Default under JSRF_PORT) and takes the choice there (port_quit_title_taken);
+   the sequence says when that mission is a story or versus one (port_quit_title_stage, from
+   CActSequence::Exec0Default), as the title screen runs a mission behind it too.
    [game] quit_window=0 in jsrf_port.ini (RECOMP_QUIT_COMBO=0) turns the window off. */
 #define WIN32_LEAN_AND_MEAN
 #include "pad.h"
@@ -26,7 +28,8 @@ static const WORD kSticks = XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THU
 
 static volatile LONG s_open;
 static volatile LONG s_sel = QUIT_RETURN;
-static volatile LONG s_titleFrames;   // flips left in which Quit to Title is offered
+static volatile LONG s_titleFrames;   // flips left in which a mission ran
+static volatile LONG s_stageFrames;   // and in which the sequence was in a story or versus mission
 static volatile LONG s_titleReq;
 static int s_off = -1;
 
@@ -36,6 +39,8 @@ static WORD s_prevButtons[4];
 static BYTE s_prevAB[4];
 static signed char s_prevX[4];
 static BYTE s_block[4];
+
+static int TitleOK() { return s_titleFrames > 0 && s_stageFrames > 0; }
 
 static int Off() {
 	if (s_off < 0) {
@@ -73,7 +78,7 @@ static void Step(DWORD port, const XINPUT_GAMEPAD *g) {
 		if (!AnyDown(g)) s_block[port] = 0;
 		return;
 	}
-	int titleOK = s_titleFrames > 0;
+	int titleOK = TitleOK();
 	int left = ((b & XINPUT_GAMEPAD_DPAD_LEFT) && !(pb & XINPUT_GAMEPAD_DPAD_LEFT)) || (sx < 0 && psx >= 0);
 	int right = ((b & XINPUT_GAMEPAD_DPAD_RIGHT) && !(pb & XINPUT_GAMEPAD_DPAD_RIGHT)) || (sx > 0 && psx <= 0);
 	LONG sel = s_sel;
@@ -101,7 +106,7 @@ extern "C" {
 int xbox_QuitDialogOpen(void) { return s_open != 0; }
 int xbox_DialogOpen(void) { return s_open != 0; }
 int xbox_QuitDialogSel(void) { return (int)s_sel; }
-int xbox_QuitTitleOK(void) { return s_titleFrames > 0; }
+int xbox_QuitTitleOK(void) { return TitleOK(); }
 
 // the game is held and reads nothing: every port is read here
 void xbox_QuitDialogPoll(void) {
@@ -132,13 +137,16 @@ void host_quit_filter(DWORD port, PXINPUT_STATE state) {
 	if (s_open) memset(g, 0, sizeof *g);
 }
 
-// each flip: Quit to Title stays offered while the mission keeps offering it
+// each flip: Quit to Title stays offered while the mission and the sequence keep saying so
 void host_quit_frame(void) {
 	if (s_titleFrames > 0) InterlockedDecrement(&s_titleFrames);
+	if (s_stageFrames > 0) InterlockedDecrement(&s_stageFrames);
 }
 
 // the game's (CMission::Exec0Default, under JSRF_PORT)
 void __cdecl port_quit_title_offer(void) { InterlockedExchange(&s_titleFrames, 2); }
+// (CActSequence::Exec0Default: the title screen runs a mission too, so only a story or versus one)
+void __cdecl port_quit_title_stage(void) { InterlockedExchange(&s_stageFrames, 2); }
 int __cdecl port_quit_title_taken(void) { return (int)InterlockedExchange(&s_titleReq, 0); }
 
 }

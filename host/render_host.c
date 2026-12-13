@@ -23,8 +23,32 @@ void xbox_gw_host_write(const void *host, size_t len, int begin) { (void)host; (
 void xbox_gw_stats(uint64_t *f, uint64_t *p, uint64_t *m) { if (f) *f = 0; if (p) *p = 0; if (m) *m = 0; }
 
 /* the recomp's clock hold */
-void xbox_HoldClock(int on) { (void)on; }
 volatile LONG g_xbox_game_held;   /* the renderer's hold (quit window): the mixer is silent */
+
+/* The time the game was held (render.c's quit window hold), in performance counter ticks: the
+   counter goes on, so a game timer that must not count the hold moves its start on by it
+   (FileManager::Exec0Default's slow read, port_hold_shift). */
+static volatile LONGLONG s_held_ticks;
+static LONGLONG s_hold_t0;
+static volatile LONG s_hold_on;
+void xbox_HoldClock(int on) {
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    if (on) {
+        if (!InterlockedExchange(&s_hold_on, 1)) s_hold_t0 = now.QuadPart;
+    } else if (InterlockedExchange(&s_hold_on, 0)) {
+        InterlockedExchangeAdd64(&s_held_ticks, now.QuadPart - s_hold_t0);
+    }
+}
+
+/* the game's (include/port_play.h) */
+int __cdecl port_game_held(void) { return g_xbox_game_held != 0; }
+void __cdecl port_hold_shift(long long *start) {
+    static LONGLONG seen;
+    LONGLONG held = InterlockedCompareExchange64(&s_held_ticks, 0, 0);
+    *start += held - seen;
+    seen = held;
+}
 void (*g_thread_watch_hook)(const char *name);
 
 /* the quit window: quit_window.cpp. The recomp's list menu and photo mode: none (yet) */

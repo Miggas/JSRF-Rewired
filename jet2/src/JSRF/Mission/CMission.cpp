@@ -3487,7 +3487,15 @@ int CMission::startBlockingCall() {
 				break;
 			}
 			case 0xF9:
+#ifdef JSRF_PORT
+				// port: a cutscene skipped by holding START skips the whole of a cutscene made of
+				// several events, as A or START does here once it has been seen
+				// (host/cutscene_skip.cpp)
+				if ((g_SaveData.GetEventSeen(calls[i].args[0].i) && (g_activeControllerInput_MAYBE.pressedButtonMask & 5))
+					|| port_cutscene_skip_all()) {
+#else
 				if (g_SaveData.GetEventSeen(calls[i].args[0].i) && (g_activeControllerInput_MAYBE.pressedButtonMask & 5)) {
+#endif
 					CmdArg args[16];
 					args[0].i = 0;
 					args[1].i = 1;

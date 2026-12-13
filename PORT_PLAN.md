@@ -603,3 +603,22 @@ Changes inside `port/jet2/` (all marked `// port:`):
     START let go once since the event began, only playing time counts, once per event. Works on
     events not yet seen, where the game's own A/START skip doesn't.
   - The renderer's dialog stubs left `render_host.c` (the list menu and photo mode stay stubs).
+- (2026-12-13) p118's run: the quit window offered Quit to Title on the title screen; with it open
+  for 5 seconds or more the music stopped; the hold skip ended only the first part of the
+  opening cutscene.
+- (2026-12-13) p119, three fixes:
+  - Quit to Title only while the sequence is in a story or versus mission
+    (`CActSequence::Exec0Default` reports `eSEQUENCE_WaitEndStoryOrVsMission`,
+    `port_quit_title_stage`): the title screen runs a mission behind it too. As the recomp.
+  - No ADX server while the game is held (`ADXXB_ExecServerEx`, `port_game_held`): the silent
+    mixer left a stream's play position still while the server, on the vertical blank's thread,
+    kept counting, and after about 5 seconds ADXT took the stream for an error and stopped it (the
+    recomp's v313t). The hold's time is kept (`xbox_HoldClock`, `host/render_host.c`) and
+    `FileManager::Exec0Default` moves a read's start on by it, so a hold during a load is not a
+    disc error (the recomp's v312d).
+  - A cutscene of several events: a mission made of cutscenes has command 0xF9
+    (`CMission::startBlockingCall`), which ends the mission on A or START once its first event is
+    seen; a hold skip makes it go as well for half a second (`port_cutscene_skip_all`), so the
+    whole cutscene goes, the first time too. Elsewhere an event beginning within a second of a
+    skip is armed while START stays held, so holding on skips each part. A skipped event is still
+    marked seen, as the game does (`endEvent_MAYBE`).

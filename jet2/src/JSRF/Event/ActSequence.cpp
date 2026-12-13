@@ -23,6 +23,7 @@ CActSequence class managing the top-level game logic.
 #include "../../MUSASHI/MMath.hpp"
 #ifdef JSRF_PORT
 #include "port_menu.h"   // port: menu screens keep exact depth
+#include "port_play.h"   // port: the quit window's Quit to Title
 #endif
 
 // Array of methods forming state machine; m_NextMethod holds the index of
@@ -126,6 +127,11 @@ CActSequence::~CActSequence() {
 // Address: 0x0007BDD0
 // Status: matching
 void CActSequence::Exec0Default() {
+#ifdef JSRF_PORT
+	// port: Quit to Title only from a story or versus mission (host/quit_window.cpp); the title
+	// screen runs a mission of its own behind it
+	if (this->m_NextMethod == eSEQUENCE_WaitEndStoryOrVsMission) port_quit_title_stage();
+#endif
 	// Call queued state machine method
 	if (this->m_NextMethod < sizeof fSequenceMethods / sizeof *fSequenceMethods)
 		(this->*fSequenceMethods[this->m_NextMethod])();
