@@ -175,6 +175,9 @@ void PlayerCamera::DrawListDefault(unsigned phase) {
 				}
 			}
 			g_lpActMan->ClearScreen();
+#ifdef JSRF_PORT
+			port_screen_copy_next();   // port: the scene into the texture as wide as the screen's view
+#endif
 			g_pMGameGLInterface->setViewport(NULL);
 		}
 		g_pMGameGLInterface->SetProjection(this->cameraFov, 1.0f, 5000.0f);
@@ -199,6 +202,13 @@ void PlayerCamera::DrawListDefault(unsigned phase) {
 				g_boostQuadVertices[2].y = (float)this->m_Viewport.y2;
 				g_boostQuadVertices[3].x = (float)this->m_Viewport.x2;
 				g_boostQuadVertices[3].y = (float)this->m_Viewport.y2;
+#ifdef JSRF_PORT
+				// port: the corners of the wide screen's view, in the 640 layout points are
+				// projected in (its edges past 0 and 640)
+				for (int i = 0; i < 4; i++)
+					g_boostQuadVertices[i].x = g_boostQuadVertices[i].x * (float)port_screen_width() / 640.0f
+					                           - (float)(port_screen_width() - 640) * 0.5f;
+#endif
 				g_pMGameGLInterface->SetProjection(0x2AAA, 1.0f, 20.0f);
 				g_pMGameGLInterface->UnprojectHomogeneous(&g_boostQuadVertices[0].x, &g_boostQuadVertices[0].x, 2.45f);
 				g_pMGameGLInterface->UnprojectHomogeneous(&g_boostQuadVertices[1].x, &g_boostQuadVertices[1].x, 2.45f);
@@ -213,6 +223,10 @@ void PlayerCamera::DrawListDefault(unsigned phase) {
 				g_boostBlendVertices[2].y = (float)this->m_Viewport.y2;
 				g_boostBlendVertices[3].x = (float)this->m_Viewport.x2;
 				g_boostBlendVertices[3].y = (float)this->m_Viewport.y2;
+#ifdef JSRF_PORT
+				for (int i = 0; i < 4; i++)   // port: across the wide screen (drawn full width below)
+					g_boostBlendVertices[i].x *= (float)port_screen_width() / 640.0f;
+#endif
 			}
 			g_pMGameGLInterface->SetAddressMode(1, 0);
 			this->quadList->FreeEntry(this->quadEntry);
@@ -305,7 +319,13 @@ void PlayerCamera::DrawListDefault(unsigned phase) {
 				g_texIndexPerStage[1] = -1;
 				g_pMGameGLInterface->setTextureByIndex(1, -1);
 			}
+#ifdef JSRF_PORT
+			port_screen_2d_full(1);
 			this->quadDrawer_MAYBE->DrawQuad(g_boostBlendVertices, 0);
+			port_screen_2d_full(0);
+#else
+			this->quadDrawer_MAYBE->DrawQuad(g_boostBlendVertices, 0);
+#endif
 			if (g_textureOps[0] != 2) {
 				g_textureOps[0] = 2;
 				g_pMGameGLInterface->setTextureOps(0, 2);

@@ -15,11 +15,17 @@ static int g_portStretch, g_portStretched;   // g_portStretched: the projection 
 extern "C" void __cdecl port_screen_stretch(int on) { g_portStretch = on; }
 // The projection of a wider viewport keeps the game's own (its tangent, so its depth and w, which
 // the menus' layers and the renderer's depth bands depend on, are as at 4:3): only the matrix's x
-// scale shows more across (Hor+), or, stretched, keeps the 640 layout spread over the width. The
-// width the view is laid out for: the 640 layout's
+// scale shows more across (Hor+), or, stretched, keeps the 640 layout spread over the width.
+// g_portLayoutW: the width the game laid the viewport out for (the 640 layout's on the screen, the
+// texture's own for a copy of the screen), set with the viewport
+static float g_portLayoutW = 640.0f;
 static inline float PortLayoutWidth() {
-	return (float)g_viewport.Width / g_portWide;
+	return g_portLayoutW;
 }
+// port: the next viewport set on a texture is a copy of the screen (boost's): its view as wide as
+// the screen's, so pasted across the wide screen it fills it (PlayerCamera::DrawListDefault)
+static int g_portScreenCopyNext;
+extern "C" void __cdecl port_screen_copy_next(void) { g_portScreenCopyNext = 1; }
 // the tangent of the half view across
 static inline float PortTangentAcross(float tangent) {
 	return g_portStretched ? tangent : tangent * g_portWide;
@@ -924,7 +930,11 @@ HRESULT __stdcall CMGameGL::setViewport(D3DRECT * region) {
 		// box goes where the 2D around it is, the middle, at its own shape
 		g_portWide = 1.0f;
 		g_port2dX = 0.0f;
+		g_portLayoutW = (float)g_viewport.Width;
 		UINT w = port_screen_width();
+		if (this->textureArrayIndex != -1 && g_portScreenCopyNext && w != 640)
+			g_portWide = (float)w / 640.0f;
+		g_portScreenCopyNext = 0;
 		if (this->textureArrayIndex == -1 && w != 640) {
 			g_port2dX = (float)(w - 640) * 0.5f;
 			if (region->x1 == 0 && region->x2 == 640) {
@@ -944,13 +954,17 @@ HRESULT __stdcall CMGameGL::setViewport(D3DRECT * region) {
 		g_viewport.Width = this->viewportCorners.right - this->viewportCorners.left;
 		g_viewport.Height = this->viewportCorners.bottom - this->viewportCorners.top;
 #ifdef JSRF_PORT
-		// port: the whole screen, as wide as it is shown
+		// port: the whole screen, as wide as it is shown (or a texture that copies it)
 		g_portWide = 1.0f;
 		g_port2dX = 0.0f;
+		g_portLayoutW = (float)g_viewport.Width;
 		if (this->textureArrayIndex == -1 && port_screen_width() != 640) {
 			g_portWide = (float)port_screen_width() / 640.0f;
 			g_port2dX = (float)(port_screen_width() - 640) * 0.5f;
-		}
+			g_portLayoutW = 640.0f;
+		} else if (this->textureArrayIndex != -1 && g_portScreenCopyNext && port_screen_width() != 640)
+			g_portWide = (float)port_screen_width() / 640.0f;
+		g_portScreenCopyNext = 0;
 #endif
 	}
 	g_currentShader_MAYBE = 0;

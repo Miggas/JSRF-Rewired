@@ -767,3 +767,11 @@ Changes inside `port/jet2/` (all marked `// port:`):
   16:9: W is now the even width nearest 480 x the shape (854; the tiled pitch no longer matters
   since p130) and the window shows the frame at the shape itself.
   Tested: fixed.
+- (2026-12-13) p140, boost on a wide screen. While boosting the scene is drawn only into two
+  512 x 512 textures (`PlayerCamera::DrawListDefault`, phase 0x13), then put on the screen by a
+  3D quad (the bump-distorted copy) and a 2D quad (the blend), both at the 640 layout's corners
+  (phase 0x14): the picture was the 4:3 view, in the middle. Now the texture's view is as wide as
+  the screen's (`port_screen_copy_next`: the next viewport set on a texture takes the screen's
+  widening; `setViewport` keeps the width each viewport was laid out for, `g_portLayoutW`, so a
+  square texture's projection keeps its own proportion), the 3D quad's corners are the wide
+  screen's (in the 640 layout, past 0 and 640) and the 2D quad covers the wide screen.
