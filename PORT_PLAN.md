@@ -759,3 +759,10 @@ Changes inside `port/jet2/` (all marked `// port:`):
 - (2026-12-13) p138: the title's bars are found again whenever the animation's meshes are other
   ones (the title file is loaded again, at other addresses, on each return to the title).
   Tested: the bars leave the screen on every return to the title.
+- (2026-12-13) p139: the line along the left and the top. The library adds the console's
+  pixel-centre bias (KELVIN_BORDER, 0.53125) to every position (the viewport and the passthrough
+  offset); drawn larger than 640 x 480, a layer from 0 to the edge then starts half a pixel in,
+  over the colour cleared. The port takes positions as pixel edges, as a modern GPU does:
+  KELVIN_BORDER is 0 (XDK/D3D/d3dbase.cpp, JSRF_PORT). Also the bars at the top and bottom at
+  16:9: W is now the even width nearest 480 x the shape (854; the tiled pitch no longer matters
+  since p130) and the window shows the frame at the shape itself.

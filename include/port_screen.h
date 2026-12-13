@@ -1,5 +1,5 @@
 /* port/include/port_screen.h -- the game's screen at the shape it is shown at (host/screen.cpp):
-   W x 480, W a multiple of 32 (640 when the picture is 4:3). The game builds its device, viewport
+   W x 480, W even (640 when the picture is 4:3). The game builds its device, viewport
    and projection from it under JSRF_PORT; its 2D, laid out for 640, is drawn in the middle unless
    the game says a draw goes across the whole screen. */
 #ifndef PORT_SCREEN_H

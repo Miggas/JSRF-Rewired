@@ -15,6 +15,19 @@ diff --git a/src/XDK/D3D/clear.cpp b/src/XDK/D3D/clear.cpp
 +                                  (x1) | ((x2 - 1) << 16), (y1) | ((y2 - 1) << 16)))
 +                continue;
 +#endif
+diff --git a/src/XDK/D3D/d3dbase.cpp b/src/XDK/D3D/d3dbase.cpp
+--- a/src/XDK/D3D/d3dbase.cpp
++++ b/src/XDK/D3D/d3dbase.cpp
+@@ -165,0 +166,7 @@ typedef struct _D3DCAPS8
++#ifdef JSRF_PORT
++// port: no pixel-centre bias. The console's rasteriser samples pixel centres; with it, a layer
++// drawn from 0 to the screen's width covers every pixel at 640 x 480, but drawn larger it starts
++// half a pixel in, leaving a line along the left and the top. Without it, positions are pixel
++// edges, as a modern GPU takes them, at any size.
++extern const float KELVIN_BORDER = 0.0f;
++#else
+@@ -166,0 +174 @@ extern const float KELVIN_BORDER = 0.53125f;
++#endif
 diff --git a/src/XDK/D3D/data_0019E228.cpp b/src/XDK/D3D/data_0019E228.cpp
 --- a/src/XDK/D3D/data_0019E228.cpp
 +++ b/src/XDK/D3D/data_0019E228.cpp

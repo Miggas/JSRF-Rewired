@@ -1,5 +1,5 @@
 /* host/screen.cpp -- the game's screen at the shape it is shown at. The game was made for a 640x480
-   screen; here it gets one as wide as the shape needs (W x 480: 864 at 16:9, 768 at 16:10, 1120 at
+   screen; here it gets one as wide as the shape needs (W x 480: 854 at 16:9, 768 at 16:10, 1120 at
    21:9), which it builds its device, viewport and projection from (JSRF/Musashi.cpp, CMusashi::Init;
    MUSASHI/DeviceLights.cpp, setViewport and SetProjection, under JSRF_PORT): the 3D is drawn wider,
    keeping the game's vertical view (more is seen at the sides), and its own culling follows.
@@ -12,8 +12,8 @@
    darkening, and full-screen fades). Pieces of the HUD can move to the screen's edges from here
    (to come).
 
-   W is a multiple of 32 pixels, so a row of the frame (16-bit) is a whole number of the GPU's
-   64-byte pitch steps and the frame is exactly W wide; the window shows it at W:480. */
+   W is the even width nearest 480 x the shape (854 at 16:9), and the window shows the frame at
+   the shape itself (the difference is under a thousandth: no bars). */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
@@ -36,12 +36,12 @@ extern "C" void host_screen_init(const char *setting) {
 		a = x / y;
 	if (!(a > 4.0 / 3.0 + 1e-6)) a = 4.0 / 3.0;
 	if (a > 3.0) a = 3.0;
-	s_width = (unsigned)(480.0 * a / 32.0 + 0.5) * 32u;
+	s_width = (unsigned)(240.0 * a + 0.5) * 2u;
 	if (s_width < 640) s_width = 640;
 	window_SetFrameSize(s_width, 480);   // the window takes frames of this size from the GPU
 	if (s_width != 640) {
 		char s[64];
-		_snprintf(s, sizeof s, "RECOMP_ASPECT=%u:480", s_width);   // the window's shape (render/window.c)
+		_snprintf(s, sizeof s, "RECOMP_ASPECT=%.6f:1", a);   // the window's shape (render/window.c)
 		_putenv(s);
 	}
 	port_log("screen: %ux480 (%s)%s\n", s_width, setting ? setting : "off",
