@@ -4,6 +4,9 @@ The object after MGameGL: the order the compiler emits MGameGL in ends there.
 
 #include "fold_DeviceLights.h"
 #include "MGameGL.hpp"
+#ifdef JSRF_PORT
+#include "port_wide.h"   // port: widescreen, the wider view culled for
+#endif
 
 // Address: 0x00152DE0
 // Status: matching
@@ -645,6 +648,21 @@ void CMGameGL::setSomeGlobals() {
 	g_viewVolume[0][1] = height * this->halfFovTangent / (int)(g_viewport.Width >> 1);
 	g_viewVolume[3][0] = 1.0f / Cos(angle);
 	g_viewVolume[3][1] = -g_viewVolume[0][1];
+#ifdef JSRF_PORT
+	{
+		// port: in widescreen the picture shows 1/k more across (host/d3d_wide.c): the left and
+		// right sides opened out to match, so what is at the wider picture's edges is not culled.
+		// The top and bottom stay as they are.
+		float k = port_wide_k();
+		if (k < 1.0f) {
+			float t = this->halfFovTangent / k, sec = __builtin_sqrtf(1.0f + t * t);
+			g_viewVolume[1][0] = sec;
+			g_viewVolume[1][1] = -t;
+			g_viewVolume[2][0] = sec;
+			g_viewVolume[2][1] = t;
+		}
+	}
+#endif
 	g_worldMatrixPtr = this->m_lplpMMatrixCurrentMatrix;
 	g_someMin = this->nearZ;
 	g_someMax = this->farZ;

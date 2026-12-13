@@ -640,3 +640,19 @@ Changes inside `port/jet2/` (all marked `// port:`):
   renderer's note box (`g_xbox_note`, as "Building Shaders"), from the first skip until 1.5 s
   after the last (`host_skip_frame` at each flip); a cutscene that plays takes it off at once.
   Tested: works.
+- (2026-12-13) Step 2, widescreen, decided: the view widened (the same height, more across), the
+  recomp's v187 design: the game keeps its 4:3 maths; the renderer squeezes the draws into the
+  screen by k = (4/3) / the shown shape and the window stretches the frame back, so what lay past
+  the 4:3 edges is shown; the game's view volume is widened by the same k so nothing there is
+  culled (models, pickups and the player all go through it). Widening the projection itself (the
+  recomp's v187-v187c) stretched menus and the HUD drawn through other projections. In order:
+  the squeeze and culling (p123), the HUD at the edges, 4:3 screens held at 4:3, then HUD scale,
+  wide menus and a wider internal frame (no loss of detail across).
+- (2026-12-13) p123: `[video] widescreen` (off, auto, 16:9, any w:h; default auto) sets
+  `RECOMP_WIDESCREEN` / `RECOMP_ASPECT` for the window (render/window.c). `host/d3d_wide.c`: a draw
+  into the 640x480 screen is squeezed about its drawing area's middle; a 2D draw (pass-through,
+  pre-transformed, or fixed function without perspective) keeps its edges, so full-screen layers
+  still cover the width. Other render targets are left alone. `setSomeGlobals` (JSRF_PORT): the
+  view volume's left and right sides opened to tan(fov/2) / k (`port_wide_k`,
+  `include/port_wide.h`). Known, for the next steps: the HUD in the 4:3 middle; boost's copy of the
+  screen holds the 4:3 view; 4:3-only screens shown wide.

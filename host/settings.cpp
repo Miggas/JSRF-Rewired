@@ -4,6 +4,8 @@
      [video] scale       1-8: the 3D drawn at 480 x that many lines and the window that size (made
                          to fit the desktop); auto: the most whole times 480 that fit the screen
              fullscreen  1: full screen from the start (F11 or Alt+Enter switch either way)
+             widescreen  off, auto (the monitor's shape), 16:9 or any w:h: the picture that shape,
+                         wider (RECOMP_WIDESCREEN / RECOMP_ASPECT; host/d3d_wide.c)
              aa          off, fxaa, smaa_low, smaa_medium, smaa_high, smaa_ultra (RECOMP_GL_AA)
              msaa        1 (off), 2, 4 or 8 samples (RECOMP_GL_MSAA)
              anisotropic 1 (off), 2, 4, 8 or 16 (RECOMP_GL_ANISO)
@@ -30,6 +32,8 @@ static const char g_default[] =
 	"scale=auto\r\n"
 	"; 1: start in full screen. F11 or Alt+Enter switch at any time.\r\n"
 	"fullscreen=0\r\n"
+	"; widescreen: off, auto (the monitor's shape), 16:9, or any shape as w:h (e.g. 21:9)\r\n"
+	"widescreen=auto\r\n"
 	"; anti-aliasing: off, fxaa, smaa_low, smaa_medium, smaa_high or smaa_ultra\r\n"
 	"aa=off\r\n"
 	"; multisampling for the 3D: 1 (off), 2, 4 or 8\r\n"
@@ -118,6 +122,11 @@ void host_settings_init(void) {
 	Get(ini, L"video", L"fullscreen", L"0", v, sizeof v);
 	if (v[0] == '1') Set("RECOMP_FULLSCREEN", "1");
 
+	AddMissing(ini, L"video", L"widescreen", L"auto");
+	Get(ini, L"video", L"widescreen", L"auto", v, sizeof v);
+	if (!_stricmp(v, "auto")) Set("RECOMP_WIDESCREEN", "auto");
+	else if (strchr(v, ':')) Set("RECOMP_ASPECT", v);
+
 	AddMissing(ini, L"video", L"aa", L"off");
 	Get(ini, L"video", L"aa", L"off", v, sizeof v);
 	if (v[0] && _stricmp(v, "off") && _stricmp(v, "0")) Set("RECOMP_GL_AA", v);
@@ -147,10 +156,12 @@ void host_settings_init(void) {
 	Get(ini, L"game", L"hold_skip", L"1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_HOLD_SKIP", "0");
 
-	port_log("settings: scale %s (%dx%d), full screen %s, aa %s, msaa %s, anisotropic %s, vsync %s, volume %s, "
+	port_log("settings: scale %s (%dx%d), full screen %s, widescreen %s, aa %s, msaa %s, anisotropic %s, vsync %s, volume %s, "
 	         "skip intro %s, quit window %s, hold START to skip %s (jsrf_port.ini)\n", getenv("RECOMP_GL_SCALE"),
 	         640 * atoi(getenv("RECOMP_GL_SCALE")), 480 * atoi(getenv("RECOMP_GL_SCALE")),
-	         getenv("RECOMP_FULLSCREEN") ? "on" : "off", getenv("RECOMP_GL_AA") ? getenv("RECOMP_GL_AA") : "off",
+	         getenv("RECOMP_FULLSCREEN") ? "on" : "off",
+	         getenv("RECOMP_ASPECT") ? getenv("RECOMP_ASPECT") : getenv("RECOMP_WIDESCREEN") ? getenv("RECOMP_WIDESCREEN") : "off",
+	         getenv("RECOMP_GL_AA") ? getenv("RECOMP_GL_AA") : "off",
 	         getenv("RECOMP_GL_MSAA") ? getenv("RECOMP_GL_MSAA") : "1", getenv("RECOMP_GL_ANISO") ? getenv("RECOMP_GL_ANISO") : "1",
 	         getenv("RECOMP_GL_VSYNC") ? "on" : "off", getenv("RECOMP_APU_GAIN") ? getenv("RECOMP_APU_GAIN") : "0.5",
 	         g_skipIntro ? "on" : "off", getenv("RECOMP_QUIT_COMBO") ? "off" : "on", getenv("RECOMP_HOLD_SKIP") ? "off" : "on");
