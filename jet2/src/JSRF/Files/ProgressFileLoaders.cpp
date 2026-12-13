@@ -1,0 +1,173 @@
+/* JSRF Decompilation: JSRF/Files/ProgressFileLoaders.cpp
+Object 0x00033800-0x00033B3F: the file types 27 and 28 of FileManager
+(empty types: one init for both, a check and a get each) and eFILETYPE_PROGRESS_MAYBE
+(23): the Progress file A:\Media\Progress\Progress.dat, whose first three sections
+become Progress objects and whose fourth is copied. Functions are in original
+address order, and the callee BuildProgressObjects comes before its caller readProgress.
+
+*/
+
+#include <string.h>
+#include "ProgressFileLoaders.hpp"
+
+// Address: 0x00033800
+// Status: matching
+// Symbol: ?methodReturnTrue@FileManager@@QAEHI@Z
+// The init of the file types 27 and 28: nothing to prepare, so the read is not
+// started (the folded copy shared with the identical methods of other classes).
+BOOL FileManager::methodReturnTrue(UINT id) {
+	return TRUE;
+}
+
+// Address: 0x00033810
+// Status: matching
+// Check of the file type 27.
+BOOL FileManager::CheckFile27(UINT id) {
+	return this->file27Done;
+}
+
+// Address: 0x00033820
+// Status: matching
+// Getter of the file type 27: the address of its members, once it is set.
+void * FileManager::GetFile27(UINT id, UINT y, UINT z) {
+	if (this->file27Done) {
+		return &this->file27File;
+	}
+	return NULL;
+}
+
+// Address: 0x00033840
+// Status: matching
+// Check of the file type 28.
+BOOL FileManager::CheckFile28(UINT id) {
+	return this->file28Done;
+}
+
+// Address: 0x00033850
+// Status: matching
+// Getter of the file type 28: the address of its members, once it is set.
+void * FileManager::GetFile28(UINT id, UINT y, UINT z) {
+	if (this->file28Done) {
+		return &this->file28File;
+	}
+	return NULL;
+}
+
+// Address: 0x00033870
+// Status: matching
+// Init of the Progress file: nothing read yet.
+BOOL FileManager::initProgress(UINT id) {
+	this->progressReadStatus = 0;
+	return TRUE;
+}
+
+// Address: 0x00033890
+// Status: matching
+// Check of the Progress file: whether it is read.
+BOOL FileManager::checkProgress(UINT id) {
+	return this->progressRead;
+}
+
+// Address: 0x000338A0
+// Status: matching
+// Getter of the Progress file: the three Progress objects and the table, once read.
+void * FileManager::getProgress(UINT id, UINT y, UINT z) {
+	if (this->progressRead != 0) {
+		return this->progressObjects;
+	}
+	return NULL;
+}
+
+// Address: 0x000338C0
+// Status: matching
+// Free function of the Progress file: forgets that it is read and deletes the table and
+// the Progress objects.
+void FileManager::freeProgress(UINT id) {
+	this->progressRead = 0;
+	if (this->progressTable != NULL) {
+		operator delete(this->progressTable);
+		this->progressTable = NULL;
+	}
+	for (UINT i = 0; i < 3; i++) {
+		if (this->progressObjects[i] != NULL) {
+			delete this->progressObjects[i];
+			this->progressObjects[i] = NULL;
+		}
+	}
+}
+
+// Address: 0x00033920
+// Status: matching
+// Builds the objects of Progress.dat: the sections 0 to 2 each make a Progress (flag
+// 0x40 set, drawn through the model interface), the section 3 is copied and its
+// offsets relocated; an empty section leaves a null.
+// The entry of each pass is taken from `next` at the top of the body (entry = next;
+// next = ...): VC7 then enters the loop by a jump over that copy, as the original does.
+// Advancing entry in the for increment or at the bottom reloads it there instead and
+// swaps the registers of i and this.
+void FileManager::BuildProgressObjects(void * fileBuf) {
+	BYTE * file = (BYTE *)fileBuf;
+	FileSectionEntry * next = &((FileSection *)file)->first;
+	for (UINT i = 0; i < ((FileSection *)file)->count; i++) {
+		FileSectionEntry * entry = next;
+		next = (FileSectionEntry *)(file + entry->next);
+		switch (i) {
+		case 0:
+		case 1:
+		case 2:
+			if (entry->size > 0) {
+				FileSectionEntry * data = &((FileSection *)(file + entry->offset))->first;
+				RelocateModels(file + entry->offset, data);
+				this->progressObjects[i] = new Progress;
+				this->progressObjects[i]->flags &= ~0x40;
+				this->progressObjects[i]->flags |= 0x40;
+				this->progressObjects[i]->Create(g_pMGameGLInterface, g_drawFactory, (ProgressNode *)data);
+				this->progressObjects[i]->flags &= ~1;
+				this->progressObjects[i]->flags &= ~8;
+			} else {
+				this->progressObjects[i] = NULL;
+			}
+			break;
+		case 3: {
+			UINT size = entry->size;
+			if (size > 0) {
+				this->progressTable = operator new(size);
+				memcpy(this->progressTable, file + entry->offset, size);
+				RelocateEntries(this->progressTable);
+			} else {
+				this->progressTable = NULL;
+			}
+		}
+		}
+	}
+}
+
+// Address: 0x00033A80
+// Status: matching
+// Reader of the Progress file.
+BOOL FileManager::readProgress() {
+	char path[256];
+	switch (this->progressReadStatus) {
+	case 0:
+		if (this->progressRead != 0) {
+			return TRUE;
+		}
+		wsprintf(path, "A:\\Media\\Progress\\Progress.dat");
+		if (!this->BeginReadFromPath(path, &this->progressBuf)) {
+			return FALSE;
+		}
+		this->progressReadStatus = 1;
+	case 1:
+		if (!this->CacheHeldFile()) {
+			return FALSE;
+		}
+		this->BuildProgressObjects(this->progressBuf);
+		VirtualFree(this->progressBuf, 0, MEM_RELEASE);
+		this->progressBuf = NULL;
+		this->progressReadStatus = 2;
+	case 2:
+		this->progressRead = 1;
+		return TRUE;
+	}
+	return FALSE;
+}

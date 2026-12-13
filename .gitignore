@@ -1,2 +1,3 @@
 build/
-jet2/
+jet2/src/XDK/
+.jet2-cache/
