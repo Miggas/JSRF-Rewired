@@ -694,10 +694,10 @@ void CEffectModel::DrawType0Or1() {
 // The draw of the type 2: the models 0x7C, 0x68, 0x60 and 0x64 in this order, each in its
 // own matrix; the model 0x60 is also drawn with a push towards the camera (the glow).
 #ifdef JSRF_PORT
-// port: the layers of a type 2 effect (the race's FINAL LAP banner, CLEARED) are set apart by depth
-// biases (-25, -25.5, -26). The port's renderer orders far draws by 1/w, which drops the bias, so
-// the layers tied and the last drawn, the dark one, came out on top; while they are drawn the
-// renderer keeps the title's own z, which the bias moves, as the console does.
+// port: a type 2 effect (the race's FINAL LAP banner, CLEARED) is a model whose parts lie a step or
+// two of depth apart: the letters' face just in front of a black backing drawn after it. The port's
+// renderer rounded them together and the backing came out on top (the letters dark, right only
+// while fading in, drawn see-through); while it is drawn the renderer keeps the title's exact depth.
 // p144, diagnostic: the banner's draws marked in the draw log, which starts by itself the first
 // time a race's banner is fully shown
 static void PortBannerNote(const char * what, CEffectModel * e) {

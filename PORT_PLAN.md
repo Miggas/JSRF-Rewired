@@ -819,3 +819,14 @@ Changes inside `port/jet2/` (all marked `// port:`):
   inputs and output, the final combiner (fog, specular) and constant c[1]; the banner's notes add
   `alphaOverride`. The log also starts by itself once while the banner fades in (400 draws), and
   once fully shown (400). To be removed.
+- (2026-12-13) p145's run, the cause: the banner's three parts are flat colours (c[1]): dark teal
+  (0, 0.27, 0.23), the letters' face yellow-green (0.59, 1, 0.18) and a black backing (part 2,
+  drawn last), a step or two of depth behind the face. At the banner's depth (z about 0.18 of the
+  range, view z 1220 with the bias -25) p143's band 3 (1 - z/2) rounds them together, and before it
+  the 1/w band did too, so the backing won; fading in (alpha 0.35 to 0.85, kept at 0.85 once shown:
+  the game's own `alphaOverride`, not reset for kind 0x2C) it is see-through and the face shows. The
+  "shadow on top" was the backing.
+- (2026-12-13) p146: while `DrawType2` draws, the renderer keeps the title's exact depth, as on menu
+  screens (`bg_far` 2: (zmax - z) / zmax over the whole range, vertex programs in the exact
+  variant); band 3 removed. The banner stays in front of the world (its depth, about 0.82, is above
+  the far band's 0.5). The p144/p145 diagnostics stay until it is confirmed.
