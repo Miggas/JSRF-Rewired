@@ -521,6 +521,14 @@ Changes inside `port/jet2/` (all marked `// port:`):
   now a MASM unit in Jet2; `src/folded.c` regenerated (42 names); `fold.h`'s stand-ins build to
   nothing in the port; FRNG's constructor and `CMiniport::ReserveInstMem` stay out of line, as VC7
   compiled them; the new jump and spare blend curve tables are 16-byte aligned.
+- (2026-12-13) A character in shade with a piece lit (an arm, while the speed marks were up; in
+  earlier builds too). The F9 log: characters write the stencil; the second shadow pass's volumes
+  (stencil only) and its darkening quad come after them. The see-through fix held a character
+  piece back and drew it at the darkening quad (screen space), after the volumes, so it wrote over
+  their stencil count. `RECOMP_SEETHRU=0` and `RECOMP_SEETHRU_TINT=0` both put it right.
+- (2026-12-13) p115: the renderer draws the held pieces before a stencil-only draw (stencil test and
+  writes, a stencil op other than keep, no depth writes, colour masked or blended zero/one), as it
+  already did before effects and overlays (`see_before`, nv2a_render.c).
 
 ## Next
 
