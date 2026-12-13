@@ -103,6 +103,10 @@ void PoseTreeAdded(ProgressMesh * root, Motion * dst, int frame, Motion * a, flo
 void MoveCollisionTree(CollisionBone * root, Motion * anim, float time);
 // Draws a mesh tree with an animation (kind selects the mesh function)
 void DrawAnimated(Progress * drawer, ProgressMesh * root, Motion * anim, float time, int kind);
+#ifdef JSRF_PORT
+extern void (*g_portMeshAdjust)(ProgressMesh * mesh);   // port: see KeyframeAnimation.cpp
+void PortVisitAnimated(ProgressMesh * root, Motion * anim, float time, void (*fn)(ProgressMesh *, void *), void * ctx);
+#endif
 
 void operator_delete_wrapper(void * ptr);
 

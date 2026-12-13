@@ -737,3 +737,11 @@ Changes inside `port/jet2/` (all marked `// port:`):
   scale changes (`_11` = 640 / W for more across, 1 when stretched; `_22` from the 640 layout's
   width). The culling sides take the tangent across (`PortTangentAcross`), the focal length the
   640 layout's.
+  Tested: the layers in order again (title, loading, save menu). The title's radio, logo and
+  copyright lines came out stretched with the bars: they are all parts of the one animation.
+- (2026-12-13) p135: the title animation drawn with the normal wide view; only the parts whose
+  bounding sphere rests outside the 4:3 view at its last frame (the bars) have their view x spread
+  by W/640, the whole time, so they cross the wide screen and rest past its edges
+  (`CTitleScreen::DrawAnimationStretched`). `DrawMeshTreeAtKeys` gains a per-node hook
+  (`g_portMeshAdjust`) and `PortVisitAnimated` walks the tree at a frame without drawing
+  (KeyframeAnimation.cpp). The log says how many parts were found.

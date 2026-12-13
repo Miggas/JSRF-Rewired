@@ -825,6 +825,11 @@ void DrawMeshTreeAtKeys(Progress * drawer, ProgressMesh * mesh, AnimCursor * cur
 			ScaleCoord(&v.x);
 		}
 		TranslateTransformed(mesh->nodeMatrix.m);
+#ifdef JSRF_PORT
+		if (g_portMeshAdjust != NULL) {
+			g_portMeshAdjust(mesh);   // port: a caller's change to the node's matrix
+		}
+#endif
 		StoreMatrix(drawer->matrices[mesh->matrix].m);
 		if (mesh->entry != 0) {
 			g_meshDrawFuncs[cursor->kind](drawer, mesh);
@@ -836,6 +841,60 @@ void DrawMeshTreeAtKeys(Progress * drawer, ProgressMesh * mesh, AnimCursor * cur
 		PopMatrix();
 	}
 }
+
+#ifdef JSRF_PORT
+// port: called for each node DrawMeshTreeAtKeys draws, with its matrix current, before it is drawn
+void (*g_portMeshAdjust)(ProgressMesh * mesh);
+
+// port: the same walk as DrawMeshTreeAtKeys, drawing nothing: fn sees each node with its matrix
+// current (the title screen finds where its parts come to rest: CTitleScreen.cpp)
+static void PortVisitTree(ProgressMesh * mesh, AnimCursor * cursor, void (*fn)(ProgressMesh *, void *), void * ctx) {
+	for (; mesh != NULL; mesh = mesh->sibling) {
+		D3DVECTOR * translation = cursor->keys->arrays.translation;
+		AngleTriple * rotation = cursor->keys->arrays.rotation;
+		D3DVECTOR * scale = cursor->keys->arrays.scale;
+		PushMatrix();
+		SetTranslateTransformedCoord(mesh->nodeMatrix.m);
+		if (cursor->keys->channels & eANIMCHANNEL_TRANSLATION) {
+			D3DVECTOR v;
+			vSubScaleAdd(&v, &translation[cursor->from], &translation[cursor->to], cursor->t);
+			SetTranslateTransformedCoord(&v.x);
+		}
+		if (cursor->keys->channels & eANIMCHANNEL_ROTATION) {
+			int angles[3];
+			BlendAngles(angles, &rotation[cursor->from], &rotation[cursor->to], cursor->t, cursor->from > cursor->to);
+			RotateCoord(angles, 0);
+		}
+		if (cursor->keys->channels & eANIMCHANNEL_SCALE) {
+			D3DVECTOR v;
+			vSubScaleAdd(&v, &scale[cursor->from], &scale[cursor->to], cursor->t);
+			ScaleCoord(&v.x);
+		}
+		TranslateTransformed(mesh->nodeMatrix.m);
+		fn(mesh, ctx);
+		cursor->keys += 1;
+		if (mesh->child != NULL) {
+			PortVisitTree(mesh->child, cursor, fn, ctx);
+		}
+		PopMatrix();
+	}
+}
+
+void PortVisitAnimated(ProgressMesh * root, Motion * anim, float time, void (*fn)(ProgressMesh *, void *), void * ctx) {
+	AnimCursor cursor;
+	int from = rint((float)floor(time));
+	int to = rint((float)ceil(time));
+	if (to >= anim->frames) {
+		to = 0;
+	}
+	cursor.keys = anim->keys;
+	cursor.from = from;
+	cursor.to = to;
+	cursor.t = time - (float)from;
+	cursor.kind = 0;
+	PortVisitTree(root, &cursor, fn, ctx);
+}
+#endif
 
 // Address: 0x0005EAF0
 // Status: matching

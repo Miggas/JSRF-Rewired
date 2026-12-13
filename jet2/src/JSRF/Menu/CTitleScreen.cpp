@@ -15,6 +15,7 @@ DrawMenuItems.
 #include "CTitleScreen.hpp"
 #ifdef JSRF_PORT
 #include "port_screen.h"   // port: a screen wider than 640 (host/screen.cpp)
+#include "../Core/KeyframeAnimation.hpp"
 #endif
 #include "../Sound/CTrtADXStreamManagerXbox.hpp"
 #include "../Event/CFadeManager.hpp"
@@ -396,16 +397,61 @@ void CTitleScreen::DrawAnimationAtStart() {
 }
 
 #ifdef JSRF_PORT
-// port: the title animation (the black bars sweeping across, resting just past the picture's
-// edges) drawn with the 4:3 view stretched across the wide screen, so the bars cross all of it and
-// rest past its edges at any width; the rest of the title keeps its shape (host/screen.cpp)
-// (only the projection is set again: SetView's LookAt multiplies into the current matrix)
+// port: the title animation on a wide screen. Its black bars sweep across and come to rest just
+// past the 4:3 picture's edges, inside a wider one; the radio, the logo and the lines under it
+// rest inside it. The parts resting outside the 4:3 view are found once, from the animation's last
+// frame, and drawn with their x spread across the wide screen the whole time, so the bars cross
+// all of it and rest past its edges at any width; the other parts keep their shape.
+extern "C" void port_log(const char * fmt, ...);
+static ProgressMesh * g_titleWideParts[64];
+static int g_titleWidePartCount = -1;
+static float g_titleWide = 1.0f;
+
+// (each part's bounding sphere's centre, in view space, against the projection's 4:3 tangent)
+static void FindWideParts(ProgressMesh * mesh, void *) {
+	float m[16], p[16];
+	StoreMatrix(m);
+	g_pMGameGLInterface->getTransform(1, (D3DMATRIX *)p, 0);
+	const D3DVECTOR4 & s = mesh->sphere;
+	float x = s.x * m[0] + s.y * m[4] + s.z * m[8] + m[12];
+	float z = s.x * m[2] + s.y * m[6] + s.z * m[10] + m[14];
+	if (z > 0.0f && (x > z * p[11] || -x > z * p[11]) && g_titleWidePartCount < 64)
+		g_titleWideParts[g_titleWidePartCount++] = mesh;
+}
+
+static void SpreadWideParts(ProgressMesh * mesh) {
+	for (int i = 0; i < g_titleWidePartCount; i++) {
+		if (g_titleWideParts[i] == mesh) {
+			float m[16];
+			StoreMatrix(m);
+			m[0] *= g_titleWide;   // view x, of the part and what hangs from it
+			m[4] *= g_titleWide;
+			m[8] *= g_titleWide;
+			m[12] *= g_titleWide;
+			LoadMatrix(m);
+			return;
+		}
+	}
+}
+
 void CTitleScreen::DrawAnimationStretched(Motion * anim, float frame) {
-	port_screen_stretch(1);
-	g_pMGameGLInterface->SetProjection(0xB6, 1.0f, 4000.0f);
-	this->titleSprites->sprites[3]->Draw(anim, frame);
-	port_screen_stretch(0);
-	g_pMGameGLInterface->SetProjection(0xB6, 1.0f, 4000.0f);
+	Progress * sprite = this->titleSprites->sprites[3];
+	g_titleWide = (float)port_screen_width() / 640.0f;
+	if (anim == NULL || g_titleWide == 1.0f) {
+		sprite->Draw(anim, frame);
+		return;
+	}
+	if (g_titleWidePartCount < 0) {
+		g_titleWidePartCount = 0;
+		PushMatrix();
+		PortVisitAnimated(sprite->meshes, anim, (float)anim->frames - 1.0f, FindWideParts, NULL);
+		PopMatrix();
+		port_log("title: %d of the animation's parts rest outside the 4:3 view, spread across the screen\n",
+		         g_titleWidePartCount);
+	}
+	g_portMeshAdjust = SpreadWideParts;
+	sprite->Draw(anim, frame);
+	g_portMeshAdjust = NULL;
 }
 #endif
 
