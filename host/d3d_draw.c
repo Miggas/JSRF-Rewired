@@ -292,7 +292,7 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     st.surf_host = (uint8_t *)gm + st.surf_va;
     st.zdirect_off = 0;
     st.screen_space = d->mode == 3;          /* positions already on the screen: drawn flat */
-    d3dn_wide(d, &st);                       /* widescreen (d3d_wide.c) */
+    d3dn_wide(d, &st, idx, n);               /* widescreen (d3d_wide.c) */
     memset(&vs, 0, sizeof vs);
     vs.mode = d->mode == 3 ? RD_VS_PROGRAM : d->mode;
     vs.present = present;

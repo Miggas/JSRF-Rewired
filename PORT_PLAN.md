@@ -656,3 +656,11 @@ Changes inside `port/jet2/` (all marked `// port:`):
   view volume's left and right sides opened to tan(fov/2) / k (`port_wide_k`,
   `include/port_wide.h`). Known, for the next steps: the HUD in the 4:3 middle; boost's copy of the
   screen holds the 4:3 view; 4:3-only screens shown wide.
+- (2026-12-13) p123's run: shadows ended at the 4:3 edges. The darkening quad
+  (`CMGameGL::DrawScreenQuad`, Begin/End, pre-transformed, stencil-tested) was squeezed: the
+  renderer's shader no longer keeps a 2D draw's edge vertices in place (the recomp moved that
+  decision to its executor, ws_k_for).
+- (2026-12-13) p124: a flat full-screen layer is left full width (`d3d_wide.c`, `full_layer`): a 2D
+  draw of at most 6 vertices, untextured or stencil-tested, reaching both edges within 2% (a
+  triangle up to 4 widths past them), its screen x read from its vertices (pre-transformed, or
+  through the fixed-function composite).
