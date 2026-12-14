@@ -873,3 +873,8 @@ Changes inside `port/jet2/` (all marked `// port:`):
   hides them); the game makes no exception for an invisible player, so the console most likely
   cuts them at the ghost too.
 - (2026-12-13) p151: p150 reverted; an invisible player is drawn as the game draws it.
+- (2026-12-14) **Known, left as the game draws it:** in versus an invisible player (a faded ghost)
+  still hides the sun's light rays behind it, as a solid one does (it writes depth; the lens flare
+  is depth-tested). Most likely the same on the console, not checked there. If it is to change:
+  draw an invisible player after the lens flare (keeps its outline right; p150's no-depth way made
+  it black). Not to be taken up until the console's look is known.
