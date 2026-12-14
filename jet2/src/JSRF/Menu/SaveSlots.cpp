@@ -7,6 +7,7 @@ scalar deleting destructor (slot 0).
 
 #ifdef JSRF_PORT
 #include "port_screen.h"
+#include "../Hud/PortHud.hpp"
 #endif
 #include "SaveSlots.hpp"
 #include "../Files/Files.hpp"
@@ -122,7 +123,7 @@ void CSaveSlots::Exec0Default() {
 // and minutes), or the first message of the screen for an empty one.
 void CSaveSlots::DrawListDefault(unsigned phase) {
 #ifdef JSRF_PORT
-	port_screen_row_fill(1);   // port: the save and load menu, made for 4:3: its sides filled (host/screen.cpp)
+	port_screen_row_fill(0);   // port: the save and load menu, laid out for the wide screen: its sides its own (PortWide.cpp)
 #endif
 	CSaveMenu * menu = (CSaveMenu *)g_lpActMan->GetAction(eACTID_SAVEMENU);
 	if (menu == NULL) {
@@ -146,10 +147,18 @@ void CSaveSlots::DrawListDefault(unsigned phase) {
 		g_lightStack.SetPart(&light);
 		g_lightStack.ApplyPartLights(FALSE);
 		if (this->background) {
+#ifdef JSRF_PORT
+			PortDrawWide(this->background, this->backgroundAnim, this->backgroundFrame, "the save and load menu");
+#else
 			this->background->Draw(this->backgroundAnim, this->backgroundFrame);
+#endif
 		}
 		if (this->headerSprite) {
+#ifdef JSRF_PORT
+			PortDrawWide(this->headerSprite, this->headerAnim, this->headerFrame, "the save and load menu's header");
+#else
 			this->headerSprite->Draw(this->headerAnim, this->headerFrame);
+#endif
 		}
 		if (this->modeTitle) {
 			PushMatrix();

@@ -8,6 +8,7 @@ DrawListDefault 0x0011CF10.
 
 #ifdef JSRF_PORT
 #include "port_screen.h"
+#include "../Hud/PortHud.hpp"
 #endif
 #include <string.h>
 #include "OptionsPage.hpp"
@@ -101,7 +102,7 @@ COptionsPage::COptionsPage(CActBase * lpParent, eACTID ActID, eACTFLAG ActFlag) 
 // Status: matching
 void COptionsPage::DrawListDefault(unsigned pass) {
 #ifdef JSRF_PORT
-	port_screen_row_fill(1);   // port: the options menu, made for 4:3: its sides filled (host/screen.cpp)
+	port_screen_row_fill(0);   // port: the options menu, laid out for the wide screen: its sides its own (PortWide.cpp)
 #endif
 	switch (pass) {
 	case 0:
@@ -120,7 +121,11 @@ void COptionsPage::DrawListDefault(unsigned pass) {
 		g_lightStack.SetPart(&light);
 		g_lightStack.ApplyPartLights(FALSE);
 		if (this->frame != NULL) {
+#ifdef JSRF_PORT
+			PortDrawWide(this->frame, this->anim, this->animFrame, "the options menu");
+#else
 			this->frame->Draw(this->anim, this->animFrame);
+#endif
 		}
 		if (this->background != NULL) {
 			PushMatrix();

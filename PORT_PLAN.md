@@ -897,3 +897,17 @@ Changes inside `port/jet2/` (all marked `// port:`):
   (`port_screen_row_fill(0)`, which wins); at the flip the renderer takes the frame's answer
   (`ws_fill_latch`, host/screen.cpp: 640 / W when filled) and fills the sides row by row. The four
   of (b) are filled for now; laying them out wide is the next step.
+- (2026-12-14) p152's run: the fill looks bad: the save/load and Roboy's menus' bars sweep along the
+  top, and where they cross the 4:3 edge the fill carried them out to the corner, which blinked. (The
+  recomp kept such strips off the fill's columns with a per-draw cut worked out on the CPU,
+  `ws_cut_for`.) Wanted instead: menus actually laid out wide, not edges carried outwards.
+- (2026-12-14) p153: menus laid out wide at source, as the title (p135-p138). `PortDrawWide`
+  (JSRF/Menu/PortWide.cpp, declared in JSRF/Hud/PortHud.hpp) draws a menu's framing animation with
+  its large parts (leaf parts with a bounding radius at least half the largest: background, panels,
+  the sweeping bars) spread across the screen (view x times W / 640); the menu's buttons, slots and
+  text stay in the middle. The sets of parts are found once per loaded animation and logged
+  (`wide menu: ...`, each part's radius, * spread). Used for the save/load menu (`CSaveSlots`: its
+  background and header; `CSaveFileMenu`), Roboy's garage, system, options, practice and test run
+  menus and the music menu; they report their sides as their own (`port_screen_row_fill(0)`). The
+  others keep p152's fill for now (the map, notebook, start-menu and garage character selects,
+  battle start menu, graffiti menu, test run course screen).

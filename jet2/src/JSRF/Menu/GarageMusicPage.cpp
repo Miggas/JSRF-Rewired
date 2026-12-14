@@ -9,6 +9,7 @@ destructor (slot 0) and DrawListDefault (slot 3).
 
 #ifdef JSRF_PORT
 #include "port_screen.h"
+#include "../Hud/PortHud.hpp"
 #endif
 #include "GarageMusicPage.hpp"
 #include "../Sound/CTrtADXStreamManagerXbox.hpp"
@@ -70,7 +71,7 @@ CGarageMusicPage::CGarageMusicPage(CActBase * lpParent, eACTID ActID, eACTFLAG A
 // credit, and the title and credit of the song that plays, without their line breaks.
 void CGarageMusicPage::DrawListDefault(unsigned phase) {
 #ifdef JSRF_PORT
-	port_screen_row_fill(1);   // port: the music menu, made for 4:3: its sides filled (host/screen.cpp)
+	port_screen_row_fill(0);   // port: the music menu, laid out for the wide screen: its sides its own (PortWide.cpp)
 #endif
 	CRoboyMenuFull * menu = (CRoboyMenuFull *)g_lpActMan->GetAction(eACTID_ROBOYMENUFULL);
 	switch (phase) {
@@ -93,7 +94,11 @@ void CGarageMusicPage::DrawListDefault(unsigned phase) {
 		PushIdentityMatrix();
 		SetTranslateTransformedCoord(&this->position.x);
 		if (this->animSprite_MAYBE) {
+#ifdef JSRF_PORT
+			PortDrawWide(this->animSprite_MAYBE, this->animSpriteAnim_MAYBE, this->animSpriteFrame_MAYBE, "the music menu");
+#else
 			this->animSprite_MAYBE->Draw(this->animSpriteAnim_MAYBE, this->animSpriteFrame_MAYBE);
+#endif
 		}
 		if (this->staticSprite_MAYBE) {
 			this->staticSprite_MAYBE->Draw(NULL, 0.0f);

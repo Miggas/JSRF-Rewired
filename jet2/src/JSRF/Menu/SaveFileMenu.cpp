@@ -6,6 +6,10 @@ Exec0Default (slot 1), DrawListDefault (slot 3, its text loop is the second rang
 0x0011E850-0x0011E8B5) and the scalar deleting destructor (slot 0).
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#include "../Hud/PortHud.hpp"
+#endif
 #include "SaveFileMenu.hpp"
 #include "../Files/Files.hpp"
 #include "../Files/Language.hpp"
@@ -133,6 +137,9 @@ void CSaveFileMenu::Exec0Default() {
 // character is read through the header and both pointers are taken from it inside the guard of the do loop: a
 // pointer copied from the other is folded into it.
 void CSaveFileMenu::DrawListDefault(unsigned phase) {
+#ifdef JSRF_PORT
+	port_screen_row_fill(0);   // port: laid out for the wide screen: its sides its own (PortWide.cpp)
+#endif
 	CSaveMenu * menu = (CSaveMenu *)g_lpActMan->GetAction(eACTID_SAVEMENU);
 	if (menu == NULL) {
 		return;
@@ -154,7 +161,11 @@ void CSaveFileMenu::DrawListDefault(unsigned phase) {
 		g_lightStack.SetPart(&light);
 		g_lightStack.ApplyPartLights(FALSE);
 		if (this->background) {
+#ifdef JSRF_PORT
+			PortDrawWide(this->background, this->backgroundAnim, this->frame, "the save file menu");
+#else
 			this->background->Draw(this->backgroundAnim, this->frame);
+#endif
 		}
 		if (this->modeTitle) {
 			PushMatrix();

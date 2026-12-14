@@ -7,6 +7,7 @@ DrawListDefault (slot 3).
 
 #ifdef JSRF_PORT
 #include "port_screen.h"
+#include "../Hud/PortHud.hpp"
 #endif
 #include "CSaveSettingsPage_MAYBE.hpp"
 #include "../Files/Files.hpp"
@@ -73,7 +74,7 @@ CSaveSettingsPage_MAYBE::CSaveSettingsPage_MAYBE(CActBase * lpParent, eACTID Act
 // of the menu on, and the hint text of the selected page; pass 7 only resets the depth offset.
 void CSaveSettingsPage_MAYBE::DrawListDefault(unsigned phase) {
 #ifdef JSRF_PORT
-	port_screen_row_fill(1);   // port: Roboy's system menu, made for 4:3: its sides filled (host/screen.cpp)
+	port_screen_row_fill(0);   // port: Roboy's system menu, laid out for the wide screen: its sides its own (PortWide.cpp)
 #endif
 	switch (phase) {
 	case 0:
@@ -97,7 +98,11 @@ void CSaveSettingsPage_MAYBE::DrawListDefault(unsigned phase) {
 		g_lightStack.SetPart(&light);
 		g_lightStack.ApplyPartLights(FALSE);
 		if (this->frame != NULL) {
+#ifdef JSRF_PORT
+			PortDrawWide(this->frame, this->anim, this->animFrame, "Roboy's system menu");
+#else
 			this->frame->Draw(this->anim, this->animFrame);
+#endif
 		}
 		if (this->background != NULL) {
 			PushMatrix();

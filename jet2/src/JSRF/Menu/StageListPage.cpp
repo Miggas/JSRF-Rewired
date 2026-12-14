@@ -7,6 +7,7 @@ DrawListDefault 0x0011C750. The lighting helper CSaveSettingsPage_MAYBE::DrawSpr
 
 #ifdef JSRF_PORT
 #include "port_screen.h"
+#include "../Hud/PortHud.hpp"
 #endif
 #include <string.h>
 #include "StageListPage.hpp"
@@ -73,7 +74,7 @@ CStageListPage::CStageListPage(CActBase * lpParent, eACTID ActID, eACTFLAG ActFl
 // Status: matching
 void CStageListPage::DrawListDefault(unsigned pass) {
 #ifdef JSRF_PORT
-	port_screen_row_fill(1);   // port: the test run menu, made for 4:3: its sides filled (host/screen.cpp)
+	port_screen_row_fill(0);   // port: the test run menu, laid out for the wide screen: its sides its own (PortWide.cpp)
 #endif
 	CRoboyMenuFull * menu = (CRoboyMenuFull *)g_lpActMan->GetAction(eACTID_ROBOYMENUFULL);
 	switch (pass) {
@@ -93,7 +94,11 @@ void CStageListPage::DrawListDefault(unsigned pass) {
 		g_lightStack.SetPart(&light);
 		g_lightStack.ApplyPartLights(FALSE);
 		if (this->frame != NULL) {
+#ifdef JSRF_PORT
+			PortDrawWide(this->frame, this->anim, this->animFrame, "the test run menu");
+#else
 			this->frame->Draw(this->anim, this->animFrame);
+#endif
 		}
 		if (this->background != NULL) {
 			PushMatrix();
