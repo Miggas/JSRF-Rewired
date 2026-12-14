@@ -7,6 +7,9 @@ title StripLineBreaks, the song change StartSongChange, the getter IsMovable, th
 destructor (slot 0) and DrawListDefault (slot 3).
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include "GarageMusicPage.hpp"
 #include "../Sound/CTrtADXStreamManagerXbox.hpp"
 #include "../Files/Files.hpp"
@@ -66,6 +69,9 @@ CGarageMusicPage::CGarageMusicPage(CActBase * lpParent, eACTID ActID, eACTFLAG A
 // animation), the number of the song under the cursor (right aligned at 200), its title and its
 // credit, and the title and credit of the song that plays, without their line breaks.
 void CGarageMusicPage::DrawListDefault(unsigned phase) {
+#ifdef JSRF_PORT
+	port_screen_row_fill(1);   // port: the music menu, made for 4:3: its sides filled (host/screen.cpp)
+#endif
 	CRoboyMenuFull * menu = (CRoboyMenuFull *)g_lpActMan->GetAction(eACTID_ROBOYMENUFULL);
 	switch (phase) {
 	case 0:

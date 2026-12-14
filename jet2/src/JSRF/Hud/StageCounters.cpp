@@ -2,6 +2,9 @@
 CStageCounters, 0x00113040-0x001136E0.
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include "../Mission/MissionMap.hpp"
 #include "../Files/Files.hpp"
 
@@ -88,6 +91,9 @@ void CStageCounters::Exec0CoveredPause() {
 // Status: matching
 // Draws the stage counters, the two tinted sprites for the current page and the texts.
 void CStageCounters::DrawListCoveredPause(unsigned pass) {
+#ifdef JSRF_PORT
+	port_screen_row_fill(1);   // port: the start menu in battles, made for 4:3: its sides filled (host/screen.cpp)
+#endif
     CPauseScreen * owner = (CPauseScreen *)g_lpActMan->GetAction(eACTID_PAUSESCREEN);
     switch (pass) {
     case 0:

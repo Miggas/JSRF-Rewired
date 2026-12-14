@@ -6,6 +6,9 @@ DrawListDefault 0x0011CF10.
 
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include <string.h>
 #include "OptionsPage.hpp"
 #include "../Files/Files.hpp"
@@ -97,6 +100,9 @@ COptionsPage::COptionsPage(CActBase * lpParent, eACTID ActID, eACTFLAG ActFlag) 
 // Address: 0x0011CF10
 // Status: matching
 void COptionsPage::DrawListDefault(unsigned pass) {
+#ifdef JSRF_PORT
+	port_screen_row_fill(1);   // port: the options menu, made for 4:3: its sides filled (host/screen.cpp)
+#endif
 	switch (pass) {
 	case 0:
 	case 8: {

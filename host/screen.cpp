@@ -88,6 +88,22 @@ extern "C" float __cdecl port_hud_text_x(void) { return (float)s_hudSide * (floa
 
 // The game draws across the whole wide screen (1) until it says it is done (0); the passthrough
 // program's constants follow at once
+// Screens made for 4:3 (the menus of the save slots, Roboy's garage, the map...): drawn in the middle
+// of the wide screen, with art that runs past the 4:3 edges or nothing there. While one is shown,
+// the window fills the sides row by row with the colour just inside the 4:3 edge (the recomp's row
+// fill, render/backend_gl.c rbg_row_fill). The game's code reports each such screen every frame it
+// draws; the renderer takes the frame's answer at the flip (ws_fill_latch, render.c).
+static volatile int s_rowFill, s_rowNoFill;
+extern "C" void __cdecl port_screen_row_fill(int fill) {
+	if (fill) s_rowFill = 1;
+	else s_rowNoFill = 1;
+}
+extern "C" double ws_fill_latch(void) {
+	double k = s_rowFill && !s_rowNoFill && s_width > 640u ? 640.0 / (double)s_width : 0.0;
+	s_rowFill = s_rowNoFill = 0;
+	return k;
+}
+
 extern "C" void __cdecl port_d3d_2d_refresh(void);   // XDK/D3D/vshader.cpp
 extern "C" void __cdecl port_screen_2d_full(int on) {
 	if (s_width == 640) return;

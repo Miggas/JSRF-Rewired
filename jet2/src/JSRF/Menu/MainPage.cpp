@@ -4,6 +4,9 @@ Object 0x0011BAD0 (constructor 0x0011BAD0-0x0011BC9E): the action CMainPage (vta
 
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include <string.h>
 #include "MainPage.hpp"
 #include "../Files/Files.hpp"
@@ -79,6 +82,9 @@ extern char ** g_mainPageHints[5];
 // Address: 0x0011C070
 // Status: matching
 void CMainPage::DrawListDefault(unsigned pass) {
+#ifdef JSRF_PORT
+	port_screen_row_fill(1);   // port: Roboy's garage menu, made for 4:3: its sides filled (host/screen.cpp)
+#endif
 	CRoboyMenuFull * menu = (CRoboyMenuFull *)g_lpActMan->GetAction(eACTID_ROBOYMENUFULL);
 	switch (pass) {
 	case 0:

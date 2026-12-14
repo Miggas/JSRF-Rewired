@@ -5,6 +5,9 @@ serves its constructor). Its members follow the constructor: destructor 0x0011C4
 DrawListDefault 0x0011C750. The lighting helper CSaveSettingsPage_MAYBE::DrawSpriteLit lies far behind, in a later object.
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include <string.h>
 #include "StageListPage.hpp"
 #include "../Files/Files.hpp"
@@ -69,6 +72,9 @@ CStageListPage::CStageListPage(CActBase * lpParent, eACTID ActID, eACTFLAG ActFl
 // Address: 0x0011C750
 // Status: matching
 void CStageListPage::DrawListDefault(unsigned pass) {
+#ifdef JSRF_PORT
+	port_screen_row_fill(1);   // port: the test run menu, made for 4:3: its sides filled (host/screen.cpp)
+#endif
 	CRoboyMenuFull * menu = (CRoboyMenuFull *)g_lpActMan->GetAction(eACTID_ROBOYMENUFULL);
 	switch (pass) {
 	case 0:

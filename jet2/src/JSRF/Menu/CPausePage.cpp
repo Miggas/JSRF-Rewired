@@ -3,6 +3,9 @@ Object 0x00114FD0-0x0011576D: the action CPausePage (vtable 0x001D2B68, 16 slots
 the pause menu.
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include <string.h>
 #include "CPausePage.hpp"
 #include "../Files/Files.hpp"
@@ -84,6 +87,9 @@ void CPausePage::Exec0CoveredPause() {
 // the flags is clear, its five lines. A title or a line is drawn on a sprite; when its text is
 // empty, or the flags grey it, the sprite is tinted. Phase 7 sets the draw order key.
 void CPausePage::DrawListCoveredPause(unsigned phase) {
+#ifdef JSRF_PORT
+	port_screen_row_fill(1);   // port: the GG notebook (start menu), made for 4:3: its sides filled (host/screen.cpp)
+#endif
 	g_lpActMan->GetAction(eACTID_UNKNOWN_0x1167);
 	switch (phase) {
 	case 0:

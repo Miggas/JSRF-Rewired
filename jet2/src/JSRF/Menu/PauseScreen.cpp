@@ -5,6 +5,9 @@ helpers and input handlers, its creator SpawnMenuFromFlags and two globals
 
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include <string.h>
 #include "PauseScreen.hpp"
 #include "../Event/CFadeManager.hpp"
@@ -154,6 +157,7 @@ void CPauseScreen::Exec0Default() {
 void CPauseScreen::DrawListCoveredPause(unsigned) {
 #ifdef JSRF_PORT
 	port_menu_screen();
+	port_screen_row_fill(1);   // port: the menu frame (the garage and start menus), made for 4:3: its sides filled (host/screen.cpp)
 #endif
 	D3DRECT viewport = { 0, 0, 640, 480 };
 	g_pMGameGLInterface->SetDepthBias(0);

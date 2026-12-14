@@ -13,6 +13,9 @@ out first, then the constructor, the scalar deleting destructor and the handler,
 Exec0Default a pass later.
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include "CCharacterSelectOverlay.hpp"
 #include "../Event/CFadeManager.hpp"
 #include "../Files/Files.hpp"
@@ -304,6 +307,7 @@ void CCharacterSelectOverlay::State3() {
 void CCharacterSelectOverlay::DrawListDefault(unsigned phase) {
 #ifdef JSRF_PORT
 	port_menu_screen();
+	port_screen_row_fill(1);   // port: the garage's character select, made for 4:3: its sides filled (host/screen.cpp)
 #endif
 	switch (phase) {
 	case 0:

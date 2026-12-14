@@ -8,6 +8,9 @@ CGraffitiTagSelect (0x1DE4) and CGraffitiTagBoard (0x1DE5); state 4 waits on the
 page, 6 and 7 wait for it to finish.
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include "GraffitiMenu.hpp"
 #include "../Event/CFadeManager.hpp"
 #include "../Core/CTextureSlots.hpp"
@@ -348,6 +351,9 @@ int CGraffitiMenu::GetStickY() {
 // the page under the cursor (9, 10 or 11) pops out while g_wallPopTime falls from 0.5 and is
 // tinted towards cyan by g_wallTint; wall 7 plays the motion 3. Then the name of the page.
 void CGraffitiMenu::DrawListDefault(unsigned phase) {
+#ifdef JSRF_PORT
+	port_screen_row_fill(1);   // port: the garage's graffiti menu, made for 4:3: its sides filled (host/screen.cpp)
+#endif
 	int i;
 	DWORD material;
 	g_lpActMan->GetAction(eACTID_GRAFFITIEDITOR);

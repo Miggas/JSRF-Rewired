@@ -6,6 +6,9 @@ IsStageComplete (jump table 0x0011A88C and byte table 0x0011A898 after it), the 
 0x0018A023) and the scalar deleting destructor (slot 0).
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include "StageScores.hpp"
 #include "../Files/Files.hpp"
 #include "../Sound/TrtSoundXbox.hpp"
@@ -184,6 +187,9 @@ void CStageScores::Exec0Default() {
 // Status: matching
 // Draws the preview sprite of the stage, its name (right-aligned at 580) and the text below.
 void CStageScores::DrawListDefault(unsigned phase) {
+#ifdef JSRF_PORT
+	port_screen_row_fill(1);   // port: the test run's course screen, made for 4:3: its sides filled (host/screen.cpp)
+#endif
 	CRoboyMenuFull * menu = (CRoboyMenuFull *)g_lpActMan->GetAction(eACTID_ROBOYMENUFULL);
 	switch (phase) {
 	case 0:

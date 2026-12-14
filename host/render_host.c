@@ -10,7 +10,6 @@
 /* the recomp's widescreen squeeze: none (the game's screen is as wide as shown: host/screen.cpp),
    and no filled sides */
 double ws_squeeze_k(void) { return 1.0; }
-double ws_fill_latch(void) { return 0.0; }
 
 /* guest memory */
 ptrdiff_t xbox_GetMemoryOffset(void) { return 0; }

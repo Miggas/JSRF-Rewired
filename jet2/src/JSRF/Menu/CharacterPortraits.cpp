@@ -4,6 +4,9 @@ CCharacterPortraits and CScrollingText of the mission menu, then the ADX stream 
 CTrtADXStreamManagerXbox with the music and voice-line helpers around it.
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include "CharacterPortraits.hpp"
 #include "../Files/Files.hpp"
 #include "../Files/Language.hpp"
@@ -120,6 +123,9 @@ void CCharacterPortraits::Exec0CoveredPause() {
 // Draws the menu portraits and their character labels. The width of the label is measured with the id
 // written inline.
 void CCharacterPortraits::DrawListCoveredPause(unsigned pass) {
+#ifdef JSRF_PORT
+	port_screen_row_fill(1);   // port: the start menu's character select, made for 4:3: its sides filled (host/screen.cpp)
+#endif
 	CPauseScreen * menu = (CPauseScreen *)g_lpActMan->GetAction(eACTID_PAUSESCREEN);
 	switch (pass) {
 	case 0:

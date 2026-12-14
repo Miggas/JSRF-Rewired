@@ -2,6 +2,9 @@
 CMissionMap, CSoulCounters, 0x00112110-0x00113020.
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include "../Mission/MissionMap.hpp"
 #include "../Files/Files.hpp"
 
@@ -241,6 +244,9 @@ void CSoulCounters::Exec0CoveredPause() {
 // Status: matching
 // Draws the soul counters, the stage sprites tinted by the page, and the texts.
 void CSoulCounters::DrawListCoveredPause(unsigned pass) {
+#ifdef JSRF_PORT
+	port_screen_row_fill(1);   // port: the map screen, made for 4:3: its sides filled (host/screen.cpp)
+#endif
     CPauseScreen * owner = (CPauseScreen *)g_lpActMan->GetAction(eACTID_PAUSESCREEN);
     switch (pass) {
     case 0:

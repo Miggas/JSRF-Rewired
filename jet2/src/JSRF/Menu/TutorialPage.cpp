@@ -5,6 +5,9 @@ serves its constructor), constructor to DrawListDefault: destructor 0x0011D420, 
 DrawListDefault 0x0011D740.
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include <string.h>
 #include "TutorialPage.hpp"
 #include "../Files/Files.hpp"
@@ -74,6 +77,9 @@ CTutorialPage::CTutorialPage(CActBase * parent, eACTID index, UINT bitfieldValue
 // Address: 0x0011D740
 // Status: matching
 void CTutorialPage::DrawListDefault(unsigned pass) {
+#ifdef JSRF_PORT
+	port_screen_row_fill(1);   // port: the practice menu, made for 4:3: its sides filled (host/screen.cpp)
+#endif
 	CRoboyMenuFull * menu = (CRoboyMenuFull *)g_lpActMan->GetAction(eACTID_ROBOYMENUFULL);
 	switch (pass) {
 	case 0:

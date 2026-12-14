@@ -5,6 +5,9 @@ vtable and a jump to the base destructor), Exec0Default (slot 1), DrawListDefaul
 scalar deleting destructor (slot 0).
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include "SaveSlots.hpp"
 #include "../Files/Files.hpp"
 #include "../Files/Language.hpp"
@@ -118,6 +121,9 @@ void CSaveSlots::Exec0Default() {
 // unused one dimmer still) and beside each a used slot's chapter and play time (hours, capped at 99,
 // and minutes), or the first message of the screen for an empty one.
 void CSaveSlots::DrawListDefault(unsigned phase) {
+#ifdef JSRF_PORT
+	port_screen_row_fill(1);   // port: the save and load menu, made for 4:3: its sides filled (host/screen.cpp)
+#endif
 	CSaveMenu * menu = (CSaveMenu *)g_lpActMan->GetAction(eACTID_SAVEMENU);
 	if (menu == NULL) {
 		return;

@@ -16,6 +16,9 @@ void __cdecl port_race_hud_drawn(void);      /* the race HUD (lap count) drew */
 int __cdecl port_race_hud_recent(void);      /* ... within the last half second */
 void __cdecl port_screen_copy_next(void);  /* the next viewport set on a texture copies the screen:
                                                 its view as wide as the screen's */
+void __cdecl port_screen_row_fill(int fill); /* a screen made for 4:3 shown this frame: 1 its sides
+                                                filled row by row from the 4:3 edge; 0 not filled,
+                                                something wide is drawn there (wins) */
 void __cdecl port_screen_stretch(int on);   /* 1: projections set now keep the 4:3 view, stretched
                                                 across the screen (MUSASHI/DeviceLights.cpp) */
 #ifdef __cplusplus

@@ -5,6 +5,9 @@ DrawListDefault (slot 3).
 
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include "CSaveSettingsPage_MAYBE.hpp"
 #include "../Files/Files.hpp"
 #include "../Files/Language.hpp"
@@ -69,6 +72,9 @@ CSaveSettingsPage_MAYBE::CSaveSettingsPage_MAYBE(CActBase * lpParent, eACTID Act
 // Draws the background, the frame and the two sprites, the selected one pulsing and lit, with the lighting
 // of the menu on, and the hint text of the selected page; pass 7 only resets the depth offset.
 void CSaveSettingsPage_MAYBE::DrawListDefault(unsigned phase) {
+#ifdef JSRF_PORT
+	port_screen_row_fill(1);   // port: Roboy's system menu, made for 4:3: its sides filled (host/screen.cpp)
+#endif
 	switch (phase) {
 	case 0:
 	case 8: {

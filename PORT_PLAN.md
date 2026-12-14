@@ -878,3 +878,22 @@ Changes inside `port/jet2/` (all marked `// port:`):
   is depth-tested). Most likely the same on the console, not checked there. If it is to change:
   draw an invisible player after the lens flare (keeps its outline right; p150's no-depth way made
   it black). Not to be taken up until the console's look is known.
+- (2026-12-14) Widescreen, the screens made for 4:3, from JSRF-Recomp's `jsrf_widescreen.c` (v209-v235):
+  there, (a) most menus were shown wide as they are, their sides filled row by row from the colour
+  just inside the 4:3 edge (the renderer's row fill, kept in `render/` as `rbg_row_fill`, latched
+  per frame by `ws_fill_latch`, which the port stubbed to 0), and (b) four were laid out wide part
+  by part (by call site): the map, the GG notebook, the start menu's character select and the start
+  menu in battles (background grid and bars stretched across, buttons and their text to the edges,
+  the notebook's rows widened with their text). The recomp's addresses in Jet2: 0x11DD10
+  `CSaveSlots`, 0x11C070 `CMainPage` (Roboy), 0x11FEB0 `CSaveSettingsPage_MAYBE` (system), 0x11CF10
+  `COptionsPage`, 0x11D740 `CTutorialPage` (practice), 0x11F7D0 `CGarageMusicPage`, 0x127080
+  `CGraffitiMenu`, 0x11C750 `CStageListPage` (test run), 0x11A490 `CStageScores` (its course
+  screen), 0x1129E0 `CSoulCounters::DrawListCoveredPause` (map), 0x115030 `CPausePage` (notebook),
+  0x115A40 `CCharacterPortraits` (start menu character select), 0x1133A0 `CStageCounters` (battle
+  start menu), 0x77730 `CPauseScreen` (the menu frame start), 0x11AC50 `CCharacterSelectOverlay`
+  (the garage's character select), 0x124BD0 `CGraffitiEditor` (graffiti select's 3D scene).
+- (2026-12-14) p152, step (a) for all of them: each of those screens reports itself every frame it
+  draws (`port_screen_row_fill(1)`), graffiti select's 3D scene reports that the sides are its own
+  (`port_screen_row_fill(0)`, which wins); at the flip the renderer takes the frame's answer
+  (`ws_fill_latch`, host/screen.cpp: 640 / W when filled) and fills the sides row by row. The four
+  of (b) are filled for now; laying them out wide is the next step.

@@ -2,6 +2,9 @@
 The object after GraffitiTagEdit: the order the compiler emits GraffitiTagEdit in ends there.
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include "GraffitiTagEdit.hpp"
 #include "../Event/CFadeManager.hpp"
 #include "../Files/Files.hpp"
@@ -48,6 +51,9 @@ void CGraffitiEditor::DrawListDefault(unsigned phase) {
 	if (this->state == 0x18 || this->state == 0x19 || this->state == 0x1A || this->state == 0x16) {
 		return;
 	}
+#ifdef JSRF_PORT
+	port_screen_row_fill(0);   // port: graffiti select's 3D scene is wide: the sides not filled
+#endif
 	CGraffitiMenu * menu = (CGraffitiMenu *)g_lpActMan->GetAction(eACTID_GRAFFITIMENU);
 	D3DCOLOR colour;
 	if (menu->alpha >= 1.0f) {
