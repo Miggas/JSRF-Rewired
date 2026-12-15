@@ -1,9 +1,9 @@
 /* host/pause_menu.cpp -- the pause menu: the Back button (the keyboard's Esc or Backspace) holds
-   the game, while the player has control of the character or a cutscene plays, and offers Resume Game, Photo Mode, Settings and Quit. Up / down
-   (d-pad or left stick) picks, A takes the pick; B or Back resumes. Quit opens the quit window
-   (quit_window.cpp: Quit Game, Quit to Title, Return). Photo Mode and Settings are not made yet:
-   picking them does nothing. Opened in a scripted cutscene, Photo Mode is
-   Skip Cutscene instead: the cutscene (with its parts) ends as the hold-START skip ends it
+   the game, while the player has control of the character or a cutscene plays, and offers Resume
+   Game, Photo Mode, Settings and Quit. Up / down (d-pad or left stick) picks, A takes the pick; B
+   or Back resumes. Quit opens the quit window (quit_window.cpp: Quit Game, Quit to Title, Return).
+   Photo Mode and Settings are not made yet: picking them does nothing. Opened in a scripted
+   cutscene, Photo Mode is Skip Cutscene instead: the cutscene ends itself, its parts with it
    (host/cutscene_skip.cpp).
 
    The game says when it may open, each frame (port_pause_offer, under JSRF_PORT): CPlayerInput::

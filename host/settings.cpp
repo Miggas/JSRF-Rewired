@@ -12,8 +12,6 @@
              vsync       1: frames wait for the screen's refresh (RECOMP_GL_VSYNC)
      [sound] volume      the mix's level, 0.0-4.0 (0.5 is the recomp's default)
      [game]  skip_intro  1: the logo cards and the warning screen at start go by at once
-             quit_window 0: no quit window on L3 + R3 (RECOMP_QUIT_COMBO; quit_window.cpp)
-             hold_skip   0: holding START doesn't skip cutscenes (RECOMP_HOLD_SKIP; cutscene_skip.cpp)
              pause_menu  0: Back doesn't open the pause menu (RECOMP_PAUSE_MENU; pause_menu.cpp)
              boost_effect   new, smooth or original (RECOMP_BOOST_EFFECT; boost.cpp)
              boost_strength 0.1-1 (RECOMP_BOOST_STRENGTH)
@@ -61,10 +59,6 @@ static const char g_default[] =
 	"[game]\r\n"
 	"; 1: skip the logos and the warning screen at start (straight to the title)\r\n"
 	"skip_intro=0\r\n"
-	"; 0: clicking both sticks (L3 + R3; keyboard F + G) doesn't open the quit window\r\n"
-	"quit_window=1\r\n"
-	"; 0: holding START for a second doesn't skip a cutscene\r\n"
-	"hold_skip=1\r\n"
 	"; 0: Back (keyboard Esc) doesn't open the pause menu in a stage\r\n"
 	"pause_menu=1\r\n"
 	"; boost: new (a radial blur with speed lines, 60 fps), smooth (no effect) or original (the game's\r\n"
@@ -186,12 +180,6 @@ void host_settings_init(void) {
 		const char *e = getenv("RECOMP_SKIP_INTRO");   // as in the recomp
 		g_skipIntro = e ? e[0] == '1' : v[0] == '1';
 	}
-	AddMissing(ini, L"game", L"quit_window", L"1");
-	Get(ini, L"game", L"quit_window", L"1", v, sizeof v);
-	if (v[0] == '0') Set("RECOMP_QUIT_COMBO", "0");
-	AddMissing(ini, L"game", L"hold_skip", L"1");
-	Get(ini, L"game", L"hold_skip", L"1", v, sizeof v);
-	if (v[0] == '0') Set("RECOMP_HOLD_SKIP", "0");
 	AddMissing(ini, L"game", L"pause_menu", L"1");
 	Get(ini, L"game", L"pause_menu", L"1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_PAUSE_MENU", "0");
@@ -224,12 +212,12 @@ void host_settings_init(void) {
 	if (v[0] == '0') Set("RECOMP_DRAW_AREAS", "game");
 
 	port_log("settings: scale %s (%dx%d), full screen %s, widescreen %s, aa %s, msaa %s, anisotropic %s, vsync %s, volume %s, "
-	         "skip intro %s, quit window %s, hold START to skip %s (jsrf_port.ini)\n", getenv("RECOMP_GL_SCALE"),
+	         "skip intro %s, pause menu %s (jsrf_port.ini)\n", getenv("RECOMP_GL_SCALE"),
 	         640 * atoi(getenv("RECOMP_GL_SCALE")), 480 * atoi(getenv("RECOMP_GL_SCALE")),
 	         getenv("RECOMP_FULLSCREEN") ? "on" : "off",
 	         wide,
 	         getenv("RECOMP_GL_AA") ? getenv("RECOMP_GL_AA") : "off",
 	         getenv("RECOMP_GL_MSAA") ? getenv("RECOMP_GL_MSAA") : "1", getenv("RECOMP_GL_ANISO") ? getenv("RECOMP_GL_ANISO") : "1",
 	         getenv("RECOMP_GL_VSYNC") ? "on" : "off", getenv("RECOMP_APU_GAIN") ? getenv("RECOMP_APU_GAIN") : "0.5",
-	         g_skipIntro ? "on" : "off", getenv("RECOMP_QUIT_COMBO") ? "off" : "on", getenv("RECOMP_HOLD_SKIP") ? "off" : "on");
+	         g_skipIntro ? "on" : "off", getenv("RECOMP_PAUSE_MENU") ? "off" : "on");
 }

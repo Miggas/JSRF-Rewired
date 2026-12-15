@@ -1,6 +1,6 @@
-/* host/quit_window.cpp -- the quit window: clicking both sticks (L3 + R3; the keyboard's F + G)
-   holds the game and asks "Quit the game?": Quit Game, Quit to Title (while a stage runs) or
-   Return. Left / right (d-pad or left stick) picks, A takes the pick, B returns. As JSRF-Recomp's
+/* host/quit_window.cpp -- the quit window: the pause menu's Quit (pause_menu.cpp) asks "Quit the
+   game?" over the held game: Quit Game, Quit to Title (while a stage runs) or Return. Left / right
+   (d-pad or left stick) picks, A takes the pick, B returns. As JSRF-Recomp's
    (its v250 and v278b); written again for the port, without its list menu and photo mode.
 
    The renderer draws the window (render/overlay.h) and holds the game at the flip while it is open
@@ -14,8 +14,7 @@
    goes to its end state 0x63. The mission offers it each frame it runs (port_quit_title_offer, from
    CMission::Exec0Default under JSRF_PORT) and takes the choice there (port_quit_title_taken);
    the sequence says when that mission is a story or versus one (port_quit_title_stage, from
-   CActSequence::Exec0Default), as the title screen runs a mission behind it too.
-   [game] quit_window=0 in jsrf_port.ini (RECOMP_QUIT_COMBO=0) turns the window off. */
+   CActSequence::Exec0Default), as the title screen runs a mission behind it too. */
 #define WIN32_LEAN_AND_MEAN
 #include "pad.h"
 #include <stdlib.h>
@@ -24,14 +23,12 @@
 #include "host.h"
 
 enum { QUIT_GAME, QUIT_TITLE, QUIT_RETURN };
-static const WORD kSticks = XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB;
 
 static volatile LONG s_open;
 static volatile LONG s_sel = QUIT_RETURN;
 static volatile LONG s_titleFrames;   // flips left in which a mission ran
 static volatile LONG s_stageFrames;   // and in which the sequence was in a story or versus mission
 static volatile LONG s_titleReq;
-static int s_off = -1;
 
 // each controller port: what it had down last time, its stick's side, and whether it is kept
 // from the game until it is let go (the press that closed the window)
@@ -41,14 +38,6 @@ static signed char s_prevX[4];
 static BYTE s_block[4];
 
 static int TitleOK() { return s_titleFrames > 0 && s_stageFrames > 0; }
-
-static int Off() {
-	if (s_off < 0) {
-		const char *e = getenv("RECOMP_QUIT_COMBO");
-		s_off = e && e[0] == '0';
-	}
-	return s_off;
-}
 
 static int AnyDown(const XINPUT_GAMEPAD *g) {
 	if (g->wButtons) return 1;
@@ -132,24 +121,17 @@ void xbox_QuitDialogPoll(void) {
 // doesn't make it
 int host_stage_running(void) { return s_stageFrames > 0; }
 
-// the game's read of a port
+// the game's read of a port: after the window closes, what was down stays from the game until let go
 void host_quit_filter(DWORD port, PXINPUT_STATE state) {
-	if (port >= 4 || Off()) return;
+	if (port >= 4) return;
 	XINPUT_GAMEPAD *g = &state->Gamepad;
-	WORD b = g->wButtons, pb = s_prevButtons[port];
-	s_prevButtons[port] = b;
+	s_prevButtons[port] = g->wButtons;
 	if (s_block[port]) {
 		if (AnyDown(g)) {
 			memset(g, 0, sizeof *g);
 			return;
 		}
 		s_block[port] = 0;
-	}
-	if (!s_open && (b & kSticks) == kSticks && (pb & kSticks) != kSticks) {
-		s_block[port] = 1;
-		InterlockedExchange(&s_sel, QUIT_RETURN);
-		InterlockedExchange(&s_open, 1);
-		port_log("quit window: open (left / right, A chooses, B returns)\n");
 	}
 	if (s_open) memset(g, 0, sizeof *g);
 }

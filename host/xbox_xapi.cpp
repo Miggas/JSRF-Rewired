@@ -176,15 +176,6 @@ DWORD host_pad_read(DWORD port, PXINPUT_STATE state) {
 
 int host_pad_connected(DWORD port) { return port == 0 || PadConnected(port); }
 
-// START held on any controller (or the keyboard): the cutscene skip (cutscene_skip.cpp)
-int host_pad_start_held(void) {
-	XINPUT_STATE st;
-	for (DWORD p = 0; p < 4; p++)
-		if ((p == 0 || PadConnected(p)) && host_pad_read(p, &st) == 0 && (st.Gamepad.wButtons & XINPUT_GAMEPAD_START))
-			return 1;
-	return 0;
-}
-
 // The camera on the right stick (JSRF/Event/PortCamera.cpp): the stick (its dead zone taken out,
 // -1..1, up positive) and the left trigger as the game last read them, and the stick kept from the
 // game while the camera has it (so the game's own first-person look doesn't start)

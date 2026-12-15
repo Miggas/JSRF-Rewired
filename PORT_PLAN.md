@@ -1092,3 +1092,9 @@ Changes inside `port/jet2/` (all marked `// port:`):
   quit_window.cpp: Return picked, the A kept from it until let go), opened before the pause menu
   closes so the game stays held. Quit to Title there follows the window's own test (greyed in a
   scripted cutscene, where the mission doesn't offer it).
+- (2026-12-15) p173: the shortcuts removed now that the pause menu has them: holding START no
+  longer skips a cutscene (cutscene_skip.cpp keeps the menu's request, the parts' chaining and the
+  note; `host_pad_start_held` removed) and L3 + R3 no longer opens the quit window (opened only
+  from the pause menu; its filter only keeps a press from the game after it closes). The ini's
+  `quit_window` and `hold_skip` (RECOMP_QUIT_COMBO, RECOMP_HOLD_SKIP) are gone; an older file's
+  keys are ignored.

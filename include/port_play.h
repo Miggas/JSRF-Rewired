@@ -1,6 +1,6 @@
 /* port/include/port_play.h -- the game's code asking the port about the player's extras, under
    JSRF_PORT: the quit window's Quit to Title and its hold (host/quit_window.cpp, the hold's clock
-   in host/render_host.c) and the hold-START cutscene skip (host/cutscene_skip.cpp). */
+   in host/render_host.c) and the pause menu's cutscene skip (host/cutscene_skip.cpp). */
 #ifndef PORT_PLAY_H
 #define PORT_PLAY_H
 #ifdef __cplusplus
