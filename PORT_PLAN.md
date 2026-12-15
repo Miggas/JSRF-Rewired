@@ -924,3 +924,4 @@ Changes inside `port/jet2/` (all marked `// port:`):
   the fill's columns, every other part is kept off them (`port_screen_fill_cut`, host/screen.cpp →
   `ws_cut` in the draw's state: the renderer clips it to the 4:3 middle). `PortDrawCut` keeps a
   whole sprite off them (the save menu's header). The save/load and Roboy's menus report fill again.
+- (2026-12-15) p154 tested: the save/load menu right, as the recomp's.
