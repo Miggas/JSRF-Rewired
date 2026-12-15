@@ -1054,3 +1054,12 @@ Changes inside `port/jet2/` (all marked `// port:`):
   stays real: the crowd's shadow and detail pass (50) and near fade stay at their distances.
   Next: the stage's draw distance (the recomp's `RECOMP_DRAW_AREAS`: hops, game, all, skip/add
   lists and the area picker).
+- (2026-12-15) Draw distance, stage (the recomp's `RECOMP_DRAW_AREAS=hops`, v201c-e), only on 99th
+  Street, Highway Zero and the Skyscraper District (StageIndex 9, 12, 13), as asked: no "all" mode,
+  skip/add lists or area picker. p167: `CMission::TearDown` tells `port_stage_made(StageIndex(...))`
+  (host/draw_distance.cpp); `CStage::DrawListDefault` widens `g_stageRegions.visible` twice by the
+  regions' visible lists for phases 0, 1 and 7 (static, transparent, sorted; own-matrix left to the
+  game, as the recomp's pass mask 11) and puts the game's set back after (`PortWideRegions`).
+  `StageBin::DrawStatic`'s backdrop layers go to the far plane there (`port_depth_backdrop`,
+  bg_far 1 in the renderer, the recomp's v200d/e). `[draw distance] stage=0`
+  (`RECOMP_DRAW_AREAS=game`) turns it off.

@@ -7,6 +7,11 @@ constructor.
 
 #include "CStage.hpp"
 #include "CStageRegions.hpp"
+#ifdef JSRF_PORT
+#include <string.h>
+#include "port_play.h"     // port: the stage's pop-in fix (host/draw_distance.cpp)
+#include "../Mission/RacePathManager.hpp"
+#endif
 
 UINT getMissionFlags5Inverted();
 
@@ -60,10 +65,58 @@ inline void CStage::DrawListFreezeCam(unsigned phase) {
 #ifdef JSRF_PORT
 // port: the native path keeps additive layers' depth writes off in the map's passes (d3d_state.c)
 extern "C" void __cdecl port_native_map_pass(int on);
+
+// port: the stage's pop-in fix (host/draw_distance.cpp). For the length of a map pass, the regions
+// it draws are the game's set widened port_stage_hops() times by the lists of the regions in it,
+// then the game's set is put back: collision, objects and lights keep it. The static, transparent
+// and sorted objects' passes (the backdrop-like objects with their own matrix are left to the game)
+struct PortWideRegions {
+	DWORD kept[8];
+	BOOL  on;
+	explicit PortWideRegions(BOOL pass) : on(FALSE) {
+		int hops = pass ? port_stage_hops() : 0;
+		StageVisuals * visuals = g_stageRegions.visuals;
+		if (hops == 0 || visuals == NULL) {
+			return;
+		}
+		UINT n = visuals->count < 256 ? visuals->count : 256;
+		DWORD set[8];
+		memcpy(this->kept, g_stageRegions.visible, sizeof this->kept);
+		memcpy(set, this->kept, sizeof set);
+		for (int h = 0; h < hops; h++) {
+			DWORD next[8];
+			memcpy(next, set, sizeof next);
+			for (UINT i = 0; i < n; i++) {
+				if (!(set[i >> 5] & (1u << (i & 31)))) {
+					continue;
+				}
+				StageVisual * region = &((StageVisual *)visuals->regions.p)[i];
+				for (UINT j = 0; j < region->visibleCount; j++) {
+					UINT id = ((UINT *)region->visible.p)[j];
+					if (id < 256) {
+						next[id >> 5] |= 1u << (id & 31);
+					}
+				}
+			}
+			if (!memcmp(next, set, sizeof set)) {
+				break;
+			}
+			memcpy(set, next, sizeof set);
+		}
+		memcpy(g_stageRegions.visible, set, sizeof set);
+		this->on = TRUE;
+	}
+	~PortWideRegions() {
+		if (this->on) {
+			memcpy(g_stageRegions.visible, this->kept, sizeof this->kept);
+		}
+	}
+};
 #endif
 void CStage::DrawListDefault(unsigned phase) {
 #ifdef JSRF_PORT
 	port_native_map_pass(1);
+	PortWideRegions wide(phase == 0 || phase == 1 || phase == 7);
 #endif
 	switch (phase) {
 	case 0:

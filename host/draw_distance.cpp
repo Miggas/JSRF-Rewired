@@ -9,8 +9,19 @@
    CPathThrower_MAYBE's draw (a part fixed to a police or a tank) and CScatterEffect_MAYBE::
    GetVisibility with the crowd's fade and updates (CEffectList). Each of those distances is
    multiplied by this factor, a fade's 1 / length divided by it.
-     RECOMP_OBJ_DRAW_DIST  1 (as on the Xbox) - 20, default 2     [draw distance] objects */
+     RECOMP_OBJ_DRAW_DIST  1 (as on the Xbox) - 20, default 2     [draw distance] objects
+
+   The stage's pop-in (the recomp's RECOMP_DRAW_AREAS=hops, v201c-e). A stage is split into regions;
+   each frame the game marks the regions visible from the camera's one (CStageRegions::
+   UpdateVisibleRegions, its own list for that region) and its map passes draw only those, so
+   buildings appear as you cross into a region that lists them, on the Xbox too. On 99th Street,
+   Highway Zero and the Skyscraper District the set the map's passes draw is widened twice by the
+   lists of the regions in it (CStage::DrawListDefault); collision and objects keep the game's set.
+   Steps through the lists reach far without drawing every region of a stage. The map's backdrop
+   layers are drawn at the far plane then, so they don't cover the buildings now drawn beyond them.
+     RECOMP_DRAW_AREAS  game: the game's own regions everywhere     [draw distance] stage=0 */
 #include <stdlib.h>
+#include <string.h>
 #include "port_log.h"
 
 extern "C" float __cdecl port_obj_dist(void) {
@@ -24,4 +35,23 @@ extern "C" float __cdecl port_obj_dist(void) {
 		         "(RECOMP_OBJ_DRAW_DIST)\n", k);
 	}
 	return k;
+}
+
+// The stage the mission makes (its index: 9 99th Street, 12 Highway Zero, 13 the Skyscraper
+// District and Pharaoh Park; CMission::TearDown)
+static int g_stageHops;
+
+extern "C" void __cdecl port_stage_made(unsigned index) {
+	static int off = -1;
+	if (off < 0) {
+		const char *e = getenv("RECOMP_DRAW_AREAS");
+		off = e && (!_stricmp(e, "game") || !_stricmp(e, "off") || !strcmp(e, "0"));
+	}
+	g_stageHops = !off && (index == 9 || index == 12 || index == 13) ? 2 : 0;
+	port_log("draw distance: stage %u, %s\n", index,
+	         g_stageHops ? "regions widened twice by their lists (the pop-in fix)" : "the game's regions");
+}
+
+extern "C" int __cdecl port_stage_hops(void) {
+	return g_stageHops;
 }

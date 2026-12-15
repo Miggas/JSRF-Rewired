@@ -53,6 +53,21 @@ int d3dn_title_z(void)
     return g_title_z;
 }
 
+/* The map's backdrop layers (StageBin::DrawStatic) while the stage's regions are widened
+   (host/draw_distance.cpp): drawn at the far plane (bg_far 1, render.c), behind every map piece,
+   shown only where nothing is drawn. The recomp's v200d/e. */
+static int g_backdrop_far;
+
+void __cdecl port_depth_backdrop(int on)
+{
+    g_backdrop_far = on;
+}
+
+int d3dn_backdrop_far(void)
+{
+    return g_backdrop_far;
+}
+
 int d3dn_menu_screen(void)
 {
     static int on = -1;

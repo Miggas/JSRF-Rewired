@@ -22,6 +22,8 @@
              camera_walls   0: the camera not kept out of walls (RECOMP_CAM_WALLS)
      [draw distance] objects  1 (as on the Xbox), 2, 3, 4...: how far away the street's objects
                          are drawn (RECOMP_OBJ_DRAW_DIST; draw_distance.cpp)
+                     stage    0: buildings pop in as on the Xbox on 99th Street, Highway Zero and
+                         the Skyscraper District (RECOMP_DRAW_AREAS=game)
    A key missing from an older file is added with its default, so every option shows. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -80,7 +82,10 @@ static const char g_default[] =
 	"[draw distance]\r\n"
 	"; how far away crowds, spray cans, props, race checkpoints, police, tanks and vehicles are\r\n"
 	"; drawn: 1 as on the Xbox, 2 twice as far, 3, 4 further\r\n"
-	"objects=2\r\n";
+	"objects=2\r\n"
+	"; 0: buildings pop in as on the Xbox (1: drawn further ahead on 99th Street, Highway Zero and\r\n"
+	"; the Skyscraper District)\r\n"
+	"stage=1\r\n";
 
 // The game's A file functions take Xbox paths (host_paths.cpp): only W ones here
 static void Get(const WCHAR *ini, const WCHAR *sec, const WCHAR *key, const WCHAR *def, char *out, int n) {
@@ -208,6 +213,9 @@ void host_settings_init(void) {
 	AddMissing(ini, L"draw distance", L"objects", L"2");
 	Get(ini, L"draw distance", L"objects", L"2", v, sizeof v);
 	if (v[0]) Set("RECOMP_OBJ_DRAW_DIST", v);
+	AddMissing(ini, L"draw distance", L"stage", L"1");
+	Get(ini, L"draw distance", L"stage", L"1", v, sizeof v);
+	if (v[0] == '0') Set("RECOMP_DRAW_AREAS", "game");
 
 	port_log("settings: scale %s (%dx%d), full screen %s, widescreen %s, aa %s, msaa %s, anisotropic %s, vsync %s, volume %s, "
 	         "skip intro %s, quit window %s, hold START to skip %s (jsrf_port.ini)\n", getenv("RECOMP_GL_SCALE"),

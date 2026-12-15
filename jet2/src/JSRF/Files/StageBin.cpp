@@ -8,6 +8,9 @@ StageBin, CStageRegions, CTalkRegistry, 0x0006A1B0-0x0006C6E0.
 #include "../Stage/CStageRegions.hpp"
 #include "../Core/CTextureSlots.hpp"
 #include "../Core/KeyframeAnimation.hpp"
+#ifdef JSRF_PORT
+#include "port_play.h"     // port: the backdrop at the far plane (host/draw_distance.cpp)
+#endif
 
 inline BOOL IsRegionVisible(CStageRegions * regions, int id) {
 	if (id >= 0 && (regions->visible[id >> 5] & (1 << (id & 0x1F)))) {
@@ -840,11 +843,19 @@ void StageBin::DrawStatic() {
 	matrix[14] = 0.0f;
 	LoadMatrix(matrix);
 	UINT k;
+#ifdef JSRF_PORT
+	// port: with the stage's regions widened, the backdrop layers go to the far plane, behind the
+	// buildings now drawn beyond them (host/draw_distance.cpp, d3d_native.c)
+	port_depth_backdrop(port_stage_hops() != 0);
+#endif
 	for (k = 0; k < 5; k++) {
 		if (this->progresses[this->animGroup][k] != NULL) {
 			this->progresses[this->animGroup][k]->Draw((Motion *)this->textureAnims[this->animGroup][k], this->animFrames[this->animGroup][k]);
 		}
 	}
+#ifdef JSRF_PORT
+	port_depth_backdrop(0);
+#endif
 	PopMatrix();
 	if (g_fogEnable != fog) {
 		g_fogEnable = fog;

@@ -25,6 +25,11 @@ void __cdecl port_boost_fx(int on);
 /* how far away the street's objects are drawn (host/draw_distance.cpp): the factor their game
    distances are multiplied by, 1 as on the Xbox */
 float __cdecl port_obj_dist(void);
+/* the stage's pop-in fix (host/draw_distance.cpp): told the stage made (its StageIndex), and how many
+   times the regions the map's passes draw are widened by their lists there (0 the game's own) */
+void __cdecl port_stage_made(unsigned index);
+int __cdecl port_stage_hops(void);
+void __cdecl port_depth_backdrop(int on);   /* the map's backdrop at the far plane (host/d3d_native.c) */
 #ifdef __cplusplus
 }
 #endif

@@ -4358,6 +4358,9 @@ void CMission::WaitDestructChild3() {
 	}
 }
 
+#ifdef JSRF_PORT
+DWORD __cdecl StageIndex(DWORD dwStageId);   // CSpriteChild.cpp
+#endif
 // Address: 0x0004C200
 // Status: matching
 // Tears the mission down: cleans up child 0x12B1 of the mission manager, makes
@@ -4367,6 +4370,9 @@ void CMission::TearDown() {
 	if (child != NULL) {
 		child->InitSingletons();
 	}
+#ifdef JSRF_PORT
+	port_stage_made(StageIndex(this->stageId));   // port: the stage's pop-in fix (host/draw_distance.cpp)
+#endif
 	CStage * stage = new CStage(this, (eACTID)-1, (eACTFLAG)0, (StageBin *)stageFile);
 	g_SaveData.ResetTimer((eTIMER)0);
 	if (resources != NULL) {
