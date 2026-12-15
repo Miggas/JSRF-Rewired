@@ -26,6 +26,9 @@ struct Progress;
 struct Motion;
 void PortDrawFilled(Progress * sprite, Motion * anim, float frame, const char * what);
 void PortDrawCut(Progress * sprite, Motion * anim, float frame);
+// The stage entry's marker (CFlagMarker) and the bar it owns, at the screen's left edge
+void PortHudMarker(CActBase * marker, int live);
+int PortIsHudMarker(CActBase * act);
 
 // For the rest of the scope: a model drawn over the scene whose parts hide each other only by depth
 // and which fades as a whole (alphaOverride): the race's FINAL LAP banner (CEffectModel::DrawType2),

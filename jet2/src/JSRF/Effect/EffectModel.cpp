@@ -193,7 +193,11 @@ void CEffectModel::DrawListDefault(unsigned phase) {
 		return;
 	}
 	switch (phase) {
-	case 0: case 3: case 5: case 8:
+	case 0: case 3: case 5: case 8: {
+#ifdef JSRF_PORT
+		// port: the bar of the stage entry's marker at the screen's left edge, with its arrow
+		PortHudAnchor left(PortIsHudMarker(this->m_lpParent) ? -1 : 0);
+#endif
 		g_pMGameGLInterface->SetDepthBias(-25.0f);
 		PushIdentityMatrix();
 		if (this->kind == 0x2C) {
@@ -219,6 +223,7 @@ void CEffectModel::DrawListDefault(unsigned phase) {
 		PopMatrix();
 		g_pMGameGLInterface->SetDepthBias(0.0f);
 		break;
+	}
 	case 7:
 		this->m_fZ = 0.9f;
 		break;

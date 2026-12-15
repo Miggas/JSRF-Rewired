@@ -97,4 +97,23 @@ void PortDrawCut(Progress * sprite, Motion * anim, float frame) {
 	sprite->Draw(anim, frame);
 	port_screen_fill_cut(0);
 }
+
+// The stage entry's marker (CFlagMarker: the arrow turned towards the entry, with the bar naming
+// it, a CEffectModel it owns): a HUD piece laid out at the 640 layout's left, kept at the wide
+// screen's left edge. The live markers are listed so their effect can tell its parent is one.
+static CActBase * g_markers[8];
+void PortHudMarker(CActBase * marker, int live) {
+	for (int i = 0; i < 8; i++) {
+		if (live ? g_markers[i] == NULL : g_markers[i] == marker) {
+			g_markers[i] = live ? marker : NULL;
+			return;
+		}
+	}
+}
+int PortIsHudMarker(CActBase * act) {
+	for (int i = 0; i < 8; i++)
+		if (act != NULL && g_markers[i] == act)
+			return 1;
+	return 0;
+}
 #endif

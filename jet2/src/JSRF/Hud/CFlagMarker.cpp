@@ -56,6 +56,9 @@ CFlagMarker::CFlagMarker(CActBase * lpParent, eACTID ActID, eACTFLAG ActFlag, eA
 	this->spare2_MAYBE = 0;
 	this->effectDone = 0;
 	this->effectId = (eACTID)g_lpActMan->GetFreeActionID(eACTID_MISSIONOVERLAYCHILD_MIN, eACTID_MISSIONOVERLAYCHILD_MAX);
+#ifdef JSRF_PORT
+	PortHudMarker(this, 1);   // port: it and its bar at the screen's left edge (PortWide.cpp)
+#endif
 	switch (this->mode) {
 	case 0:
 		this->sprite = (Progress *)FileGet(eFILETYPE_SPRNORM, 0, 1, 0x78);
@@ -153,6 +156,9 @@ void CFlagMarker::Exec0Default() {
 // Address: 0x00102480
 // Status: matching
 CFlagMarker::~CFlagMarker() {
+#ifdef JSRF_PORT
+	PortHudMarker(this, 0);
+#endif
 }
 
 // Address: 0x00102490
@@ -168,6 +174,9 @@ void CFlagMarker::DrawListDefault(unsigned phase) {
 	case 8:
 		if (this->alpha > 0.0f) {
 			g_pMGameGLInterface->SetDepthBias(-24.9f);
+#ifdef JSRF_PORT
+			PortHudAnchor left(-1);   // port: the arrow at the screen's left edge, with its bar
+#endif
 			PushIdentityMatrix();
 			SetTranslateTransformedCoord((float *)&this->origin);
 			TranslateX(32.0f);

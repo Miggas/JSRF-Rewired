@@ -946,3 +946,11 @@ Changes inside `port/jet2/` (all marked `// port:`):
   they are drawn on a solid colour to their 4:3 edges. p156: they are filled
   (`CActSequence::WaitEndVsMenu`, which runs every frame the versus menu is open, reports
   `port_screen_row_fill(1)`).
+- (2026-12-15) p156 tested: the versus menu right. Asked next: the bar naming a stage's entry
+  ("Garage") further left.
+- (2026-12-15) p157: the stage entry's marker is a HUD piece at the 640 layout's left: `CFlagMarker`
+  (made by `CMissionWindow::SetEffectPart`) draws the orange arrow at a fixed screen point, turned
+  towards the entry, and owns the bar naming it (a `CEffectModel` of kind entry + 15). Both are
+  anchored to the screen's left edge (`PortHudAnchor(-1)`): the marker in its draw, the effect when
+  its parent is a live marker (`PortHudMarker` / `PortIsHudMarker`, JSRF/Menu/PortWide.cpp, kept by
+  the marker's constructor and destructor).
