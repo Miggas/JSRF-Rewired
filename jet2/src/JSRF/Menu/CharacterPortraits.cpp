@@ -6,6 +6,7 @@ CTrtADXStreamManagerXbox with the music and voice-line helpers around it.
 
 #ifdef JSRF_PORT
 #include "port_screen.h"
+#include "../Hud/PortHud.hpp"
 #endif
 #include "CharacterPortraits.hpp"
 #include "../Files/Files.hpp"
@@ -124,7 +125,7 @@ void CCharacterPortraits::Exec0CoveredPause() {
 // written inline.
 void CCharacterPortraits::DrawListCoveredPause(unsigned pass) {
 #ifdef JSRF_PORT
-	port_screen_row_fill(1);   // port: the start menu's character select, made for 4:3: its sides filled (host/screen.cpp)
+	port_screen_row_fill(0);   // port: the start menu's character select, laid out for the wide screen part by part (PortHud.hpp)
 #endif
 	CPauseScreen * menu = (CPauseScreen *)g_lpActMan->GetAction(eACTID_PAUSESCREEN);
 	switch (pass) {
@@ -143,14 +144,26 @@ void CCharacterPortraits::DrawListCoveredPause(unsigned pass) {
 		g_lightStack.SetPart(&light);
 		g_lightStack.ApplyPartLights(FALSE);
 		if (this->background_MAYBE != NULL) {
+#ifdef JSRF_PORT
+			{ PortMenuPart part(PORT_MENU_ACROSS); this->background_MAYBE->Draw(NULL, 0.0f); }
+#else
 			this->background_MAYBE->Draw(NULL, 0.0f);
+#endif
 		}
 		g_pMGameGLInterface->SetDepthBias(-25.0f);
 		if (this->cursor != NULL) {
+#ifdef JSRF_PORT
+			{ PortMenuPart part(PORT_MENU_ACROSS); this->cursor->Draw(this->cursorAnim, this->cursorFrame); }
+#else
 			this->cursor->Draw(this->cursorAnim, this->cursorFrame);
+#endif
 		}
 		if (this->frames[0] != NULL) {
+#ifdef JSRF_PORT
+			{ PortMenuPart part(PORT_MENU_RIGHT); this->frames[0]->Draw(NULL, 0.0f); }
+#else
 			this->frames[0]->Draw(NULL, 0.0f);
+#endif
 		}
 		if (this->frames[1] != NULL) {
 			this->frames[1]->Draw(NULL, 0.0f);
@@ -188,7 +201,11 @@ void CCharacterPortraits::DrawListCoveredPause(unsigned pass) {
 		PopMatrix();
 		g_pMGameGLInterface->SetDepthBias(0.0f);
 		float width = TextStringWidth(0.7f, g_backLineTexts[g_Language.Get()]);
+#ifdef JSRF_PORT
+		drawText(PortMenuTextX(576.0f - width, PORT_MENU_RIGHT), 410.0f, 1.1f, 0xFFFFFFFF, 0.7f, 0.7f, g_backLineTexts[g_Language.Get()]);
+#else
 		drawText(576.0f - width, 410.0f, 1.1f, 0xFFFFFFFF, 0.7f, 0.7f, g_backLineTexts[g_Language.Get()]);
+#endif
 		break;
 	}
 	case 7:

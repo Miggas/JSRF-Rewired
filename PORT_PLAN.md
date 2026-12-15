@@ -925,3 +925,20 @@ Changes inside `port/jet2/` (all marked `// port:`):
   `ws_cut` in the draw's state: the renderer clips it to the 4:3 middle). `PortDrawCut` keeps a
   whole sprite off them (the save menu's header). The save/load and Roboy's menus report fill again.
 - (2026-12-15) p154 tested: the save/load menu right, as the recomp's.
+- (2026-12-15) p155: the four menus JSRF-Recomp laid out wide part by part (its `wsm_*_parts` /
+  `wsm_*_text` tables, by call site), in Jet2 by draw order: `PortMenuPart` (JSRF/Hud/PortHud.hpp)
+  places a part for its scope: left or right as the HUD (`port_hud_anchor`), across the width (its
+  view x stretched by W / 640, as the title's bars), or with a widened column's left edge
+  (`port_hud_shift`); `PortMenuTextX` moves a string likewise (or spreads it about the middle with
+  its rows). These menus report their sides as their own (`port_screen_row_fill(0)`).
+  - The map (`CSoulCounters::DrawListCoveredPause`): background grid, top bar and the bottom bar with
+    its marks (`counterIcon`) across; the RETURN TO GAME bar, the four buttons, the TOTAL panel and
+    the soul count right; the counter box and its lines, ROTATE MAP's stick and CHANGE MAP's L and R
+    with their labels left; RETURN TO GAME's text right. `extraSprite_MAYBE` as it is (not in the
+    recomp's table).
+  - The start menu in battles (`CStageCounters`, the map's twin): the same, its two buttons right.
+  - The start menu's character select (`CCharacterPortraits`): background grid and bars across, the
+    B button's bar (`frames[0]`) and text right; the characters' grid as it is.
+  - The GG notebook (`CPausePage`): grid, bars and arrows across, its rows (graffiti and challenges,
+    every state) across with their text spread about the middle, the headings with the rows' left
+    edge (x 86), the B button's bar and text right; the cleared marks as they are.

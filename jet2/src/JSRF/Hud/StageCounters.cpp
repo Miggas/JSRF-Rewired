@@ -4,6 +4,7 @@ CStageCounters, 0x00113040-0x001136E0.
 
 #ifdef JSRF_PORT
 #include "port_screen.h"
+#include "PortHud.hpp"
 #endif
 #include "../Mission/MissionMap.hpp"
 #include "../Files/Files.hpp"
@@ -92,7 +93,7 @@ void CStageCounters::Exec0CoveredPause() {
 // Draws the stage counters, the two tinted sprites for the current page and the texts.
 void CStageCounters::DrawListCoveredPause(unsigned pass) {
 #ifdef JSRF_PORT
-	port_screen_row_fill(1);   // port: the start menu in battles, made for 4:3: its sides filled (host/screen.cpp)
+	port_screen_row_fill(0);   // port: the start menu in battles, laid out for the wide screen part by part (PortHud.hpp)
 #endif
     CPauseScreen * owner = (CPauseScreen *)g_lpActMan->GetAction(eACTID_PAUSESCREEN);
     switch (pass) {
@@ -101,21 +102,45 @@ void CStageCounters::DrawListCoveredPause(unsigned pass) {
         int alpha = rint(this->timer * 255.0f);
         PushIdentityMatrix();
         SetTranslateTransformedCoord(&this->position.x);
+#ifdef JSRF_PORT
+        if (this->background != NULL) { PortMenuPart part(PORT_MENU_ACROSS); this->background->Draw(NULL, 0.0f); }
+#else
         if (this->background != NULL) this->background->Draw(NULL, 0.0f);
+#endif
         g_pMGameGLInterface->SetDepthBias(-25.0f);
+#ifdef JSRF_PORT
+        if (this->panelTop_MAYBE != NULL) { PortMenuPart part(PORT_MENU_ACROSS); this->panelTop_MAYBE->Draw(NULL, 0.0f); }
+#else
         if (this->panelTop_MAYBE != NULL) this->panelTop_MAYBE->Draw(NULL, 0.0f);
+#endif
+#ifdef JSRF_PORT
+        if (this->panelBottom_MAYBE != NULL) { PortMenuPart part(PORT_MENU_RIGHT); this->panelBottom_MAYBE->Draw(NULL, 0.0f); }
+#else
         if (this->panelBottom_MAYBE != NULL) this->panelBottom_MAYBE->Draw(NULL, 0.0f);
+#endif
+#ifdef JSRF_PORT
+        if (this->counterIcon != NULL) { PortMenuPart part(PORT_MENU_ACROSS); this->counterIcon->Draw(this->animation1, this->frame1); }
+#else
         if (this->counterIcon != NULL) this->counterIcon->Draw(this->animation1, this->frame1);
+#endif
         if (this->pageSprite0 != NULL) {
             if (!owner->IsItemEnabled(0, 3)) this->pageSprite0->SetPartColour(0xFF505050);
             else if (this->page == 0) this->pageSprite0->SetPartColour(alpha | 0xFFFFFF00);
+#ifdef JSRF_PORT
+            { PortMenuPart part(PORT_MENU_RIGHT); this->pageSprite0->Draw(NULL, 0.0f); }
+#else
             this->pageSprite0->Draw(NULL, 0.0f);
+#endif
             if (!owner->IsItemEnabled(0, 3) || this->page == 0) this->pageSprite0->SetPartColour(0xFFFFFFFF);
         }
         if (this->pageSprite1 != NULL) {
             if (!owner->IsItemEnabled(0, 4)) this->pageSprite1->SetPartColour(0xFF505050);
             else if (this->page == 1) this->pageSprite1->SetPartColour(alpha | 0xFFFFFF00);
+#ifdef JSRF_PORT
+            { PortMenuPart part(PORT_MENU_RIGHT); this->pageSprite1->Draw(NULL, 0.0f); }
+#else
             this->pageSprite1->Draw(NULL, 0.0f);
+#endif
             if (!owner->IsItemEnabled(0, 4) || this->page == 1) this->pageSprite1->SetPartColour(0xFFFFFFFF);
         }
         if (this->spareSprite2_MAYBE != NULL) this->spareSprite2_MAYBE->Draw(NULL, 0.0f);
@@ -133,15 +158,27 @@ void CStageCounters::DrawListCoveredPause(unsigned pass) {
             if (this->bonusSprite_MAYBE != NULL) {
                 PushMatrix();
                 SetTranslateTransformed(6.465473f, -31.199984f, 0.0f);
+#ifdef JSRF_PORT
+                { PortMenuPart part(PORT_MENU_LEFT); this->bonusSprite_MAYBE->Draw(this->animation2, this->frame2); }
+#else
                 this->bonusSprite_MAYBE->Draw(this->animation2, this->frame2);
+#endif
                 PopMatrix();
             }
+#ifdef JSRF_PORT
+            drawText(PortMenuTextX(48.0f, PORT_MENU_LEFT), 322.0f, 1.1f, -1, 0.6f, 0.6f, g_stagePanelTexts[g_Language.Get()][2]);
+#else
             drawText(48.0f, 322.0f, 1.1f, -1, 0.6f, 0.6f, g_stagePanelTexts[g_Language.Get()][2]);
+#endif
         }
         PopMatrix();
         g_pMGameGLInterface->SetDepthBias(0.0f);
         float width = TextStringWidth(0.8f, g_stagePanelTexts[g_Language.Get()][owner->GetPageSelection(0)]);
+#ifdef JSRF_PORT
+        drawText(PortMenuTextX(580.0f - width, PORT_MENU_RIGHT), 410.0f, 1.1f, -1, 0.8f, 0.8f, g_stagePanelTexts[g_Language.Get()][owner->GetPageSelection(0)]);
+#else
         drawText(580.0f - width, 410.0f, 1.1f, -1, 0.8f, 0.8f, g_stagePanelTexts[g_Language.Get()][owner->GetPageSelection(0)]);
+#endif
         break;
     }
     case 7:

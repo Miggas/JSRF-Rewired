@@ -5,6 +5,7 @@ the pause menu.
 
 #ifdef JSRF_PORT
 #include "port_screen.h"
+#include "../Hud/PortHud.hpp"
 #endif
 #include <string.h>
 #include "CPausePage.hpp"
@@ -88,7 +89,7 @@ void CPausePage::Exec0CoveredPause() {
 // empty, or the flags grey it, the sprite is tinted. Phase 7 sets the draw order key.
 void CPausePage::DrawListCoveredPause(unsigned phase) {
 #ifdef JSRF_PORT
-	port_screen_row_fill(1);   // port: the GG notebook (start menu), made for 4:3: its sides filled (host/screen.cpp)
+	port_screen_row_fill(0);   // port: the GG notebook (start menu), laid out for the wide screen part by part (PortHud.hpp)
 #endif
 	g_lpActMan->GetAction(eACTID_UNKNOWN_0x1167);
 	switch (phase) {
@@ -106,18 +107,42 @@ void CPausePage::DrawListCoveredPause(unsigned phase) {
 		g_lightStack.PushPart();
 		g_lightStack.SetPart(&light);
 		g_lightStack.ApplyPartLights(FALSE);
+#ifdef JSRF_PORT
+		if (this->backdrop_MAYBE != NULL) { PortMenuPart part(PORT_MENU_ACROSS); this->backdrop_MAYBE->Draw(NULL, 0.0f); }
+#else
 		if (this->backdrop_MAYBE != NULL) this->backdrop_MAYBE->Draw(NULL, 0.0f);
+#endif
 		g_pMGameGLInterface->SetDepthBias(-25.0f);
+#ifdef JSRF_PORT
+		if (this->iconSprite_MAYBE != NULL) { PortMenuPart part(PORT_MENU_ACROSS); this->iconSprite_MAYBE->Draw(this->anim, this->frame); }
+#else
 		if (this->iconSprite_MAYBE != NULL) this->iconSprite_MAYBE->Draw(this->anim, this->frame);
+#endif
+#ifdef JSRF_PORT
+		if (this->background != NULL) { PortMenuPart part(PORT_MENU_RIGHT); this->background->Draw(NULL, 0.0f); }
+#else
 		if (this->background != NULL) this->background->Draw(NULL, 0.0f);
+#endif
+#ifdef JSRF_PORT
+		if (this->titleBar_MAYBE != NULL) { PortMenuPart part(PORT_MENU_COLUMN, 86.0f); this->titleBar_MAYBE->Draw(NULL, 0.0f); }
+#else
 		if (this->titleBar_MAYBE != NULL) this->titleBar_MAYBE->Draw(NULL, 0.0f);
+#endif
+#ifdef JSRF_PORT
+		if (this->pageBorder_MAYBE != NULL) { PortMenuPart part(PORT_MENU_ACROSS); this->pageBorder_MAYBE->Draw(NULL, 0.0f); }
+#else
 		if (this->pageBorder_MAYBE != NULL) this->pageBorder_MAYBE->Draw(NULL, 0.0f);
+#endif
 		if (this->title != NULL) {
 			unsigned length = strlen((*g_pauseStrings[g_Language.Get()])[this->page * 6]);
 			if (length != 0) {
 				if (this->flags & 0x2000000) {
 					this->title->SetPartColour(0xFF646464);
+#ifdef JSRF_PORT
+					{ PortMenuPart part(PORT_MENU_ACROSS); this->title->Draw(NULL, 0.0f); }
+#else
 					this->title->Draw(NULL, 0.0f);
+#endif
 					this->title->SetPartColour(-1);
 					if (this->mark != NULL) {
 						PushMatrix();
@@ -126,17 +151,33 @@ void CPausePage::DrawListCoveredPause(unsigned phase) {
 						PopMatrix();
 					}
 				} else {
+#ifdef JSRF_PORT
+					{ PortMenuPart part(PORT_MENU_ACROSS); this->title->Draw(NULL, 0.0f); }
+#else
 					this->title->Draw(NULL, 0.0f);
+#endif
 				}
+#ifdef JSRF_PORT
+				drawText(PortMenuTextX(90.0f, PORT_MENU_SPREAD), 170.0f, 1.265f, 0xFF005064, 0.8f, 0.8f, (*g_pauseStrings[g_Language.Get()])[this->page * 6]);
+#else
 				drawText(90.0f, 170.0f, 1.265f, 0xFF005064, 0.8f, 0.8f, (*g_pauseStrings[g_Language.Get()])[this->page * 6]);
+#endif
 			} else {
 				this->title->SetPartColour(0xFF646464);
+#ifdef JSRF_PORT
+				{ PortMenuPart part(PORT_MENU_ACROSS); this->title->Draw(NULL, 0.0f); }
+#else
 				this->title->Draw(NULL, 0.0f);
+#endif
 				this->title->SetPartColour(-1);
 			}
 		}
 		if (this->flags & 0x80000000) {
+#ifdef JSRF_PORT
+			if (this->linesFrame_MAYBE != NULL) { PortMenuPart part(PORT_MENU_COLUMN, 86.0f); this->linesFrame_MAYBE->Draw(NULL, 0.0f); }
+#else
 			if (this->linesFrame_MAYBE != NULL) this->linesFrame_MAYBE->Draw(NULL, 0.0f);
+#endif
 			for (int i = 0; i < 5; i++) {
 				if (this->lines[i] != NULL) {
 					unsigned length = strlen((*g_pauseStrings[g_Language.Get()])[i + this->page * 6 + 1]);
@@ -151,7 +192,11 @@ void CPausePage::DrawListCoveredPause(unsigned phase) {
 						}
 						if (grey) {
 							this->lines[i]->SetPartColour(0xFF646464);
+#ifdef JSRF_PORT
+							{ PortMenuPart part(PORT_MENU_ACROSS); this->lines[i]->Draw(NULL, 0.0f); }
+#else
 							this->lines[i]->Draw(NULL, 0.0f);
+#endif
 							this->lines[i]->SetPartColour(-1);
 							if (this->mark != NULL) {
 								PushMatrix();
@@ -160,13 +205,25 @@ void CPausePage::DrawListCoveredPause(unsigned phase) {
 								PopMatrix();
 							}
 						} else {
+#ifdef JSRF_PORT
+							{ PortMenuPart part(PORT_MENU_ACROSS); this->lines[i]->Draw(NULL, 0.0f); }
+#else
 							this->lines[i]->Draw(NULL, 0.0f);
+#endif
 						}
 						float y = (float)i * 29.0f;
+#ifdef JSRF_PORT
+						drawText(PortMenuTextX(90.0f, PORT_MENU_SPREAD), y + 260.0f, 1.265f, 0xFF005064, 0.8f, 0.8f, (*g_pauseStrings[g_Language.Get()])[i + this->page * 6 + 1]);
+#else
 						drawText(90.0f, y + 260.0f, 1.265f, 0xFF005064, 0.8f, 0.8f, (*g_pauseStrings[g_Language.Get()])[i + this->page * 6 + 1]);
+#endif
 					} else {
 						this->lines[i]->SetPartColour(0xFF646464);
+#ifdef JSRF_PORT
+						{ PortMenuPart part(PORT_MENU_ACROSS); this->lines[i]->Draw(NULL, 0.0f); }
+#else
 						this->lines[i]->Draw(NULL, 0.0f);
+#endif
 						this->lines[i]->SetPartColour(-1);
 					}
 				}
@@ -176,7 +233,11 @@ void CPausePage::DrawListCoveredPause(unsigned phase) {
 		PopMatrix();
 		g_pMGameGLInterface->SetDepthBias(0.0f);
 		float width = TextStringWidth(0.7f, g_backLineTexts[g_Language.Get()]);
+#ifdef JSRF_PORT
+		drawText(PortMenuTextX(576.0f - width, PORT_MENU_RIGHT), 410.0f, 1.1f, 0xFFFFFFFF, 0.7f, 0.7f, g_backLineTexts[g_Language.Get()]);
+#else
 		drawText(576.0f - width, 410.0f, 1.1f, 0xFFFFFFFF, 0.7f, 0.7f, g_backLineTexts[g_Language.Get()]);
+#endif
 		break;
 	}
 	case 7:

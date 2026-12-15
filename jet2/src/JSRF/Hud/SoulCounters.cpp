@@ -4,6 +4,7 @@ CMissionMap, CSoulCounters, 0x00112110-0x00113020.
 
 #ifdef JSRF_PORT
 #include "port_screen.h"
+#include "PortHud.hpp"
 #endif
 #include "../Mission/MissionMap.hpp"
 #include "../Files/Files.hpp"
@@ -245,7 +246,7 @@ void CSoulCounters::Exec0CoveredPause() {
 // Draws the soul counters, the stage sprites tinted by the page, and the texts.
 void CSoulCounters::DrawListCoveredPause(unsigned pass) {
 #ifdef JSRF_PORT
-	port_screen_row_fill(1);   // port: the map screen, made for 4:3: its sides filled (host/screen.cpp)
+	port_screen_row_fill(0);   // port: the map screen, laid out for the wide screen part by part (PortHud.hpp)
 #endif
     CPauseScreen * owner = (CPauseScreen *)g_lpActMan->GetAction(eACTID_PAUSESCREEN);
     switch (pass) {
@@ -268,77 +269,153 @@ void CSoulCounters::DrawListCoveredPause(unsigned pass) {
             DWORD material[2];
             g_pMGameGLInterface->GetMaterialPart(this->background->meshes->parts->texture, 1, &material[1]);
             g_pMGameGLInterface->GetMaterialPart(this->background->meshes->parts->texture, 4, &material[0]);
+#ifdef JSRF_PORT
+            { PortMenuPart part(PORT_MENU_ACROSS); this->background->Draw(NULL, 0.0f); }
+#else
             this->background->Draw(NULL, 0.0f);
+#endif
         }
         g_pMGameGLInterface->SetDepthBias(-25.0f);
+#ifdef JSRF_PORT
+        if (this->panelTop_MAYBE != NULL) { PortMenuPart part(PORT_MENU_ACROSS); this->panelTop_MAYBE->Draw(NULL, 0.0f); }
+#else
         if (this->panelTop_MAYBE != NULL) this->panelTop_MAYBE->Draw(NULL, 0.0f);
+#endif
+#ifdef JSRF_PORT
+        if (this->panelBottom_MAYBE != NULL) { PortMenuPart part(PORT_MENU_RIGHT); this->panelBottom_MAYBE->Draw(NULL, 0.0f); }
+#else
         if (this->panelBottom_MAYBE != NULL) this->panelBottom_MAYBE->Draw(NULL, 0.0f);
+#endif
+#ifdef JSRF_PORT
+        if (this->counterIcon != NULL) { PortMenuPart part(PORT_MENU_ACROSS); this->counterIcon->Draw(this->animation1, this->frame1); }
+#else
         if (this->counterIcon != NULL) this->counterIcon->Draw(this->animation1, this->frame1);
+#endif
         if (this->pageSprite0 != NULL) {
             if (!owner->IsItemEnabled(0, 0)) this->pageSprite0->SetPartColour(0xFF505050);
             else if (this->page == 0) this->pageSprite0->SetPartColour(alpha | 0xFFFFFF00);
+#ifdef JSRF_PORT
+            { PortMenuPart part(PORT_MENU_RIGHT); this->pageSprite0->Draw(NULL, 0.0f); }
+#else
             this->pageSprite0->Draw(NULL, 0.0f);
+#endif
             if (!owner->IsItemEnabled(0, 0) || this->page == 0) this->pageSprite0->SetPartColour(0xFFFFFFFF);
         }
         if (this->pageSprite1 != NULL) {
             if (!owner->IsItemEnabled(0, 1)) this->pageSprite1->SetPartColour(0xFF505050);
             else if (this->page == 1) this->pageSprite1->SetPartColour(alpha | 0xFFFFFF00);
+#ifdef JSRF_PORT
+            { PortMenuPart part(PORT_MENU_RIGHT); this->pageSprite1->Draw(NULL, 0.0f); }
+#else
             this->pageSprite1->Draw(NULL, 0.0f);
+#endif
             if (!owner->IsItemEnabled(0, 1) || this->page == 1) this->pageSprite1->SetPartColour(0xFFFFFFFF);
         }
         if (this->pageSprite2 != NULL) {
             if (!owner->IsItemEnabled(0, 2)) this->pageSprite2->SetPartColour(0xFF505050);
             else if (this->page == 2) this->pageSprite2->SetPartColour(alpha | 0xFFFFFF00);
+#ifdef JSRF_PORT
+            { PortMenuPart part(PORT_MENU_RIGHT); this->pageSprite2->Draw(NULL, 0.0f); }
+#else
             this->pageSprite2->Draw(NULL, 0.0f);
+#endif
             if (!owner->IsItemEnabled(0, 2) || this->page == 2) this->pageSprite2->SetPartColour(0xFFFFFFFF);
         }
         if (this->pageSprite3 != NULL) {
             if (!owner->IsItemEnabled(0, 3)) this->pageSprite3->SetPartColour(0xFF505050);
             else if (this->page == 3) this->pageSprite3->SetPartColour(alpha | 0xFFFFFF00);
+#ifdef JSRF_PORT
+            { PortMenuPart part(PORT_MENU_RIGHT); this->pageSprite3->Draw(NULL, 0.0f); }
+#else
             this->pageSprite3->Draw(NULL, 0.0f);
+#endif
             if (!owner->IsItemEnabled(0, 3) || this->page == 3) this->pageSprite3->SetPartColour(0xFFFFFFFF);
         }
         if (this->extraSprite_MAYBE != NULL) this->extraSprite_MAYBE->Draw(NULL, 0.0f);
+#ifdef JSRF_PORT
+        if (this->soulCountSprite != NULL) { PortMenuPart part(PORT_MENU_RIGHT); this->soulCountSprite->Draw(NULL, 0.0f); }
+#else
         if (this->soulCountSprite != NULL) this->soulCountSprite->Draw(NULL, 0.0f);
+#endif
         char text[16];
         wsprintf(text, "%d", owner->soulCount);
+#ifdef JSRF_PORT
+        drawText(PortMenuTextX(540.0f, PORT_MENU_RIGHT), 84.0f, 1.1f, -1, 0.8f, 0.8f, text);
+#else
         drawText(540.0f, 84.0f, 1.1f, -1, 0.8f, 0.8f, text);
+#endif
         if (owner->toggle == 0) {
+#ifdef JSRF_PORT
+            if (this->heldSoulsSprite != NULL) { PortMenuPart part(PORT_MENU_LEFT); this->heldSoulsSprite->Draw(NULL, 0.0f); }
+#else
             if (this->heldSoulsSprite != NULL) this->heldSoulsSprite->Draw(NULL, 0.0f);
+#endif
             wsprintf(text, "%d", owner->heldSouls);
+#ifdef JSRF_PORT
+            drawText(PortMenuTextX(116.0f, PORT_MENU_LEFT), 352.0f, 1.1f, -1, 0.8f, 0.8f, text);
+#else
             drawText(116.0f, 352.0f, 1.1f, -1, 0.8f, 0.8f, text);
+#endif
             wsprintf(text, "%d(%d%%)", owner->finishedTags, owner->tagPercent);
+#ifdef JSRF_PORT
+            drawText(PortMenuTextX(116.0f, PORT_MENU_LEFT), 376.0f, 1.1f, -1, 0.8f, 0.8f, text);
+#else
             drawText(116.0f, 376.0f, 1.1f, -1, 0.8f, 0.8f, text);
+#endif
             if (StageIndex(owner->stageId) != 2 && StageIndex(owner->stageId) != 7) {
                 if (this->bonusSprite_MAYBE != NULL) {
                     PushMatrix();
                     SetTranslateTransformed(6.465473f, -31.199984f, 0.0f);
+#ifdef JSRF_PORT
+                    { PortMenuPart part(PORT_MENU_LEFT); this->bonusSprite_MAYBE->Draw(this->animation3, this->frame3); }
+#else
                     this->bonusSprite_MAYBE->Draw(this->animation3, this->frame3);
+#endif
                     PopMatrix();
                 }
+#ifdef JSRF_PORT
+                drawText(PortMenuTextX(48.0f, PORT_MENU_LEFT), 322.0f, 1.1f, -1, 0.6f, 0.6f, g_pausePanelTexts[g_Language.Get()][5]);
+#else
                 drawText(48.0f, 322.0f, 1.1f, -1, 0.6f, 0.6f, g_pausePanelTexts[g_Language.Get()][5]);
+#endif
             }
         }
         if (owner->hasToggle != 0) {
             if (this->extraLeft_MAYBE != NULL) {
                 PushMatrix();
                 SetTranslateTransformed(7.732626f, -13.7f, 0.0f);
+#ifdef JSRF_PORT
+                { PortMenuPart part(PORT_MENU_LEFT); this->extraLeft_MAYBE->Draw(this->animation2, this->frame2); }
+#else
                 this->extraLeft_MAYBE->Draw(this->animation2, this->frame2);
+#endif
                 PopMatrix();
             }
             if (this->extraRight_MAYBE != NULL) {
                 PushMatrix();
                 SetTranslateTransformed(5.759878f, -13.7f, 0.0f);
+#ifdef JSRF_PORT
+                { PortMenuPart part(PORT_MENU_LEFT); this->extraRight_MAYBE->Draw(this->animation2, this->frame2); }
+#else
                 this->extraRight_MAYBE->Draw(this->animation2, this->frame2);
+#endif
                 PopMatrix();
             }
+#ifdef JSRF_PORT
+            drawText(PortMenuTextX(48.0f, PORT_MENU_LEFT), 150.0f, 1.1f, -1, 0.6f, 0.6f, g_pausePanelTexts[g_Language.Get()][4]);
+#else
             drawText(48.0f, 150.0f, 1.1f, -1, 0.6f, 0.6f, g_pausePanelTexts[g_Language.Get()][4]);
+#endif
         }
         g_lightStack.PopPart();
         PopMatrix();
         g_pMGameGLInterface->SetDepthBias(0.0f);
         float width = TextStringWidth(0.8f, g_pausePanelTexts[g_Language.Get()][owner->GetPageSelection(0)]);
+#ifdef JSRF_PORT
+        drawText(PortMenuTextX(576.0f - width, PORT_MENU_RIGHT), 410.0f, 1.1f, -1, 0.8f, 0.8f, g_pausePanelTexts[g_Language.Get()][owner->GetPageSelection(0)]);
+#else
         drawText(576.0f - width, 410.0f, 1.1f, -1, 0.8f, 0.8f, g_pausePanelTexts[g_Language.Get()][owner->GetPageSelection(0)]);
+#endif
         break;
     }
     case 7:
