@@ -213,11 +213,13 @@ static void CamFilter(PXINPUT_STATE state) {
 		state->Gamepad.sThumbRX = state->Gamepad.sThumbRY = 0;
 }
 
-// The game's read: the quit window takes the controller while it is open (quit_window.cpp)
+// The game's read: the quit window and the pause menu take the controller while open
+// (quit_window.cpp, pause_menu.cpp)
 DWORD WINAPI XInputGetState(HANDLE h, PXINPUT_STATE state) {
 	DWORD port = (DWORD)(size_t)h - 1;
 	DWORD r = host_pad_read(port, state);
 	if (r == 0) host_quit_filter(port, state);
+	if (r == 0) host_pause_filter(port, state);
 	if (r == 0) CamFilter(state);
 	return r;
 }

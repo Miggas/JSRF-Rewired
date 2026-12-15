@@ -51,13 +51,8 @@ void __cdecl port_hold_shift(long long *start) {
 }
 void (*g_thread_watch_hook)(const char *name);
 
-/* the quit window: quit_window.cpp. The recomp's list menu and photo mode: none (yet) */
-int xbox_ListMenuOpen(void) { return 0; }
-int xbox_ListMenuCount(void) { return 0; }
-int xbox_ListMenuSel(void) { return 0; }
-int xbox_ListMenuPickable(int i) { (void)i; return 0; }
-const char *xbox_ListMenuTitle(void) { return ""; }
-const char *xbox_ListMenuItem(int i) { (void)i; return ""; }
+/* the quit window: quit_window.cpp; the list menu, the pause menu's: pause_menu.cpp. The recomp's
+   photo mode: none (yet) */
 int xbox_PhotoShotTake(void) { return 0; }
 
 /* what the overlays show */

@@ -1063,3 +1063,11 @@ Changes inside `port/jet2/` (all marked `// port:`):
   `StageBin::DrawStatic`'s backdrop layers go to the far plane there (`port_depth_backdrop`,
   bg_far 1 in the renderer, the recomp's v200d/e). `[draw distance] stage=0`
   (`RECOMP_DRAW_AREAS=game`) turns it off.
+- (2026-12-15) The pause menu. p168: `host/pause_menu.cpp`: Back (keyboard Esc / Backspace) while a
+  story or versus mission runs (the quit window's test, `host_stage_running`) holds the game and
+  shows "Paused": Resume Game, Photo Mode, Settings, Quit. Drawn by the renderer's list menu
+  (render/overlay.h, the recomp's; its stubs in render_host.c removed), held by
+  `render_quit_hold` (`xbox_DialogOpen` covers it; `xbox_QuitDialogPoll` reads the controllers for
+  it). Up / down picks, A takes, B or Back resumes. Photo Mode, Settings and Quit are placeholders
+  (logged, nothing done). The game no longer sees Back in a stage. `[game] pause_menu=0`
+  (`RECOMP_PAUSE_MENU=0`) turns it off.

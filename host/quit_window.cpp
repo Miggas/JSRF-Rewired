@@ -104,16 +104,22 @@ extern "C" {
 
 // the renderer's (render.c, render/overlay.h)
 int xbox_QuitDialogOpen(void) { return s_open != 0; }
-int xbox_DialogOpen(void) { return s_open != 0; }
+int xbox_DialogOpen(void) { return s_open != 0 || host_pause_open(); }   // and the pause menu
 int xbox_QuitDialogSel(void) { return (int)s_sel; }
 int xbox_QuitTitleOK(void) { return TitleOK(); }
 
-// the game is held and reads nothing: every port is read here
+// the game is held and reads nothing: every port is read here, for the window or the pause menu
 void xbox_QuitDialogPoll(void) {
 	XINPUT_STATE st;
 	for (DWORD p = 0; p < 4; p++)
-		if (host_pad_connected(p) && host_pad_read(p, &st) == 0) Step(p, &st.Gamepad);
+		if (host_pad_connected(p) && host_pad_read(p, &st) == 0) {
+			if (s_open) Step(p, &st.Gamepad);
+			else host_pause_poll(p, &st.Gamepad);
+		}
 }
+
+// a story or versus mission runs (the pause menu opens only then: pause_menu.cpp)
+int host_stage_running(void) { return TitleOK(); }
 
 // the game's read of a port
 void host_quit_filter(DWORD port, PXINPUT_STATE state) {

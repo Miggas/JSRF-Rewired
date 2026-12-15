@@ -14,6 +14,7 @@
      [game]  skip_intro  1: the logo cards and the warning screen at start go by at once
              quit_window 0: no quit window on L3 + R3 (RECOMP_QUIT_COMBO; quit_window.cpp)
              hold_skip   0: holding START doesn't skip cutscenes (RECOMP_HOLD_SKIP; cutscene_skip.cpp)
+             pause_menu  0: Back doesn't open the pause menu (RECOMP_PAUSE_MENU; pause_menu.cpp)
              boost_effect   new, smooth or original (RECOMP_BOOST_EFFECT; boost.cpp)
              boost_strength 0.1-1 (RECOMP_BOOST_STRENGTH)
              camera         0: the original camera, not on the right stick (RECOMP_CAM_ORBIT)
@@ -64,6 +65,8 @@ static const char g_default[] =
 	"quit_window=1\r\n"
 	"; 0: holding START for a second doesn't skip a cutscene\r\n"
 	"hold_skip=1\r\n"
+	"; 0: Back (keyboard Esc) doesn't open the pause menu in a stage\r\n"
+	"pause_menu=1\r\n"
 	"; boost: new (a radial blur with speed lines, 60 fps), smooth (no effect) or original (the game's\r\n"
 	"; own trails, 30 fps)\r\n"
 	"boost_effect=new\r\n"
@@ -189,6 +192,9 @@ void host_settings_init(void) {
 	AddMissing(ini, L"game", L"hold_skip", L"1");
 	Get(ini, L"game", L"hold_skip", L"1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_HOLD_SKIP", "0");
+	AddMissing(ini, L"game", L"pause_menu", L"1");
+	Get(ini, L"game", L"pause_menu", L"1", v, sizeof v);
+	if (v[0] == '0') Set("RECOMP_PAUSE_MENU", "0");
 	AddMissing(ini, L"game", L"boost_effect", L"new");
 	Get(ini, L"game", L"boost_effect", L"new", v, sizeof v);
 	if (v[0]) Set("RECOMP_BOOST_EFFECT", v);
