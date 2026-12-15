@@ -141,12 +141,30 @@ static void qd_box(float x0, float y0, float x1, float y1, float c,
     }
 }
 
-/* a bordered box: border colour, then the fill inset by w */
+/* a bordered box: the border a ring w wide, then the fill inside it. The ring is drawn round the
+   fill, not under it, so a see-through fill (Menu Transparency) shows the game, not the border's
+   colour */
 static void qd_frame(float x0, float y0, float x1, float y1, float c, float w,
                      const float *edge, const float *fill)
 {
-    qd_box(x0, y0, x1, y1, c, edge[0], edge[1], edge[2], edge[3]);
-    qd_box(x0 + w, y0 + w, x1 - w, y1 - w, c > w ? c - w : 0, fill[0], fill[1], fill[2], fill[3]);
+    float ci = c > w ? c - w : 0, a[8][2], b[8][2];
+    int i;
+    /* the outer and inner outlines, their corners cut: eight points each, in order */
+    const float o[8][2] = { { x0 + c, y0 }, { x1 - c, y0 }, { x1, y0 + c }, { x1, y1 - c },
+                            { x1 - c, y1 }, { x0 + c, y1 }, { x0, y1 - c }, { x0, y0 + c } };
+    const float n[8][2] = { { x0 + w + ci, y0 + w }, { x1 - w - ci, y0 + w }, { x1 - w, y0 + w + ci },
+                            { x1 - w, y1 - w - ci }, { x1 - w - ci, y1 - w }, { x0 + w + ci, y1 - w },
+                            { x0 + w, y1 - w - ci }, { x0 + w, y0 + w + ci } };
+    for (i = 0; i < 8; i++) {
+        a[i][0] = QX(o[i][0]); a[i][1] = QY(o[i][1]);
+        b[i][0] = QX(n[i][0]); b[i][1] = QY(n[i][1]);
+    }
+    for (i = 0; i < 8; i++) {
+        int j = (i + 1) & 7;
+        float xy[8] = { a[i][0], a[i][1], a[j][0], a[j][1], b[j][0], b[j][1], b[i][0], b[i][1] };
+        qd_quad(xy, edge[0], edge[1], edge[2], edge[3]);
+    }
+    qd_box(x0 + w, y0 + w, x1 - w, y1 - w, ci, fill[0], fill[1], fill[2], fill[3]);
 }
 
 /* stb_easy_font letters (thin bars on a 6-wide, 7-high cell) scaled kx by ky,

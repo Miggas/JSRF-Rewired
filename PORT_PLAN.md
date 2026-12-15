@@ -1149,3 +1149,7 @@ Changes inside `port/jet2/` (all marked `// port:`):
   alpha from `xbox_MenuOpacity`; outlines, text and the picked row's highlight stay solid. The
   settings are now read at start (`host_settings_load` from settings.cpp), so the renderer has
   the value before the menu is first opened.
+- (2026-12-15) p182's run: Menu Transparency turned the menus grey, not see-through. `qd_frame`
+  drew the border as a whole box in the edge's light grey and the fill over it, so a see-through
+  fill showed the grey. p183: the border is a ring round the fill (the outer and inner cut-corner
+  outlines joined by eight quads), the fill alone inside it.
