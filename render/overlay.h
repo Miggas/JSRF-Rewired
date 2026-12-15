@@ -33,6 +33,7 @@ extern int xbox_QuitDialogOpen(void);   /* input/xinput_device.c */
 extern int xbox_ListMenuOpen(void), xbox_ListMenuCount(void), xbox_ListMenuSel(void);
 extern const char *xbox_ListMenuTitle(void), *xbox_ListMenuItem(int i);
 extern int xbox_ListMenuPickable(int i);
+extern int xbox_ListMenuClear(void);   /* its box takes Menu Transparency (not the mission select's) */
 /* the pause menu's Settings page (host/settings_menu.cpp, pause_menu.cpp): tabs over a list of
    settings, each with its value; a heading's name begins with \x01 */
 extern int xbox_SettingsOpen(void), xbox_SettingsTabCount(void), xbox_SettingsTab(void);
@@ -546,7 +547,8 @@ static void present_overlay_f(int cw, int ch, int flip)
             first = sel - ROWS / 2;
             if (first > n - ROWS) first = n - ROWS;
             if (first < 0) first = 0;
-            qd_frame(x0 - 6.0f, bt, x1 + 6.0f, top + rows * rh + 34.0f, 1.8f, 1.1f, edge, mbox);
+            qd_frame(x0 - 6.0f, bt, x1 + 6.0f, top + rows * rh + 34.0f, 1.8f, 1.1f, edge,
+                     xbox_ListMenuClear() ? mbox : box);   /* the mission select's: solid */
             qd_frame(x0 - 2.0f, bt + 6.0f, x1 + 2.0f, bt + 30.0f, 0.0f, 0.8f, bar_edge, teal);
             if (s_qd_font) qd_ttf_text(mx, bt + 18.0f, qd_ttf_scale(ttl, 12.0f, x1 - x0 - 20.0f), ttl, ink);
             else qd_text(mx + 0.5f, bt + 17.5f, 2.05f, 2.55f, 0.6f, 0.24f, ttl, ink);

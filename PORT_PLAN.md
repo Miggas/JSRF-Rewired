@@ -1176,3 +1176,7 @@ Changes inside `port/jet2/` (all marked `// port:`):
     and the bank's sound table; ends Yoyo's lost voice after the chapter 7 garage.
   Not brought over: RECOMP_CHAPTER_SELECT, RECOMP_SHOW_MISSION / RECOMP_MISSION_SPAWN (developer
   tools), the early test runs (v311).
+- (2026-12-15) p185: the mission select's box solid (`xbox_ListMenuClear`: Menu Transparency only
+  for the pause list), and the title not held while it is open (`host_pause_open` only for pages
+  0-1): it reads the controllers from the game's reads (`host_pause_filter` calls the poll), the
+  game seeing them at rest.

@@ -25,7 +25,8 @@
    At the title, LB + RB opens the mission select on the same menu (mission_select.cpp): page 2,
    the missions under their chapters (up / down a mission, left / right a chapter, the personal
    bests beside it), and page 3, "Start with" (the cans); A on it arms the pick for the next NEW
-   GAME, B goes back a page.
+   GAME, B goes back a page. The game isn't held meanwhile: the menu reads the controllers from the
+   game's own reads (host_pause_filter), the game seeing them at rest.
 
    [game] pause_menu=0 in jsrf_port.ini (RECOMP_PAUSE_MENU=0) turns it off: Back goes to the game. */
 #define WIN32_LEAN_AND_MEAN
@@ -164,7 +165,8 @@ extern "C" {
 
 int host_stage_running(void);   // quit_window.cpp: the sequence is in a story or versus mission
 
-int host_pause_open(void) { return s_open != 0; }
+// the game held for the menu: not for the mission select, which the title runs on behind
+int host_pause_open(void) { return s_open != 0 && s_page < 2; }
 
 // One port's state while the menu is open (the game held): up / down, left / right, A, B, Back, and
 // LB / RB on the Settings page
@@ -264,6 +266,11 @@ void host_pause_poll(DWORD port, const XINPUT_GAMEPAD *g) {
 void host_pause_filter(DWORD port, PXINPUT_STATE state) {
 	if (port >= 4 || Off()) return;
 	XINPUT_GAMEPAD *g = &state->Gamepad;
+	if (s_open && s_page >= 2) {   // the mission select: read here, the title going on at rest
+		host_pause_poll(port, g);
+		memset(g, 0, sizeof *g);
+		return;
+	}
 	WORD b = g->wButtons, pb = s_prevButtons[port];
 	s_prevButtons[port] = b;
 	BYTE sh = (BYTE)((g->bAnalogButtons[XINPUT_GAMEPAD_WHITE] > 30 ? 1 : 0) | (g->bAnalogButtons[XINPUT_GAMEPAD_BLACK] > 30 ? 2 : 0));
@@ -330,6 +337,8 @@ int xbox_ListMenuPickable(int i) {
 	if (s_page == 2) return host_mission_pickable(i);
 	return i >= 0 && i < xbox_ListMenuCount();
 }
+// the list's box as see-through as Menu Transparency leaves it: not the mission select's
+int xbox_ListMenuClear(void) { return s_page < 2; }
 const char *xbox_ListMenuTitle(void) { return s_page == 2 ? "Mission Select" : s_page == 3 ? "Start with" : "Paused"; }
 const char *xbox_ListMenuItem(int i) {
 	if (s_page == 2) return host_mission_label(i);
