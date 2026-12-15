@@ -970,3 +970,24 @@ Changes inside `port/jet2/` (all marked `// port:`):
 - (2026-12-15) p159: that, at source: `CEffectModel::DrawListDefault` anchors kinds 0xF-0x25 left
   (`PortHudAnchor`) and moves them down 28 (`PortHudShiftY`, `port_hud_shift_y`: the screen-space
   offset's y), and kind 0x27 up 14. p157's marker list and p158's arrow move removed.
+- (2026-12-15) Pushed (`0b9e72c`, p152-p159).
+- (2026-12-15) Added to the plan, with step 3 (the recomp's features in the port, at source): the
+  recomp's new camera and new boost effect.
+  - **The camera on the right stick** (the recomp's v265/v266/v306; the way of it from JuMatt's
+    JetSetRadioFuture-Unleashed, MIT, sp00nz, already in NOTICE): the eye turned about the point
+    looked at after the game's camera is published (`sub_000A28B0`), the heading turned with it,
+    both put back before the game's next update, so the game's camera moves as it always did. Let
+    go while moving, the view stays turned and its height eases back; L puts it behind; not in
+    conversations, the first-person look or split screen. Settings: on, invert x / y, speed.
+  - **The camera kept out of walls** (v312z; JSRF-PC's "default cam fix" findings, GPL, ideas
+    only): the near plane's rectangle tested with the game's own line test, the eye moved sideways
+    then in when a surface cuts the view; in at once, out after a third of a second, eased; the
+    skater's fade distance kept with it.
+  - **The new boost effect** (v312c-v312g; ReJet's finding, Rossybergg/ReJet, no code): the game
+    draws as when not boosting (its boost count reads 0 for the passes 0x13/0x14), at 60 fps, and
+    where it would lay its 30 fps trails the renderer draws a radial blur clear around the player
+    with speed lines, fading in over 8 frames and out over 14 (`render_boost_fx`, still in
+    render/render.c). Settings: new / smooth (no effect) / original, strength (default 0.55).
+  At source in the port: the camera in `PlayerCamera` (Jet2's names for `sub_000A5070` /
+  `sub_000A28B0`), the boost in `PlayerCamera::DrawListDefault` (phases 0x13/0x14, p140), the
+  settings in `jsrf_port.ini`.
