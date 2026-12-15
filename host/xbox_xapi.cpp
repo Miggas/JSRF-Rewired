@@ -4,6 +4,7 @@
    recomp's) and save signatures (HMAC-SHA1 with the console keys the recomp uses: zeros). */
 #include <xtl.h>
 #include <stdio.h>
+#include <math.h>
 #include <string.h>
 #include "port_log.h"
 #include "host.h"
@@ -184,11 +185,40 @@ int host_pad_start_held(void) {
 	return 0;
 }
 
+// The camera on the right stick (JSRF/Event/PortCamera.cpp): the stick (its dead zone taken out,
+// -1..1, up positive) and the left trigger as the game last read them, and the stick kept from the
+// game while the camera has it (so the game's own first-person look doesn't start)
+static volatile float s_camRx, s_camRy;
+static volatile int s_camLt;
+static volatile DWORD s_camTakeUntil;
+extern "C" void __cdecl port_cam_stick(float *rx, float *ry, int *lt) {
+	*rx = s_camRx; *ry = s_camRy; *lt = s_camLt;
+}
+extern "C" void __cdecl port_cam_take(unsigned ms) {
+	s_camTakeUntil = ms ? GetTickCount() + ms : 0;
+}
+static void CamFilter(PXINPUT_STATE state) {
+	const float dead = 0.20f;
+	float x = state->Gamepad.sThumbRX / 32767.0f, y = state->Gamepad.sThumbRY / 32767.0f;
+	float mag = sqrtf(x * x + y * y);
+	if (mag < dead) {
+		x = y = 0.0f;
+	} else {
+		float k = ((mag > 1.0f ? 1.0f : mag) - dead) / (1.0f - dead) / mag;
+		x *= k; y *= k;
+	}
+	s_camRx = x; s_camRy = y;
+	s_camLt = state->Gamepad.bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER] > 64;
+	if ((int)(s_camTakeUntil - GetTickCount()) > 0)
+		state->Gamepad.sThumbRX = state->Gamepad.sThumbRY = 0;
+}
+
 // The game's read: the quit window takes the controller while it is open (quit_window.cpp)
 DWORD WINAPI XInputGetState(HANDLE h, PXINPUT_STATE state) {
 	DWORD port = (DWORD)(size_t)h - 1;
 	DWORD r = host_pad_read(port, state);
 	if (r == 0) host_quit_filter(port, state);
+	if (r == 0) CamFilter(state);
 	return r;
 }
 

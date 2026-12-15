@@ -128,4 +128,10 @@ struct PlayerCamera : CDrawBase {
 	void Nop0Arg() { }   // what the mode tables hold for a mode with nothing to do
 };
 
+#ifdef JSRF_PORT
+// port: the camera on the right stick and kept out of walls (PortCamera.cpp)
+void PortCameraUpdate(PlayerCamera * cam);
+void PortCameraBeforePublish(PlayerCamera * cam);
+void PortCameraAfterPublish(PlayerCamera * cam);
+#endif
 #endif

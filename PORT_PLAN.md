@@ -999,3 +999,21 @@ Changes inside `port/jet2/` (all marked `// port:`):
   render/render.c), "boosting" being the game's own test (timer, mission flag 0x80, movement
   state). `[game] boost_effect` (new / smooth / original) and `boost_strength` (0.1-1, 0.55) in
   jsrf_port.ini (RECOMP_BOOST_EFFECT, RECOMP_BOOST_STRENGTH). Original keeps p140's widened trails.
+- (2026-12-15) Tested: p160's boost effect right; every menu right (p155's map, notebook, character
+  select and battle menu, p156's versus menu, p159's sign).
+- (2026-12-15) p161, the new camera, at source (jet2/src/JSRF/Event/PortCamera.cpp, called from
+  `PlayerCamera::Exec0Default` at its start and `Exec1Default` before and after the publication):
+  - the right stick (the recomp's v265-v306, its timings and limits): after the publication the
+    eye (`cameraPosition`) turned about `cameraTarget` and `viewYaw` with it, put back before the
+    next update and publication; let go while moving, the left / right turn handed to the game's
+    camera itself (`pos` about `target`, `trackingCameraPos` about `fpCameraPos`), height eased
+    back; setting off, the view follows the skater's way; L behind; not in modes 12 / 14 or split
+    screen. The host keeps the stick (dead zone out) and the left trigger from the game's reads and
+    hides the stick from the game while the camera has it (`port_cam_stick`, `port_cam_take`,
+    host/xbox_xapi.cpp), so its first-person look doesn't start.
+  - the walls (v312z): in the follow modes (3, 4, 5, 9) the near plane's rectangle (`nearZ`,
+    `halfFovTangent`, as wide as the screen) tested with the game's own line test
+    (`g_collisionManager.TraceSegment` over the camera's `stageQuery`, `NearestContact`); the eye
+    moved across, then in; in at once, out after 20 frames, eased; `eyeDistance` kept with it.
+  - `[game] camera`, `camera_invert_x`, `camera_invert_y`, `camera_speed`, `camera_walls` in
+    jsrf_port.ini. NOTICE gains JetSetRadioFuture-Unleashed's (MIT).

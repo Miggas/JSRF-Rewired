@@ -31,6 +31,9 @@ inline void ApproachVector(D3DVECTOR * v, D3DVECTOR * target) {
 // cameraMode unless a special camera is on), runs the mode, and fades the
 // overlay colour towards its target.
 void PlayerCamera::Exec0Default() {
+#ifdef JSRF_PORT
+	PortCameraUpdate(this);   // port: the right stick's turn put back (PortCamera.cpp)
+#endif
 	this->copySomeVectors();
 	this->m_Viewport = g_viewportsByPlayerCount[g_lpActMan->GetGlobal(eGLOBAL_NUMBEROFPLAYERCAMERASALLOCATED)][this->viewportIndex];
 	CPlayer * player = (CPlayer *)this->getParentAction();

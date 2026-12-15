@@ -117,6 +117,9 @@ PlayerCamera::~PlayerCamera() {
 // Address: 0x000A28B0
 // Status: matching
 void PlayerCamera::Exec1Default() {
+#ifdef JSRF_PORT
+	PortCameraBeforePublish(this);   // port: the right stick's turn put back (PortCamera.cpp)
+#endif
 	if (cameraModeFunctions[this->mode] != NULL) {
 		(this->*cameraModeFunctions[this->mode])();
 	}
@@ -130,6 +133,9 @@ void PlayerCamera::Exec1Default() {
 	this->cameraRoll = this->finalRoll;
 	this->viewYaw = xyToAngle(this->fpCameraPos.x - this->trackingCameraPos.x, this->fpCameraPos.z - this->trackingCameraPos.z);
 	this->eyeDistance = vDist(&this->fpCameraPos, &this->trackingCameraPos);
+#ifdef JSRF_PORT
+	PortCameraAfterPublish(this);   // port: the right stick's turn, and the eye kept out of walls
+#endif
 }
 
 

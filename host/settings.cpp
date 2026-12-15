@@ -16,6 +16,10 @@
              hold_skip   0: holding START doesn't skip cutscenes (RECOMP_HOLD_SKIP; cutscene_skip.cpp)
              boost_effect   new, smooth or original (RECOMP_BOOST_EFFECT; boost.cpp)
              boost_strength 0.1-1 (RECOMP_BOOST_STRENGTH)
+             camera         0: the original camera, not on the right stick (RECOMP_CAM_ORBIT)
+             camera_invert_x, camera_invert_y  1: the right stick's camera inverted
+             camera_speed   the right stick's camera's speed (RECOMP_CAM_SENS, 1 as the recomp)
+             camera_walls   0: the camera not kept out of walls (RECOMP_CAM_WALLS)
    A key missing from an older file is added with its default, so every option shows. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -60,7 +64,16 @@ static const char g_default[] =
 	"; own trails, 30 fps)\r\n"
 	"boost_effect=new\r\n"
 	"; the new boost effect's strength, 0.1-1\r\n"
-	"boost_strength=0.55\r\n";
+	"boost_strength=0.55\r\n"
+	"; 0: the original camera (1: the right stick turns it, L puts it behind)\r\n"
+	"camera=1\r\n"
+	"; 1: the right stick's camera inverted left / right, up / down\r\n"
+	"camera_invert_x=0\r\n"
+	"camera_invert_y=0\r\n"
+	"; the right stick's camera's speed (1 normal)\r\n"
+	"camera_speed=1\r\n"
+	"; 0: the camera may look into walls, as in the original\r\n"
+	"camera_walls=1\r\n";
 
 // The game's A file functions take Xbox paths (host_paths.cpp): only W ones here
 static void Get(const WCHAR *ini, const WCHAR *sec, const WCHAR *key, const WCHAR *def, char *out, int n) {
@@ -170,6 +183,21 @@ void host_settings_init(void) {
 	AddMissing(ini, L"game", L"boost_strength", L"0.55");
 	Get(ini, L"game", L"boost_strength", L"0.55", v, sizeof v);
 	if (v[0]) Set("RECOMP_BOOST_STRENGTH", v);
+	AddMissing(ini, L"game", L"camera", L"1");
+	Get(ini, L"game", L"camera", L"1", v, sizeof v);
+	if (v[0] == '0') Set("RECOMP_CAM_ORBIT", "0");
+	AddMissing(ini, L"game", L"camera_invert_x", L"0");
+	Get(ini, L"game", L"camera_invert_x", L"0", v, sizeof v);
+	if (v[0] == '1') Set("RECOMP_CAM_INVERT_X", "1");
+	AddMissing(ini, L"game", L"camera_invert_y", L"0");
+	Get(ini, L"game", L"camera_invert_y", L"0", v, sizeof v);
+	if (v[0] == '1') Set("RECOMP_CAM_INVERT_Y", "1");
+	AddMissing(ini, L"game", L"camera_speed", L"1");
+	Get(ini, L"game", L"camera_speed", L"1", v, sizeof v);
+	if (v[0]) Set("RECOMP_CAM_SENS", v);
+	AddMissing(ini, L"game", L"camera_walls", L"1");
+	Get(ini, L"game", L"camera_walls", L"1", v, sizeof v);
+	if (v[0] == '0') Set("RECOMP_CAM_WALLS", "0");
 
 	port_log("settings: scale %s (%dx%d), full screen %s, widescreen %s, aa %s, msaa %s, anisotropic %s, vsync %s, volume %s, "
 	         "skip intro %s, quit window %s, hold START to skip %s (jsrf_port.ini)\n", getenv("RECOMP_GL_SCALE"),
