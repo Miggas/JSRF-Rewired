@@ -1,7 +1,9 @@
 /* host/pause_menu.cpp -- the pause menu: the Back button (the keyboard's Esc or Backspace) holds
    the game, while the player has control of the character or a cutscene plays, and offers Resume Game, Photo Mode, Settings and Quit. Up / down
    (d-pad or left stick) picks, A takes the pick; B or Back resumes. Photo Mode, Settings and Quit
-   are not made yet: picking them does nothing.
+   are not made yet: picking them does nothing. Opened in a scripted cutscene, Photo Mode is
+   Skip Cutscene instead: the cutscene (with its parts) ends as the hold-START skip ends it
+   (host/cutscene_skip.cpp).
 
    The game says when it may open, each frame (port_pause_offer, under JSRF_PORT): CPlayerInput::
    Exec0Default when it reads a player's controller (the player has control) or a camera animation
@@ -23,11 +25,16 @@
 
 enum { PAUSE_RESUME, PAUSE_PHOTO, PAUSE_SETTINGS, PAUSE_QUIT, PAUSE_COUNT };
 static const char *const kItems[PAUSE_COUNT] = { "Resume Game", "Photo Mode", "Settings", "Quit" };
+static const char kSkip[] = "Skip Cutscene";   // in Photo Mode's place in a scripted cutscene
 static const WORD kBack = XINPUT_GAMEPAD_BACK;
 
 static volatile LONG s_open;
 static volatile LONG s_sel;
 static volatile LONG s_offerFrames;   // flips left in which the game said the menu may open
+static volatile LONG s_eventFrames;   // and in which a scripted cutscene played
+static int s_inEvent;                 // the menu was opened in a scripted cutscene
+
+extern "C" void host_cutscene_skip_request(void);   // cutscene_skip.cpp
 static int s_off = -1;
 
 // each controller port: what it had down last time, its stick's side, and whether it is kept from
@@ -62,6 +69,14 @@ static void Take(LONG sel) {
 	switch (sel) {
 	case PAUSE_RESUME:
 		Close("resume");
+		break;
+	case PAUSE_PHOTO:
+		if (s_inEvent) {
+			host_cutscene_skip_request();
+			Close("skip the cutscene");
+			break;
+		}
+		port_log("pause menu: %s is not made yet\n", kItems[sel]);
 		break;
 	default:
 		port_log("pause menu: %s is not made yet\n", kItems[sel]);
@@ -119,18 +134,25 @@ void host_pause_filter(DWORD port, PXINPUT_STATE state) {
 	if (!s_open && (b & kBack) && !(pb & kBack) && s_offerFrames > 0 && host_stage_running()) {
 		for (int p = 0; p < 4; p++) s_block[p] = 1;   // what is down now stays from the menu and the game
 		InterlockedExchange(&s_sel, PAUSE_RESUME);
+		s_inEvent = s_eventFrames > 0;
 		InterlockedExchange(&s_open, 1);
 		port_log("pause menu: open (up / down, A chooses, B or Back resumes)\n");
 	}
 	if (s_open) memset(g, 0, sizeof *g);
 }
 
-// the game's (CPlayerInput::Exec0Default, CEventPlayer::Exec0Event, under JSRF_PORT): it may open
+// the game's (CPlayerInput::Exec0Default, CEventPlayer::Exec0Event, under JSRF_PORT): it may open;
+// the event player's: and a scripted cutscene plays
 void __cdecl port_pause_offer(void) { InterlockedExchange(&s_offerFrames, 2); }
+void __cdecl port_pause_offer_cutscene(void) {
+	InterlockedExchange(&s_offerFrames, 2);
+	InterlockedExchange(&s_eventFrames, 2);
+}
 
 // each flip: the offer stays while the game keeps making it
 void host_pause_frame(void) {
 	if (s_offerFrames > 0) InterlockedDecrement(&s_offerFrames);
+	if (s_eventFrames > 0) InterlockedDecrement(&s_eventFrames);
 }
 
 // the renderer's list menu (render/overlay.h)
@@ -139,6 +161,9 @@ int xbox_ListMenuCount(void) { return PAUSE_COUNT; }
 int xbox_ListMenuSel(void) { return (int)s_sel; }
 int xbox_ListMenuPickable(int i) { return i >= 0 && i < PAUSE_COUNT; }
 const char *xbox_ListMenuTitle(void) { return "Paused"; }
-const char *xbox_ListMenuItem(int i) { return i >= 0 && i < PAUSE_COUNT ? kItems[i] : ""; }
+const char *xbox_ListMenuItem(int i) {
+	if (i == PAUSE_PHOTO && s_inEvent) return kSkip;
+	return i >= 0 && i < PAUSE_COUNT ? kItems[i] : "";
+}
 
 }

@@ -16,7 +16,9 @@
    skip until 1.5 s after the last one (the gaps seen are 0.85 s).
 
    Each event's beginning is logged, with the time since the last one played, to set the 3 s by.
-   [game] hold_skip=0 in jsrf_port.ini (RECOMP_HOLD_SKIP=0) turns it off. */
+   The pause menu's Skip Cutscene (host/pause_menu.cpp) skips the same way, with its parts, at the
+   next frame the event plays (host_cutscene_skip_request), hold_skip on or off.
+   [game] hold_skip=0 in jsrf_port.ini (RECOMP_HOLD_SKIP=0) turns the hold off. */
 #define WIN32_LEAN_AND_MEAN
 #include "pad.h"
 #include <stdlib.h>
@@ -48,6 +50,10 @@ extern "C" void host_skip_frame(void) {
 	if (s_noteSince && GetTickCount() - s_noteSince >= kNote) NoteOff();
 }
 
+// the pause menu's Skip Cutscene: the event playing is skipped at its next frame
+static volatile LONG s_request;
+extern "C" void host_cutscene_skip_request(void) { InterlockedExchange(&s_request, 1); }
+
 extern "C" int __cdecl port_cutscene_skip(const void *event, int id) {
 	static int on = -1;
 	static const void *s_event;
@@ -58,7 +64,6 @@ extern "C" int __cdecl port_cutscene_skip(const void *event, int id) {
 		const char *e = getenv("RECOMP_HOLD_SKIP");
 		on = !(e && e[0] == '0');
 	}
-	if (!on) return 0;
 	DWORD now = GetTickCount();
 	if (event != s_event || id != s_id) {   // the next part's player can take the freed one's place
 		s_event = event;
@@ -66,6 +71,7 @@ extern "C" int __cdecl port_cutscene_skip(const void *event, int id) {
 		s_fired = 0;
 		s_begin = 0;
 		s_armed = 0;
+		InterlockedExchange(&s_request, 0);   // a skip asked for the one that ended is not this one's
 		if (s_last) port_log("cutscene: event %d begins, %lu ms after the last one played\n", id, (unsigned long)(now - s_last));
 		else port_log("cutscene: event %d begins\n", id);
 		if (s_skipped && now - s_skipped < kChain) {   // the next part of one skipped
@@ -81,6 +87,14 @@ extern "C" int __cdecl port_cutscene_skip(const void *event, int id) {
 	}
 	if (now - s_last > 250) s_begin = 0;   // a pause between: start again
 	s_last = now;
+	if (InterlockedExchange(&s_request, 0) && !s_fired) {
+		s_fired = 1;
+		s_skipped = now;
+		Note(now);
+		port_log("cutscene: event %d skipped (the pause menu)\n", id);
+		return 1;
+	}
+	if (!on) return 0;
 	if (!host_pad_start_held()) { s_armed = 1; s_begin = 0; return 0; }
 	if (!s_armed || s_fired) return 0;
 	if (!s_begin) { s_begin = now; return 0; }

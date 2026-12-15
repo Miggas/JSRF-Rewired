@@ -1077,3 +1077,8 @@ Changes inside `port/jet2/` (all marked `// port:`):
   animation has a human player's controls (`cutsceneActive_MAYBE`), and `CEventPlayer`'s play
   state (scripted cutscenes). CPlayerInput has no covered-pause exec, so not over the game's own
   pause screen; still only in a story or versus mission.
+- (2026-12-15) p170: in a scripted cutscene the pause menu's Photo Mode is Skip Cutscene
+  (`CEventPlayer` offers with `port_pause_offer_cutscene`; the menu notes it when it opens). It
+  asks `host_cutscene_skip_request` (host/cutscene_skip.cpp), taken at the event's next frame and
+  skipping its parts as the hold-START skip does, whether hold_skip is on or not; a request left
+  when the event ended by itself is dropped when the next one begins.
