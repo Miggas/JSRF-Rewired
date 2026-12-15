@@ -604,7 +604,7 @@ static void present_overlay_f(int cw, int ch, int flip)
                                redtext[4] = { 1.0f, 0.33f, 0.33f, 1 }, black[4] = { 0.04f, 0.04f, 0.04f, 1 };
             static const float head[4] = { 0.25f, 0.82f, 0.82f, 1 }, tabfill[4] = { 0.05f, 0.06f, 0.07f, 1 },
                                tabedge[4] = { 0.40f, 0.42f, 0.42f, 1 };
-            enum { ROWS = 5 };    /* rows shown; a longer tab scrolls with the pick */
+            enum { ROWS = 6 };    /* rows shown; a longer tab scrolls with the pick */
             const float rh = 22.0f, wide = 440.0f, x0 = 320.0f - wide / 2, x1 = 320.0f + wide / 2;
             const float bt = 240.0f - (64.0f + ROWS * rh + 34.0f) / 2, top = bt + 64.0f;
             const int ntab = xbox_SettingsTabCount(), tab = xbox_SettingsTab();

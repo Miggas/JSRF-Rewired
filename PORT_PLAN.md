@@ -1142,3 +1142,4 @@ Changes inside `port/jet2/` (all marked `// port:`):
   what the picked setting does (`kHelp`, settings_menu.cpp; `xbox_SettingsHelp`), its words wrapped
   to the box (three lines at most), the restart note below it; the hint line says
   "Y = show/hide help".
+- (2026-12-15) p181: the Settings box 6 rows high.
