@@ -33,6 +33,11 @@ extern int xbox_QuitDialogOpen(void);   /* input/xinput_device.c */
 extern int xbox_ListMenuOpen(void), xbox_ListMenuCount(void), xbox_ListMenuSel(void);
 extern const char *xbox_ListMenuTitle(void), *xbox_ListMenuItem(int i);
 extern int xbox_ListMenuPickable(int i);
+/* the pause menu's Settings page (host/settings_menu.cpp, pause_menu.cpp): tabs over a list of
+   settings, each with its value; a heading's name begins with \x01 */
+extern int xbox_SettingsOpen(void), xbox_SettingsTabCount(void), xbox_SettingsTab(void);
+extern int xbox_SettingsRowCount(void), xbox_SettingsSel(void), xbox_SettingsRestart(void);
+extern const char *xbox_SettingsTabName(int i), *xbox_SettingsRowName(int row), *xbox_SettingsRowValue(int row);
 extern char g_xbox_note[96];
 extern char g_xbox_timer[24];   /* v300 */
 extern int g_xbox_timer_big;    /* v301d: the clear screen's place */
@@ -268,7 +273,8 @@ extern char g_gl_build_msg[64];   /* v253: render.c, while shaders are built */
 
 static void present_overlay_f(int cw, int ch, int flip)
 {
-    int quit = xbox_QuitDialogOpen(), menu = xbox_ListMenuOpen();
+    int quit = xbox_QuitDialogOpen(), settings = xbox_SettingsOpen();
+    int menu = xbox_ListMenuOpen(), page = menu || settings;   /* a page of the pause menu */
     int marks = g_xbox_nmarks > 0 && (unsigned)(GetTickCount() - g_xbox_marks_tick) < 300u;   /* v315b */
     /* v316: the lens flare: while our sun was drawn lately (it isn't when
      * the sun is off the screen or the game shows no sky), its seen share
@@ -281,10 +287,10 @@ static void present_overlay_f(int cw, int ch, int flip)
         float want = fresh ? g_xbox_sun_vis : 0.0f;
         flare_vis += (want - flare_vis) * 0.2f;
         if (flare_vis < 0.003f && want == 0.0f) flare_vis = 0.0f;
-        flare = flare_vis > 0.0f && fresh && !xbox_QuitDialogOpen() && !xbox_ListMenuOpen();
+        flare = flare_vis > 0.0f && fresh && !xbox_QuitDialogOpen() && !xbox_ListMenuOpen() && !xbox_SettingsOpen();
     }
     if (!quit) s_qd_last_sel = -1;
-    if ((!quit && !menu && !marks && !flare && !g_gl_build_msg[0] && !g_xbox_note[0] && !g_xbox_timer[0] && !g_xbox_legend[0][0])
+    if ((!quit && !page && !marks && !flare && !g_gl_build_msg[0] && !g_xbox_note[0] && !g_xbox_timer[0] && !g_xbox_legend[0][0])
             || cw <= 0 || ch <= 0) return;
     if (!s_qd_state) {
         s_qd_state = qd_setup() ? 1 : -1;
@@ -349,7 +355,7 @@ static void present_overlay_f(int cw, int ch, int flip)
                     qd_poly(x, y, fl[i].r * 0.8f, fl[i].sides, 0.26f, fl[i].c[0], fl[i].c[1], fl[i].c[2], a * 0.5f);
                 }
         }
-        if (marks && !menu && !quit) {
+        if (marks && !page && !quit) {
             /* v315b: the sun diagnostic: a cross in a square at each mark,
              * its name beside it; the stage's line at the top right */
             static const float sh[4] = { 0.0f, 0.0f, 0.0f, 0.8f };
@@ -399,7 +405,7 @@ static void present_overlay_f(int cw, int ch, int flip)
                 qd_text(320.5f, 440.0f, 1.45f, 1.9f, 0.45f, 0.22f, m, white);
             }
         }
-        if (g_xbox_timer[0] && g_xbox_timer_big && !menu && !quit) {
+        if (g_xbox_timer[0] && g_xbox_timer_big && !page && !quit) {
             /* v301d: at the clear screen: big, bottom middle, as far
              * from the bottom as the game's "YOU WIN" is from the top, the
              * size of the game's own time */
@@ -415,7 +421,7 @@ static void present_overlay_f(int cw, int ch, int flip)
                 qd_text(321.5f, 418.5f, 3.4f, 4.2f, 1.0f, 0.0f, m, sh);
                 qd_text(320.0f, 417.0f, 3.4f, 4.2f, 1.0f, 0.0f, m, white);
             }
-        } else if (g_xbox_timer[0] && !menu && !quit) {
+        } else if (g_xbox_timer[0] && !page && !quit) {
             /* v300: the mission timer (mission select), the window's top-left */
             static const float white[4] = { 0.94f, 0.95f, 0.94f, 1 };
             char m[24];
@@ -432,7 +438,7 @@ static void present_overlay_f(int cw, int ch, int flip)
                 qd_text(x0 + w / 2 + 0.5f, y0 + 12.0f, 1.6f, 1.9f, 0.45f, 0.22f, m, white);
             }
         }
-        if (g_xbox_legend[0][0] && !menu && !quit) {
+        if (g_xbox_legend[0][0] && !page && !quit) {
             /* v313: photo mode's controls, the window's top-left: the first
              * line a title, the rest one control each (on the window only:
              * a photo is saved from the game's picture, which never has it) */
@@ -467,7 +473,7 @@ static void present_overlay_f(int cw, int ch, int flip)
                     qd_text(x0 + 9.0f + qd_text_w(m, 1.2f) / 2, cy, 1.2f, 1.6f, 0.4f, 0.2f, m, col);
             }
         }
-        if (g_xbox_note[0] && !g_gl_build_msg[0] && !menu) {
+        if (g_xbox_note[0] && !g_gl_build_msg[0] && !page) {
             /* v278: a note (mission select: "... ready: choose NEW GAME"), bottom middle */
             static const float white[4] = { 0.94f, 0.95f, 0.94f, 1 };
             char m[96];
@@ -585,6 +591,102 @@ static void present_overlay_f(int cw, int ch, int flip)
                         if (w > sw - 24.0f) kx *= (sw - 24.0f) / w, w = sw - 24.0f;
                         qd_text(px0 + 12.0f + w / 2, cy, kx, 1.9f, 0.45f, 0.18f, r, white);
                     }
+                }
+            }
+        }
+        if (settings) {
+            /* the Settings page: a title bar, the tabs between LB and RB, a row a setting (its
+               name on the left, its value on the right, "< >" round the picked one's), a hint
+               line; below the box, the restart note when a setting waits for the next start */
+            static const float white[4] = { 0.94f, 0.95f, 0.94f, 1 }, dim[4] = { 0.62f, 0.63f, 0.62f, 1 };
+            static const float red[4] = { 0.85f, 0.29f, 0.28f, 1 }, redfill[4] = { 0.13f, 0.04f, 0.04f, 1 },
+                               redtext[4] = { 1.0f, 0.33f, 0.33f, 1 }, black[4] = { 0.04f, 0.04f, 0.04f, 1 };
+            static const float head[4] = { 0.25f, 0.82f, 0.82f, 1 }, tabfill[4] = { 0.05f, 0.06f, 0.07f, 1 },
+                               tabedge[4] = { 0.40f, 0.42f, 0.42f, 1 };
+            enum { ROWS = 8 };
+            const float rh = 22.0f, wide = 440.0f, x0 = 320.0f - wide / 2, x1 = 320.0f + wide / 2;
+            const float bt = 240.0f - (64.0f + ROWS * rh + 34.0f) / 2, top = bt + 64.0f;
+            const int ntab = xbox_SettingsTabCount(), tab = xbox_SettingsTab();
+            const int n = xbox_SettingsRowCount(), sel = xbox_SettingsSel();
+            static int last_sel = -1, last_tab = -1;
+            static unsigned long long m0;
+            float mt, tw;
+            int i;
+            if (sel != last_sel || tab != last_tab) { last_sel = sel; last_tab = tab; m0 = now; }
+            mt = (float)((now - m0) % 1000) / 1000.0f;
+            qd_frame(x0 - 6.0f, bt, x1 + 6.0f, top + ROWS * rh + 34.0f, 1.8f, 1.1f, edge, box);
+            qd_frame(x0 - 2.0f, bt + 6.0f, x1 + 2.0f, bt + 30.0f, 0.0f, 0.8f, bar_edge, teal);
+            if (s_qd_font) qd_ttf_text(320.0f, bt + 18.0f, qd_ttf_scale("Settings", 12.0f, 0.0f), "Settings", ink);
+            else qd_text(320.5f, bt + 17.5f, 2.05f, 2.55f, 0.6f, 0.24f, "Settings", ink);
+            /* the tabs, between "LB" and "RB" */
+            tw = (wide - 2 * 34.0f) / (ntab > 0 ? ntab : 1);
+            for (i = 0; i < ntab; i++) {
+                const char *t = xbox_SettingsTabName(i);
+                float a = x0 + 34.0f + i * tw + 2.0f, b = a + tw - 4.0f, cy = bt + 47.0f;
+                if (i == tab) qd_frame(a, bt + 36.0f, b, bt + 58.0f, 1.2f, 0.8f, bar_edge, teal);
+                else qd_frame(a, bt + 36.0f, b, bt + 58.0f, 1.2f, 0.6f, tabedge, tabfill);
+                if (s_qd_font) qd_ttf_text((a + b) / 2, cy, qd_ttf_scale(t, 9.0f, tw - 12.0f), t, i == tab ? ink : dim);
+                else qd_text((a + b) / 2 + 0.5f, cy, 1.5f, 1.9f, 0.45f, 0.18f, t, i == tab ? ink : dim);
+            }
+            if (s_qd_font) {
+                float k = qd_ttf_scale("LB", 8.0f, 0.0f);
+                qd_ttf_text(x0 + 15.0f, bt + 47.0f, k, "LB", white);
+                qd_ttf_text(x1 - 15.0f, bt + 47.0f, k, "RB", white);
+            } else {
+                qd_text(x0 + 15.0f, bt + 47.0f, 1.4f, 1.8f, 0.4f, 0.15f, "LB", white);
+                qd_text(x1 - 15.0f, bt + 47.0f, 1.4f, 1.8f, 0.4f, 0.15f, "RB", white);
+            }
+            /* the rows */
+            for (i = 0; i < n && i < ROWS; i++) {
+                const char *nm = xbox_SettingsRowName(i);
+                char name[48], val[40];
+                float y0 = top + i * rh, cy = y0 + rh / 2 - 1.0f;
+                float t4[4];
+                memcpy(name, nm, sizeof name);
+                name[47] = 0;
+                if (name[0] == '\x01') {
+                    const char *h = name + 1;
+                    if (s_qd_font) qd_ttf_text(320.0f, cy, qd_ttf_scale(h, 9.5f, wide - 16.0f), h, head);
+                    else qd_text(320.5f, cy, 1.6f, 2.0f, 0.45f, 0.18f, h, head);
+                    continue;
+                }
+                if (i == sel) {
+                    float e4[4], f4[4];
+                    qd_mix(e4, red, white, mt);
+                    qd_mix(f4, redfill, black, mt);
+                    qd_mix(t4, redtext, white, mt);
+                    qd_frame(x0, y0, x1, y0 + rh - 3.0f, 1.4f, 0.6f, e4, f4);
+                    snprintf(val, sizeof val, "<  %s  >", xbox_SettingsRowValue(i));
+                } else {
+                    memcpy(t4, dim, sizeof t4);
+                    snprintf(val, sizeof val, "%s", xbox_SettingsRowValue(i));
+                }
+                if (s_qd_font) {
+                    float k = qd_ttf_scale("Ag", 8.5f, 0.0f), wn = qd_ttf_w(name) * k, wv = qd_ttf_w(val) * k;
+                    qd_ttf_text(x0 + 12.0f + wn / 2, cy, k, name, t4);
+                    qd_ttf_text(x1 - 12.0f - wv / 2, cy, k, val, t4);
+                } else {
+                    float wn = qd_text_w(name, 1.4f), wv = qd_text_w(val, 1.4f);
+                    qd_text(x0 + 12.0f + wn / 2, cy, 1.4f, 1.8f, 0.4f, 0.15f, name, t4);
+                    qd_text(x1 - 12.0f - wv / 2, cy, 1.4f, 1.8f, 0.4f, 0.15f, val, t4);
+                }
+            }
+            {
+                static const char h[] = "LB / RB = tab    left / right = change    B = back";
+                if (s_qd_font) qd_ttf_text(320.0f, top + ROWS * rh + 16.0f, qd_ttf_scale(h, 7.0f, wide), h, white);
+                else qd_text(320.5f, top + ROWS * rh + 16.0f, 1.2f, 1.6f, 0.3f, 0.1f, h, white);
+            }
+            if (xbox_SettingsRestart()) {
+                static const char m[] = "* Requires game restart to apply!";
+                const float y = top + ROWS * rh + 34.0f + 8.0f;
+                if (s_qd_font) {
+                    float k = qd_ttf_scale(m, 9.0f, 0.0f), w = qd_ttf_w(m) * k + 22.0f;
+                    qd_frame(320.0f - w / 2, y, 320.0f + w / 2, y + 24.0f, 1.6f, 0.9f, edge, box);
+                    qd_ttf_text(320.0f, y + 12.0f, k, m, white);
+                } else {
+                    float w = qd_text_w(m, 1.45f) + 22.0f;
+                    qd_frame(320.0f - w / 2, y, 320.0f + w / 2, y + 24.0f, 1.6f, 0.9f, edge, box);
+                    qd_text(320.5f, y + 12.0f, 1.45f, 1.9f, 0.45f, 0.22f, m, white);
                 }
             }
         }

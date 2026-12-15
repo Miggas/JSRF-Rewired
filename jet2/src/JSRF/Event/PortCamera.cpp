@@ -81,7 +81,24 @@ static int Single() {
 	return g_lpActMan->GetGlobal(eGLOBAL_NUMBEROFPLAYERCAMERASALLOCATED) <= 1;
 }
 
+static void RcamOnRead();
+
+// the settings menu's (host/settings_menu.cpp): taken at once; turned off, the turn goes at the
+// camera's next update
+extern "C" void __cdecl port_camera_set(int on, int invertX, int invertY, float speed) {
+	RcamOnRead();
+	s_rcam.on = on;
+	s_rcam.invX = invertX;
+	s_rcam.invY = invertY;
+	s_rcam.sens = speed > 0.0f && speed < 20.0f ? speed : 1.0f;
+}
+
 static int RcamOn() {
+	RcamOnRead();
+	return s_rcam.on;
+}
+
+static void RcamOnRead() {
 	if (s_rcam.on < 0) {
 		const char * e = getenv("RECOMP_CAM_ORBIT");
 		const char * ix = getenv("RECOMP_CAM_INVERT_X");
@@ -94,7 +111,6 @@ static int RcamOn() {
 		if (!(s_rcam.sens > 0.0f && s_rcam.sens < 20.0f)) s_rcam.sens = 1.0f;
 		port_log("camera on the right stick: %s (jsrf_port.ini camera)\n", s_rcam.on ? "on" : "off");
 	}
-	return s_rcam.on;
 }
 
 static DWORD Heading(DWORD hd, float yaw) {
@@ -546,6 +562,9 @@ void PortCameraUpdate(PlayerCamera * cam) {
 	if (RcamOn() && Single()) {
 		s_rcam.frames++;
 		RcamRestore(cam);
+	} else if (s_rcam.applied) {   // turned off in the settings menu: the game's camera back
+		RcamRestore(cam);
+		s_rcam.yaw = s_rcam.pitch = 0.0f;
 	}
 }
 

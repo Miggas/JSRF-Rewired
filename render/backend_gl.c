@@ -683,12 +683,36 @@ static void aa_target(GLuint *tex, GLuint *fbo, GLenum fmt, GLenum cfmt, int w, 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, *fbo);
     glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, *tex, 0);
 }
+/* The settings menu's choice (host/settings_menu.cpp): the name, NULL for RECOMP_GL_AA; each change
+   counted, and the anti-aliasing set up again at the next frame on the GL thread (rb_present_aa) */
+static const char *volatile s_aa_name;
+static volatile int s_aa_gen;
+static int s_aa_seen;
+
+void rb_set_aa(const char *name)
+{
+    s_aa_name = name;
+    s_aa_gen++;
+}
+
+/* the programs of the last setup gone; the targets and lookup textures are kept for the next */
+static void aa_reset(void)
+{
+    GLuint *p[4] = { &s_fx.prog, &s_fx.p_edge, &s_fx.p_wgt, &s_fx.p_nb };
+    int i;
+    for (i = 0; i < 4; i++)
+        if (*p[i]) { glDeleteProgram(*p[i]); *p[i] = 0; }
+    s_fx.mode = 0;
+    s_fx.state = 0;
+    s_fx.w = s_fx.h = 0;
+}
+
 static int aa_setup(void)
 {
     static const char *const names[] = { "", "fxaa", "smaa_low", "smaa_medium", "smaa_high",
                                          "smaa_ultra" };
     static const char *const presets[] = { "", "", "LOW", "MEDIUM", "HIGH", "ULTRA" };
-    const char *e = getenv("RECOMP_GL_AA");
+    const char *e = s_aa_name ? s_aa_name : getenv("RECOMP_GL_AA");
     int i;
     s_fx.state = -1;
     if (!e || !*e)
@@ -702,16 +726,20 @@ static int aa_setup(void)
         if (_stricmp(e, "off") && strcmp(e, "0"))
             fprintf(stderr, "[GL] RECOMP_GL_AA=%s: not known (fxaa, smaa_low, smaa_medium,"
                     " smaa_high, smaa_ultra): off\n", e);
+        if (s_aa_seen)
+            fprintf(stderr, "[GL] anti-aliasing: off\n");
         return 0;
     }
-    glGenVertexArrays(1, &s_fx.vao);
-    glGenSamplers(1, &s_fx.samp);
-    glSamplerParameteri(s_fx.samp, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glSamplerParameteri(s_fx.samp, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glSamplerParameteri(s_fx.samp, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glSamplerParameteri(s_fx.samp, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glGenFramebuffers(1, &s_fx.fbo);
-    glGenTextures(1, &s_fx.tex);
+    if (!s_fx.vao) {                       /* once: kept when the setting changes */
+        glGenVertexArrays(1, &s_fx.vao);
+        glGenSamplers(1, &s_fx.samp);
+        glSamplerParameteri(s_fx.samp, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glSamplerParameteri(s_fx.samp, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glSamplerParameteri(s_fx.samp, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glSamplerParameteri(s_fx.samp, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glGenFramebuffers(1, &s_fx.fbo);
+        glGenTextures(1, &s_fx.tex);
+    }
     if (s_fx.mode == 1) {
         s_fx.prog = aa_link(compile(GL_VERTEX_SHADER, FXAA_VS), compile(GL_FRAGMENT_SHADER, FXAA_FS));
         if (!s_fx.prog) {
@@ -738,7 +766,8 @@ static int aa_setup(void)
         s_fx.ln_m = glGetUniformLocation(s_fx.p_nb, "u_metrics");
         s_fx.ln_col = glGetUniformLocation(s_fx.p_nb, "u_color");
         s_fx.ln_blend = glGetUniformLocation(s_fx.p_nb, "u_blend");
-        /* the two lookup textures, uploaded as stored (row 0 first) */
+        /* the two lookup textures, uploaded as stored (row 0 first), once */
+        if (s_fx.t_area) goto lookups_made;
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
         glGenTextures(1, &s_fx.t_area);
         glBindTexture(GL_TEXTURE_2D, s_fx.t_area);
@@ -749,6 +778,7 @@ static int aa_setup(void)
         glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, SEARCHTEX_WIDTH, SEARCHTEX_HEIGHT, 0, GL_RED,
                      GL_UNSIGNED_BYTE, searchTexBytes);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    lookups_made:;
     }
     s_fx.state = 1;
     fprintf(stderr, "[GL] anti-aliasing: %s (RECOMP_GL_AA)\n", names[s_fx.mode]);
@@ -767,6 +797,10 @@ uint32_t rb_present_aa(uint32_t src, uint32_t src_fbo, int w, int h)
                                     GL_SCISSOR_TEST, GL_POLYGON_OFFSET_FILL,
                                     GL_CLIP_DISTANCE0, GL_CLIP_DISTANCE1, GL_CLIP_DISTANCE2 };
     int i;
+    if (s_aa_seen != s_aa_gen) {           /* the settings menu changed it */
+        s_aa_seen = s_aa_gen;
+        aa_reset();
+    }
     if (s_fx.state < 0 || !src || w <= 0 || h <= 0)
         return 0;
     /* what is bound now, to put back */
@@ -1236,7 +1270,26 @@ void rb_window_stats(uint64_t *frames, double *behind_avg, uint64_t *behind_max,
     s_gwt.iv_max_us = s_gwt.iv_over20 = s_gwt.iv_over34 = 0;
 }
 
+/* V-sync: RECOMP_GL_VSYNC at start, then the settings menu's choice (host/settings_menu.cpp), taken
+   at the next frame by whichever path presents it */
+static volatile int s_vsync_want = -1;
+
+static int vsync_want(void)
+{
+    if (s_vsync_want < 0) {
+        const char *v = getenv("RECOMP_GL_VSYNC");
+        s_vsync_want = v && v[0] == '1';
+    }
+    return s_vsync_want;
+}
+
+void rb_set_vsync(int on)
+{
+    s_vsync_want = on ? 1 : 0;
+}
+
 #if defined(_WIN32)
+
 /* v108: presenting through a DXGI flip-model swap chain. GL still renders;
  * the finished frame is blitted into a D3D11 texture shared with GL
  * (WGL_NV_DX_interop2), copied to the swap chain's back buffer and shown
@@ -1368,10 +1421,7 @@ static int dxp_init(HWND hwnd, int cw, int ch)
             IDXGIFactory5_Release(f5);
         }
     }
-    {
-        const char *v = getenv("RECOMP_GL_VSYNC");
-        s_dx.vsync = v && v[0] == '1';
-    }
+    s_dx.vsync = vsync_want();
     s_dx.scflags = s_dx.tearing ? DXP_TEARING_FLAG : 0;
     memset(&sd, 0, sizeof sd);
     sd.Width = (UINT)cw; sd.Height = (UINT)ch;
@@ -1453,6 +1503,7 @@ static int dxp_present(const RbFrame *f, HWND hwnd, int cw, int ch, int dx, int 
         ID3D11DeviceContext_CopyResource(s_dx.ctx, (ID3D11Resource *)bb, (ID3D11Resource *)s_dx.tex);
         ID3D11Texture2D_Release(bb);
     }
+    s_dx.vsync = vsync_want();
     IDXGISwapChain1_Present(s_dx.sc, s_dx.vsync ? 1 : 0,
                             (!s_dx.vsync && s_dx.tearing) ? DXP_PRESENT_TEARING : 0);
     gw_timing_swap();
@@ -1466,8 +1517,21 @@ static struct {
     int state;                 /* 0 untried, 1 working, -1 off */
     HWND hwnd; HDC hdc, own_hdc; HGLRC ctx;
     wgl_make_t make; gdi_swap_t swap;
+    BOOL (WINAPI *swapint)(int);
+    int vsync;                 /* the swap interval set */
 } s_gw;
 static int s_gw_tries, s_gw_wait;   /* v147: retries of the window setup */
+
+/* the swap interval of the game window's context, set again when the settings menu changes it */
+static void gw_vsync(void)
+{
+    int want = vsync_want();
+    if (want != s_gw.vsync && s_gw.swapint) {
+        s_gw.swapint(want);
+        s_gw.vsync = want;
+        fprintf(stderr, "[GL] v-sync %s\n", want ? "on" : "off");
+    }
+}
 
 static int gl_window_present_impl(const RbFrame *f)
 {
@@ -1573,8 +1637,9 @@ static int gl_window_present_impl(const RbFrame *f)
         {
             typedef BOOL (WINAPI *swapint_t)(int);
             swapint_t si = getproc ? (swapint_t)getproc("wglSwapIntervalEXT") : NULL;
-            const char *v = getenv("RECOMP_GL_VSYNC");
-            if (si) si(v && v[0] == '1' ? 1 : 0);
+            s_gw.swapint = si;
+            s_gw.vsync = vsync_want();
+            if (si) si(s_gw.vsync);
         }
         s_gw.make(s_gw.own_hdc, s_gw.ctx);
         s_gw.state = 1;
@@ -1608,6 +1673,7 @@ static int gl_window_present_impl(const RbFrame *f)
     rbg_row_fill(f->rowk, f->w, f->h, dx, dy, dw, dy + dh);   /* v217b */
     if (s_rb_overlay) s_rb_overlay(cw, ch, 0);   /* v250 */
     gq_mark();
+    gw_vsync();
     s_gw.swap(s_gw.hdc);
     gw_timing_swap();
     s_gw.make(s_gw.own_hdc, s_gw.ctx);
@@ -1657,6 +1723,7 @@ static void gw_present_gl(void *arg)
                       GL_COLOR_BUFFER_BIT, GL_LINEAR);
     rbg_row_fill(f->rowk, f->w, f->h, dx, dy, dw, dy + dh);   /* v224 */
     if (s_rb_overlay) s_rb_overlay(cw, ch, 0);   /* v250 */
+    gw_vsync();
     s_gw.swap(s_gw.hdc);
     {
         uint64_t d = TM_NOW() - gf->queued;
@@ -1734,6 +1801,10 @@ static void gw_present_sdl(void *arg)
     rbg_row_fill(f->rowk, f->w, f->h, dx, dy, dw, dy + dh);
     if (s_rb_overlay) s_rb_overlay(cw, ch, 0);   /* v250 */
     gq_mark();
+    {
+        static int set = -1;               /* the settings menu's v-sync */
+        if (set != vsync_want()) { set = vsync_want(); SDL_GL_SetSwapInterval(set); }
+    }
     SDL_GL_SwapWindow(s_rb_win);
     {
         uint64_t d = TM_NOW() - gf->queued;
@@ -1750,11 +1821,10 @@ int rb_window_present(const RbFrame *fr)
     if (!s_rb_win)
         return 0;
     if (!s_sdlw_state) {
-        const char *v = getenv("RECOMP_GL_VSYNC");
         s_sdlw_state = 1;
         if (s_gt_on && t_gt_mode == 1)
             glFinish();                    /* the context is the GL thread's now */
-        SDL_GL_SetSwapInterval(v && v[0] == '1' ? 1 : 0);
+        SDL_GL_SetSwapInterval(vsync_want());
         window_Attach(s_rb_win);
         window_GLOwned();
         fprintf(stderr, "[GL] frames drawn into the game window (SDL)\n");

@@ -439,6 +439,20 @@ static void fb_fullscreen(HWND h, int on)
     s_fullscreen = on;
 }
 
+/* The settings menu's window mode (host/settings_menu.cpp): asked of the window's own thread */
+#define FB_WM_FULLSCREEN (WM_APP + 0x46)
+void window_set_fullscreen(int on)
+{
+    HWND h = s_hwnd;
+    if (h)
+        PostMessageA(h, FB_WM_FULLSCREEN, (WPARAM)(on != 0), 0);
+}
+
+int window_is_fullscreen(void)
+{
+    return s_fullscreen;
+}
+
 /* v262: the pointer hides itself over the game window once it has been
  * still for 2 s, and comes back when the mouse moves (it stayed
  * in the middle of the picture). RECOMP_CURSOR_HIDE=0 keeps it. */
@@ -490,6 +504,10 @@ static LRESULT CALLBACK fb_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
         /* fall through */
     case WM_DESTROY:
         InterlockedExchange(&s_fb_running, 0);
+        return 0;
+
+    case FB_WM_FULLSCREEN:
+        fb_fullscreen(h, (int)w);
         return 0;
 
     case WM_KEYDOWN:
@@ -1035,6 +1053,17 @@ static void fb_fullscreen(int on)
         return;
     SDL_SetWindowFullscreen(s_sw, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
     s_fullscreen = on;
+}
+
+/* the settings menu's window mode (host/settings_menu.cpp) */
+void window_set_fullscreen(int on)
+{
+    fb_fullscreen(on != 0);
+}
+
+int window_is_fullscreen(void)
+{
+    return s_fullscreen;
 }
 
 /* the free camera: relative mouse while it flies */

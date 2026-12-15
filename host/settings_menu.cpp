@@ -1,0 +1,288 @@
+/* host/settings_menu.cpp -- the pause menu's Settings: jsrf_port.ini's options changed in game, in
+   three tabs (Gameplay, Video, Sound). Each change is saved to the ini at once and, where the part
+   it belongs to can take it while the game runs, applied at once:
+     the right stick's camera and its options      port_camera_set (JSRF/Event/PortCamera.cpp)
+     the boost effect and its intensity            port_boost_set (boost.cpp)
+     the volume                                    port_sound_set_gain (sound_out.c)
+     the window mode                               window_set_fullscreen (render/window.c)
+     anti-aliasing, anisotropic filtering, v-sync  rb_set_aa, render_set_aniso, rb_set_vsync
+   The scale, MSAA and widescreen are set up once at start (the 3D's targets and the game's screen
+   width): changed, they take effect at the next start, and the row shows a "*" while its choice
+   differs from the one the game started with.
+
+   The model only: the pause menu reads the controllers and calls the steps here (pause_menu.cpp);
+   the renderer draws the page from xbox_Settings* (render/overlay.h). */
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "port_log.h"
+
+extern "C" {
+const WCHAR *host_ini_path(void);                                    // settings.cpp
+void __cdecl port_camera_set(int on, int invertX, int invertY, float speed);   // PortCamera.cpp
+void __cdecl port_boost_set(int mode, float strength);              // boost.cpp
+void port_sound_set_gain(float gain);                                // sound_out.c
+void window_set_fullscreen(int on);                                  // render/window.c
+int  window_is_fullscreen(void);
+void rb_set_aa(const char *name);                                    // render/backend_gl.c
+void rb_set_vsync(int on);
+void render_set_aniso(int n);                                        // render/render.c
+}
+
+namespace {
+
+enum Id {
+	CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, BOOST, BOOST_STRENGTH,
+	SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN,
+	VOLUME,
+	COUNT
+};
+
+struct Option { const char *label, *ini; };
+
+// a choice from a list, or a number from min to max by step
+struct Setting {
+	const WCHAR *section, *key;
+	const char *name;
+	const Option *options;
+	int count;              // options; 0: a number
+	float min, max, step;
+	const char *format;     // the number as shown (of value * show)
+	float show;
+	int live;               // 0: from the next start
+	// now
+	int choice;             // the option, -1 one the list doesn't have (`other`, as in the file)
+	float value;
+	int started;            // the option the game started with
+	char other[24];
+};
+
+const Option kOffOn[] = { { "Off", "0" }, { "On", "1" } };
+const Option kBoost[] = { { "On", "new" }, { "Smooth", "smooth" }, { "Original", "original" } };
+const Option kScale[] = { { "Auto", "auto" }, { "1x", "1" }, { "2x", "2" }, { "3x", "3" }, { "4x", "4" },
+                          { "5x", "5" }, { "6x", "6" }, { "7x", "7" }, { "8x", "8" } };
+const Option kWindow[] = { { "Windowed", "0" }, { "Full Screen", "1" } };
+const Option kAA[] = { { "Off", "off" }, { "FXAA", "fxaa" }, { "SMAA Low", "smaa_low" }, { "SMAA Medium", "smaa_medium" },
+                       { "SMAA High", "smaa_high" }, { "SMAA Ultra", "smaa_ultra" } };
+const Option kMSAA[] = { { "Off", "1" }, { "2x", "2" }, { "4x", "4" }, { "8x", "8" } };
+const Option kAniso[] = { { "Off", "1" }, { "2x", "2" }, { "4x", "4" }, { "8x", "8" }, { "16x", "16" } };
+const Option kWide[] = { { "Off", "off" }, { "Auto", "auto" } };
+
+#define LIST(o) o, (int)(sizeof o / sizeof *o), 0, 0, 0, NULL, 0
+Setting g_set[COUNT] = {
+	{ L"game", L"camera", "Rewired Camera", LIST(kOffOn), 1 },
+	{ L"game", L"camera_invert_x", "Camera Invert X", LIST(kOffOn), 1 },
+	{ L"game", L"camera_invert_y", "Camera Invert Y", LIST(kOffOn), 1 },
+	{ L"game", L"camera_speed", "Camera Sensitivity", NULL, 0, 0.1f, 3.0f, 0.1f, "%.1f", 1.0f, 1 },
+	{ L"game", L"boost_effect", "Rewired Boost Effect", LIST(kBoost), 1 },
+	{ L"game", L"boost_strength", "Effect Intensity", NULL, 0, 0.1f, 1.0f, 0.05f, "%.0f%%", 100.0f, 1 },
+	{ L"video", L"scale", "Scale", LIST(kScale), 0 },
+	{ L"video", L"fullscreen", "Window Mode", LIST(kWindow), 1 },
+	{ L"video", L"aa", "Anti-Aliasing", LIST(kAA), 1 },
+	{ L"video", L"msaa", "MSAA", LIST(kMSAA), 0 },
+	{ L"video", L"anisotropic", "Anisotropic Filtering", LIST(kAniso), 1 },
+	{ L"video", L"vsync", "V-Sync", LIST(kOffOn), 1 },
+	{ L"video", L"widescreen", "Widescreen", LIST(kWide), 0 },
+	{ L"sound", L"volume", "Volume", NULL, 0, 0.0f, 4.0f, 0.05f, "%.0f%%", 100.0f, 1 },
+};
+
+// a tab's rows: a setting, or a heading (-1 - its index in kHeadings)
+const char *const kHeadings[] = { "Camera", "Boost" };
+const int kGameplay[] = { -1, CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, -2, BOOST, BOOST_STRENGTH };
+const int kVideo[] = { SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN };
+const int kSound[] = { VOLUME };
+struct Tab { const char *name; const int *rows; int count; };
+const Tab kTabs[] = {
+	{ "Gameplay", kGameplay, (int)(sizeof kGameplay / sizeof *kGameplay) },
+	{ "Video", kVideo, (int)(sizeof kVideo / sizeof *kVideo) },
+	{ "Sound", kSound, (int)(sizeof kSound / sizeof *kSound) },
+};
+const int kTabCount = (int)(sizeof kTabs / sizeof *kTabs);
+
+int g_loaded, g_tab, g_sel;
+
+// the file's value: trailing blanks and a comment taken off
+void Read(const Setting &s, char *out, int n) {
+	WCHAR w[64];
+	const WCHAR *ini = host_ini_path();
+	out[0] = 0;
+	if (!ini) return;
+	GetPrivateProfileStringW(s.section, s.key, L"", w, 64, ini);
+	WideCharToMultiByte(CP_ACP, 0, w, -1, out, n, NULL, NULL);
+	char *e = strchr(out, ';');
+	if (!e) e = out + strlen(out);
+	while (e > out && (e[-1] == ' ' || e[-1] == '\t')) e--;
+	*e = 0;
+}
+
+void Write(const Setting &s, const char *value) {
+	WCHAR w[32];
+	const WCHAR *ini = host_ini_path();
+	if (!ini) return;
+	MultiByteToWideChar(CP_ACP, 0, value, -1, w, 32);
+	WritePrivateProfileStringW(s.section, s.key, w, ini);
+}
+
+void Load() {
+	char v[64];
+	for (int i = 0; i < COUNT; i++) {
+		Setting &s = g_set[i];
+		Read(s, v, sizeof v);
+		if (s.count == 0) {
+			float d = i == VOLUME ? 0.5f : i == BOOST_STRENGTH ? 0.55f : 1.0f;
+			s.value = v[0] ? (float)atof(v) : d;
+			if (s.value < s.min) s.value = s.min;
+			if (s.value > s.max) s.value = s.max;
+			continue;
+		}
+		s.choice = -1;
+		for (int k = 0; k < s.count; k++)
+			if (!_stricmp(v, s.options[k].ini)) s.choice = k;
+		if (s.choice < 0) {   // the file's other spellings
+			if (s.options == kOffOn || s.options == kWindow) s.choice = v[0] == '1' ? 1 : 0;
+			else if (s.options == kMSAA || s.options == kAniso) s.choice = atoi(v) > 1 ? -1 : 0;
+			else if (s.options == kWide && !strcmp(v, "0")) s.choice = 0;
+			else if (s.options == kWide && !v[0]) s.choice = 1;   // the default, auto
+			else if (s.options == kScale && !v[0]) s.choice = 0;
+			else if (s.options == kBoost) s.choice = !_stricmp(v, "0") ? 2 : 0;
+			else if (s.options == kAA) s.choice = 0;
+		}
+		if (s.choice < 0 && (s.options == kMSAA || s.options == kAniso)) {   // the next smaller one
+			int n = atoi(v), best = 0;
+			for (int k = 0; k < s.count; k++)
+				if (atoi(s.options[k].ini) <= n) best = k;
+			s.choice = best;
+		}
+		if (s.choice < 0) {   // kept as written (a widescreen shape such as 21:9)
+			strncpy(s.other, v, sizeof s.other - 1);
+			s.other[sizeof s.other - 1] = 0;
+		}
+		s.started = s.choice;
+	}
+	// camera and boost: the defaults when the file has nothing
+	char c[8];
+	Read(g_set[CAMERA], c, sizeof c);
+	if (!c[0]) g_set[CAMERA].choice = g_set[CAMERA].started = 1;
+	g_loaded = 1;
+}
+
+void Apply(int id) {
+	const Setting &s = g_set[id];
+	switch (id) {
+	case CAMERA: case CAM_INVERT_X: case CAM_INVERT_Y: case CAM_SPEED:
+		port_camera_set(g_set[CAMERA].choice == 1, g_set[CAM_INVERT_X].choice == 1, g_set[CAM_INVERT_Y].choice == 1,
+		                g_set[CAM_SPEED].value);
+		break;
+	case BOOST: case BOOST_STRENGTH: {
+		static const int mode[] = { 2, 1, 0 };   // On, Smooth, Original
+		port_boost_set(mode[g_set[BOOST].choice < 0 ? 0 : g_set[BOOST].choice], g_set[BOOST_STRENGTH].value);
+		break;
+	}
+	case VOLUME: port_sound_set_gain(s.value); break;
+	case WINDOW: window_set_fullscreen(s.choice == 1); break;
+	case AA: rb_set_aa(s.options[s.choice].ini); break;
+	case ANISO: render_set_aniso(atoi(s.options[s.choice].ini)); break;
+	case VSYNC: rb_set_vsync(s.choice == 1); break;
+	}
+}
+
+int Selectable(int tab, int row) { return row >= 0 && row < kTabs[tab].count && kTabs[tab].rows[row] >= 0; }
+
+void FirstRow() {
+	g_sel = 0;
+	while (g_sel < kTabs[g_tab].count && !Selectable(g_tab, g_sel)) g_sel++;
+}
+
+} // namespace
+
+extern "C" {
+
+// the pause menu opens the page: the values as they are now (the window mode can change by F11)
+void host_settings_enter(void) {
+	if (!g_loaded) Load();
+	g_set[WINDOW].choice = window_is_fullscreen() ? 1 : 0;
+	if (!Selectable(g_tab, g_sel)) FirstRow();
+}
+
+void host_settings_tab(int d) {
+	g_tab = (g_tab + d + kTabCount) % kTabCount;
+	FirstRow();
+}
+
+void host_settings_move(int d) {
+	const Tab &t = kTabs[g_tab];
+	for (int i = 0; i < t.count; i++) {
+		g_sel = (g_sel + d + t.count) % t.count;
+		if (Selectable(g_tab, g_sel)) return;
+	}
+}
+
+// left (-1) or right (+1) on the picked row: the next choice, saved and applied
+void host_settings_change(int d) {
+	if (!Selectable(g_tab, g_sel)) return;
+	int id = kTabs[g_tab].rows[g_sel];
+	Setting &s = g_set[id];
+	char v[24];
+	if (s.count == 0) {
+		float n = s.value + d * s.step;
+		n = (float)(int)(n / s.step + (n >= 0 ? 0.5f : -0.5f)) * s.step;   // on the steps
+		if (n < s.min) n = s.min;
+		if (n > s.max) n = s.max;
+		if (n == s.value) return;
+		s.value = n;
+		_snprintf(v, sizeof v, "%.2f", n);
+	} else {
+		int c = s.choice < 0 ? (d > 0 ? 0 : s.count - 1) : s.choice + d;
+		if (c < 0) c = s.count - 1;
+		if (c >= s.count) c = 0;
+		s.choice = c;
+		_snprintf(v, sizeof v, "%s", s.options[c].ini);
+	}
+	v[sizeof v - 1] = 0;
+	Write(s, v);
+	if (s.live) Apply(id);
+	port_log("settings: %s %s%s\n", s.name, v, s.live ? "" : " (from the next start)");
+}
+
+// what the renderer draws (render/overlay.h)
+int xbox_SettingsTabCount(void) { return kTabCount; }
+const char *xbox_SettingsTabName(int i) { return i >= 0 && i < kTabCount ? kTabs[i].name : ""; }
+int xbox_SettingsTab(void) { return g_tab; }
+int xbox_SettingsRowCount(void) { return kTabs[g_tab].count; }
+int xbox_SettingsSel(void) { return g_sel; }
+
+// a row's name: "\x01" and the name for a heading; "*" after a setting changed for the next start
+const char *xbox_SettingsRowName(int row) {
+	static char buf[48];
+	if (row < 0 || row >= kTabs[g_tab].count) return "";
+	int id = kTabs[g_tab].rows[row];
+	if (id < 0) {
+		_snprintf(buf, sizeof buf, "\x01%s", kHeadings[-1 - id]);
+	} else {
+		const Setting &s = g_set[id];
+		_snprintf(buf, sizeof buf, "%s%s", s.name, !s.live && s.choice != s.started ? "*" : "");
+	}
+	buf[sizeof buf - 1] = 0;
+	return buf;
+}
+
+const char *xbox_SettingsRowValue(int row) {
+	static char buf[32];
+	if (!Selectable(g_tab, row)) return "";
+	const Setting &s = g_set[kTabs[g_tab].rows[row]];
+	if (s.count == 0) _snprintf(buf, sizeof buf, s.format, s.value * s.show);
+	else _snprintf(buf, sizeof buf, "%s", s.choice < 0 ? s.other : s.options[s.choice].label);
+	buf[sizeof buf - 1] = 0;
+	return buf;
+}
+
+// 1: some setting was changed for the next start ("* Requires game restart to apply!")
+int xbox_SettingsRestart(void) {
+	for (int i = 0; i < COUNT; i++)
+		if (!g_set[i].live && g_set[i].choice != g_set[i].started) return 1;
+	return 0;
+}
+
+}

@@ -10,7 +10,7 @@
 
 void port_log(const char *fmt, ...);
 
-static float g_gain = 0.5f;
+static volatile float g_gain = 0.5f;
 extern volatile LONG g_xbox_game_held;   /* the game held (the quit window): render.c */
 
 static void SDLCALL mix_out(void *ud, Uint8 *stream, int len)
@@ -55,6 +55,12 @@ static DWORD WINAPI paced(void *arg)
 		}
 	}
 	return 0;
+}
+
+/* the settings menu's volume (host/settings_menu.cpp), taken by the next buffer mixed */
+void port_sound_set_gain(float gain)
+{
+	g_gain = gain < 0.0f ? 0.0f : gain > 4.0f ? 4.0f : gain;
 }
 
 void port_sound_start(void)

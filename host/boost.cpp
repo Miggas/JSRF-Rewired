@@ -17,9 +17,16 @@
 
 extern "C" void render_boost_fx(float strength);
 
-// 0 the game's own trails, 1 smooth, 2 the new effect
+static int mode = -1;          // 0 the game's own trails, 1 smooth, 2 the new effect
+static float scale = -1.0f;    // the new effect's strength
+
+// the settings menu's (host/settings_menu.cpp)
+extern "C" void __cdecl port_boost_set(int m, float strength) {
+	mode = m;
+	scale = strength < 0.1f ? 0.1f : strength > 1.0f ? 1.0f : strength;
+}
+
 extern "C" int __cdecl port_boost_mode(void) {
-	static int mode = -1;
 	if (mode < 0) {
 		const char *e = getenv("RECOMP_BOOST_EFFECT");
 		mode = 2;
@@ -32,7 +39,7 @@ extern "C" int __cdecl port_boost_mode(void) {
 
 // Once a frame where the game would lay its trails (phase 0x14): `on` while the player boosts
 extern "C" void __cdecl port_boost_fx(int on) {
-	static float level, scale = -1.0f;
+	static float level;
 	if (port_boost_mode() != 2)
 		return;
 	if (scale < 0.0f) {

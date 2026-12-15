@@ -4148,6 +4148,16 @@ static int surf_overwritten(GlSurf *g)
     return 1;
 }
 
+/* Anisotropic filtering, the settings menu's choice (host/settings_menu.cpp): 0 for RECOMP_GL_ANISO;
+   each change counted, and every texture set to it again at its next use */
+static volatile int s_aniso_set, s_aniso_gen;
+
+void render_set_aniso(int n)
+{
+    s_aniso_set = n < 1 ? 1 : n;
+    s_aniso_gen++;
+}
+
 /* v313f: RECOMP_TEX_FILTER=nearest (the textures are crisp
  * in the mod tool, blurred in the game). The game asks for bilinear and the
  * Xbox GPU smooths, as here; with this every texture the game binds is sampled
@@ -4521,11 +4531,14 @@ uploaded:
             /* v187v: RECOMP_GL_ANISO=2/4/8/16 -- anisotropic filtering of
              * mipmapped textures (sharper ground and walls at an angle);
              * the original is off (1). Capped at what the driver offers. */
+            /* the settings menu's choice (render_set_aniso): read again when it changes */
             static GLint aniso = -1;
+            static int seen;
             GLint want_a;
-            if (aniso < 0) {
+            if (aniso < 0 || seen != s_aniso_gen) {
                 const char *ev = getenv("RECOMP_GL_ANISO");
-                aniso = ev ? atoi(ev) : 1;
+                seen = s_aniso_gen;
+                aniso = s_aniso_set > 0 ? s_aniso_set : ev ? atoi(ev) : 1;
                 if (aniso > 1 && rb_caps()->aniso) {
                     /* v187x: through the calls the GL thread forwards
                      * (glGetIntegerv, glTexParameteri): with GL calls on a
@@ -4545,7 +4558,7 @@ uploaded:
                 }
             }
             want_a = mips ? aniso : 1;
-            if (aniso > 1 && e->p_aniso != want_a) {
+            if ((aniso > 1 || e->p_aniso > 1) && e->p_aniso != want_a) {   /* back to 1 too */
                 rb_active_unit(bt_unit);
                 rb_tex_param(target, GL_TEXTURE_MAX_ANISOTROPY, want_a);
                 e->p_aniso = want_a;

@@ -23,7 +23,8 @@
                          are drawn (RECOMP_OBJ_DRAW_DIST; draw_distance.cpp)
                      stage    0: buildings pop in as on the Xbox on 99th Street, Highway Zero and
                          the Skyscraper District (RECOMP_DRAW_AREAS=game)
-   A key missing from an older file is added with its default, so every option shows. */
+   A key missing from an older file is added with its default, so every option shows. The pause
+   menu's Settings change most of these in game and save them here (settings_menu.cpp). */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
@@ -103,6 +104,9 @@ static void AddMissing(const WCHAR *ini, const WCHAR *sec, const WCHAR *key, con
 	if (w[0] == 1 && w[1] == 0) WritePrivateProfileStringW(sec, key, def, ini);
 }
 
+static WCHAR g_ini[MAX_PATH];   // jsrf_port.ini's path, for the settings menu's changes
+extern "C" const WCHAR *host_ini_path(void) { return g_ini[0] ? g_ini : NULL; }
+
 static int g_skipIntro;
 extern "C" int port_skip_intro(void) { return g_skipIntro; }
 extern "C" int g_port_intro_skipping;
@@ -121,7 +125,7 @@ void host_settings_init(void) {
 	// (blurred) and report a smaller screen
 	SetProcessDPIAware();
 
-	WCHAR ini[MAX_PATH];
+	WCHAR *ini = g_ini;
 	DWORD n = GetModuleFileNameW(NULL, ini, MAX_PATH);
 	WCHAR *slash = n ? wcsrchr(ini, L'\\') : NULL;
 	if (!slash) return;

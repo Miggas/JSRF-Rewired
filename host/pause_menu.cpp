@@ -2,9 +2,12 @@
    the game, while the player has control of the character or a cutscene plays, and offers Resume
    Game, Photo Mode, Settings and Quit. Up / down (d-pad or left stick) picks, A takes the pick; B
    or Back resumes. Quit opens the quit window (quit_window.cpp: Quit Game, Quit to Title, Return).
-   Photo Mode and Settings are not made yet: picking them does nothing. Opened in a scripted
-   cutscene, Photo Mode is Skip Cutscene instead: the cutscene ends itself, its parts with it
-   (host/cutscene_skip.cpp).
+   Photo Mode is not made yet: picking it does nothing. Opened in a scripted cutscene, Photo Mode is
+   Skip Cutscene instead: the cutscene ends itself, its parts with it (host/cutscene_skip.cpp).
+
+   Settings opens its page (settings_menu.cpp, drawn by the renderer as tabs over a list): LB / RB
+   (the keyboard's Q / E) the tab, up / down the row, left / right (or A) the choice, repeated while
+   held; B or Back goes back to the list.
 
    The game says when it may open, each frame (port_pause_offer, under JSRF_PORT): CPlayerInput::
    Exec0Default when it reads a player's controller (the player has control) or a camera animation
@@ -31,6 +34,7 @@ static const WORD kBack = XINPUT_GAMEPAD_BACK;
 
 static volatile LONG s_open;
 static volatile LONG s_sel;
+static volatile LONG s_page;          // 0 the list, 1 Settings
 static volatile LONG s_offerFrames;   // flips left in which the game said the menu may open
 static volatile LONG s_eventFrames;   // and in which a scripted cutscene played
 static int s_inEvent;                 // the menu was opened in a scripted cutscene
@@ -42,8 +46,16 @@ static int s_off = -1;
 // the game (or from the menu) until it is let go
 static WORD s_prevButtons[4];
 static BYTE s_prevAB[4];
-static signed char s_prevY[4];
+static signed char s_prevX[4], s_prevY[4];
+static DWORD s_repeatAt[4];   // left / right held: when it steps again
 static BYTE s_block[4];
+
+extern "C" {
+void host_settings_enter(void);       // settings_menu.cpp
+void host_settings_tab(int d);
+void host_settings_move(int d);
+void host_settings_change(int d);
+}
 
 static int Off() {
 	if (s_off < 0) {
@@ -81,6 +93,11 @@ static void Take(LONG sel) {
 		}
 		port_log("pause menu: %s is not made yet\n", kItems[sel]);
 		break;
+	case PAUSE_SETTINGS:
+		host_settings_enter();
+		InterlockedExchange(&s_page, 1);
+		port_log("pause menu: settings\n");
+		break;
 	case PAUSE_QUIT:
 		// the quit window, opened before this closes: the game stays held between them
 		host_quit_window_open();
@@ -99,32 +116,63 @@ int host_stage_running(void);   // quit_window.cpp: the sequence is in a story o
 
 int host_pause_open(void) { return s_open != 0; }
 
-// One port's state while the menu is open (the game held): up / down, A, B, Back
+// One port's state while the menu is open (the game held): up / down, left / right, A, B, Back, and
+// LB / RB on the Settings page
 void host_pause_poll(DWORD port, const XINPUT_GAMEPAD *g) {
 	if (port >= 4 || !s_open) return;
-	BYTE ab = (BYTE)((g->bAnalogButtons[XINPUT_GAMEPAD_A] > 30 ? 1 : 0) | (g->bAnalogButtons[XINPUT_GAMEPAD_B] > 30 ? 2 : 0));
-	int ly = g->sThumbLY;
+	const BYTE *an = g->bAnalogButtons;
+	BYTE ab = (BYTE)((an[XINPUT_GAMEPAD_A] > 30 ? 1 : 0) | (an[XINPUT_GAMEPAD_B] > 30 ? 2 : 0)
+	               | (an[XINPUT_GAMEPAD_WHITE] > 30 ? 4 : 0) | (an[XINPUT_GAMEPAD_BLACK] > 30 ? 8 : 0));
+	int lx = g->sThumbLX, ly = g->sThumbLY;
+	int sx = lx > 16000 ? 1 : lx < -16000 ? -1 : (lx > -8000 && lx < 8000) ? 0 : s_prevX[port];
 	int sy = ly > 16000 ? 1 : ly < -16000 ? -1 : (ly > -8000 && ly < 8000) ? 0 : s_prevY[port];
 	WORD b = g->wButtons, pb = s_prevButtons[port];
 	BYTE pab = s_prevAB[port];
-	int psy = s_prevY[port];
+	int psx = s_prevX[port], psy = s_prevY[port];
 	s_prevButtons[port] = b;
 	s_prevAB[port] = ab;
+	s_prevX[port] = (signed char)sx;
 	s_prevY[port] = (signed char)sy;
 	if (s_block[port]) {   // still the press that opened it
 		if (!AnyDown(g)) s_block[port] = 0;
 		return;
 	}
-	int up = ((b & XINPUT_GAMEPAD_DPAD_UP) && !(pb & XINPUT_GAMEPAD_DPAD_UP)) || (sy > 0 && psy <= 0);
-	int down = ((b & XINPUT_GAMEPAD_DPAD_DOWN) && !(pb & XINPUT_GAMEPAD_DPAD_DOWN)) || (sy < 0 && psy >= 0);
+#define PRESSED(bit) ((b & (bit)) && !(pb & (bit)))
+#define PRESSED_AB(bit) ((ab & (bit)) && !(pab & (bit)))
+	int up = PRESSED(XINPUT_GAMEPAD_DPAD_UP) || (sy > 0 && psy <= 0);
+	int down = PRESSED(XINPUT_GAMEPAD_DPAD_DOWN) || (sy < 0 && psy >= 0);
+	int back = PRESSED_AB(2) || PRESSED(kBack);
+	if (s_page == 1) {
+		// left / right: once on the press, then again every 80 ms after 400 ms held
+		int hx = (b & XINPUT_GAMEPAD_DPAD_LEFT) || sx < 0 ? -1 : (b & XINPUT_GAMEPAD_DPAD_RIGHT) || sx > 0 ? 1 : 0;
+		int was = (pb & XINPUT_GAMEPAD_DPAD_LEFT) || psx < 0 ? -1 : (pb & XINPUT_GAMEPAD_DPAD_RIGHT) || psx > 0 ? 1 : 0;
+		DWORD now = GetTickCount();
+		int step = 0;
+		if (hx && hx != was) { step = hx; s_repeatAt[port] = now + 400; }
+		else if (hx && (int)(now - s_repeatAt[port]) >= 0) { step = hx; s_repeatAt[port] = now + 80; }
+		if (back) {
+			InterlockedExchange(&s_page, 0);
+			port_log("pause menu: back from the settings\n");
+			return;
+		}
+		if (PRESSED_AB(4)) host_settings_tab(-1);
+		if (PRESSED_AB(8)) host_settings_tab(1);
+		if (up) host_settings_move(-1);
+		if (down) host_settings_move(1);
+		if (step) host_settings_change(step);
+		else if (PRESSED_AB(1)) host_settings_change(1);
+		return;
+	}
 	LONG sel = s_sel;
 	if (up) sel = (sel + PAUSE_COUNT - 1) % PAUSE_COUNT;
 	if (down) sel = (sel + 1) % PAUSE_COUNT;
 	InterlockedExchange(&s_sel, sel);
-	if (((ab & 2) && !(pab & 2)) || ((b & kBack) && !(pb & kBack)))
+	if (back)
 		Close("resume");
-	else if ((ab & 1) && !(pab & 1))
+	else if (PRESSED_AB(1))
 		Take(sel);
+#undef PRESSED
+#undef PRESSED_AB
 }
 
 // the game's read of a port: Back opens the menu while a stage runs
@@ -143,6 +191,7 @@ void host_pause_filter(DWORD port, PXINPUT_STATE state) {
 	if (!s_open && (b & kBack) && !(pb & kBack) && s_offerFrames > 0 && host_stage_running()) {
 		for (int p = 0; p < 4; p++) s_block[p] = 1;   // what is down now stays from the menu and the game
 		InterlockedExchange(&s_sel, PAUSE_RESUME);
+		InterlockedExchange(&s_page, 0);
 		s_inEvent = s_eventFrames > 0;
 		InterlockedExchange(&s_open, 1);
 		port_log("pause menu: open (up / down, A chooses, B or Back resumes)\n");
@@ -165,7 +214,8 @@ void host_pause_frame(void) {
 }
 
 // the renderer's list menu (render/overlay.h)
-int xbox_ListMenuOpen(void) { return s_open != 0; }
+int xbox_ListMenuOpen(void) { return s_open != 0 && s_page == 0; }
+int xbox_SettingsOpen(void) { return s_open != 0 && s_page == 1; }
 int xbox_ListMenuCount(void) { return PAUSE_COUNT; }
 int xbox_ListMenuSel(void) { return (int)s_sel; }
 int xbox_ListMenuPickable(int i) { return i >= 0 && i < PAUSE_COUNT; }

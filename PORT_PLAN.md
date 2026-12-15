@@ -1098,3 +1098,18 @@ Changes inside `port/jet2/` (all marked `// port:`):
   from the pause menu; its filter only keeps a press from the game after it closes). The ini's
   `quit_window` and `hold_skip` (RECOMP_QUIT_COMBO, RECOMP_HOLD_SKIP) are gone; an older file's
   keys are ignored.
+- (2026-12-15) The pause menu's Settings. p174: `host/settings_menu.cpp` (the model: a table of
+  14 settings with their ini key, options or number range, and whether they apply live), its
+  input in `pause_menu.cpp` (page 1: LB / RB = White / Black tabs, up / down rows, left / right or
+  A change, repeated after 400 ms every 80 ms; B / Back back to the list) and its page drawn in
+  render/overlay.h (title, tabs between LB and RB, name left / value right, "< >" round the
+  picked value, Gameplay's "Camera" and "Boost" headings, restart note below the box). Each change
+  is written to jsrf_port.ini at once (`host_ini_path`, settings.cpp). Live: the camera
+  (`port_camera_set`, PortCamera.cpp; turned off, the turn is put back at the next update), the
+  boost effect and intensity (`port_boost_set`), the volume (`port_sound_set_gain`), the window
+  mode (`window_set_fullscreen`, posted to the window's thread), anti-aliasing (`rb_set_aa`: the
+  programs rebuilt at the next frame on the GL thread, targets and lookups kept), anisotropic
+  filtering (`render_set_aniso`: each texture set again at its next use, back to 1 too) and
+  v-sync (`rb_set_vsync`: the swap interval set again before the next swap, in each present
+  path). From the next start ("*" while the choice differs from the start's): scale, MSAA,
+  widescreen (a shape such as 21:9 in the file is shown as written).
