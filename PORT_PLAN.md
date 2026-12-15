@@ -974,7 +974,7 @@ Changes inside `port/jet2/` (all marked `// port:`):
 - (2026-12-15) Added to the plan, with step 3 (the recomp's features in the port, at source): the
   recomp's new camera and new boost effect.
   - **The camera on the right stick** (the recomp's v265/v266/v306; the way of it from JuMatt's
-    JetSetRadioFuture-Unleashed, MIT, sp00nz, already in NOTICE): the eye turned about the point
+    JetSetRadioFuture-Unleashed, MIT, sp00nz: its notice goes into NOTICE when the code comes over): the eye turned about the point
     looked at after the game's camera is published (`sub_000A28B0`), the heading turned with it,
     both put back before the game's next update, so the game's camera moves as it always did. Let
     go while moving, the view stays turned and its height eases back; L puts it behind; not in
