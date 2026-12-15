@@ -1120,3 +1120,6 @@ Changes inside `port/jet2/` (all marked `// port:`):
 - (2026-12-15) The stage's backdrop drawn over far geometry. The recomp put the backdrop layers
   (StageBin::DrawStatic's first loop) at the far plane on every map (its v200e, on with its
   default hops everywhere); p167 did it only where the pop-in fix runs. p176: on every stage.
+- (2026-12-15) p177: no Settings in the pause menu during a cutscene: the list is made when it
+  opens (`s_items`), without Settings when a scripted cutscene (`port_pause_offer_cutscene`) or a
+  camera animation with a player's controls (`port_pause_offer_scene`, CPlayerInput) offered it.

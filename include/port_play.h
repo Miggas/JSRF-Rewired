@@ -12,6 +12,7 @@ void __cdecl port_quit_title_stage(void);   /* the sequence is in a story or ver
 int  __cdecl port_cutscene_skip(const void *event, int id);   /* 1: end this event now */
 void __cdecl port_pause_offer(void);         /* the player has control or a cutscene plays: the pause menu may open */
 void __cdecl port_pause_offer_cutscene(void);   /* a scripted cutscene plays: it may, with Skip Cutscene */
+void __cdecl port_pause_offer_scene(void);      /* a camera animation has the controls: it may, without Settings */
 int  __cdecl port_game_held(void);          /* 1: the quit window holds the game */
 void __cdecl port_hold_shift(long long *start);   /* a performance counter time moved on by the time held */
 #ifdef __cplusplus

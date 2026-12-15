@@ -4,6 +4,8 @@
    or Back resumes. Quit opens the quit window (quit_window.cpp: Quit Game, Quit to Title, Return).
    Photo Mode is not made yet: picking it does nothing. Opened in a scripted cutscene, Photo Mode is
    Skip Cutscene instead: the cutscene ends itself, its parts with it (host/cutscene_skip.cpp).
+   Opened in a cutscene (scripted, or a camera animation that has the player's controls), the list
+   has no Settings.
 
    Settings opens its page (settings_menu.cpp, drawn by the renderer as tabs over a list): LB / RB
    (the keyboard's Q / E) the tab, up / down the row, left / right (or A) the choice, repeated while
@@ -35,9 +37,12 @@ static const WORD kBack = XINPUT_GAMEPAD_BACK;
 static volatile LONG s_open;
 static volatile LONG s_sel;
 static volatile LONG s_page;          // 0 the list, 1 Settings
+static int s_items[PAUSE_COUNT];      // the list as opened: the items' ids
+static volatile LONG s_count;
 static volatile LONG s_offerFrames;   // flips left in which the game said the menu may open
 static volatile LONG s_eventFrames;   // and in which a scripted cutscene played
 static int s_inEvent;                 // the menu was opened in a scripted cutscene
+static volatile LONG s_sceneFrames;   // and in which a camera animation had a player's controls
 
 extern "C" void host_cutscene_skip_request(void);   // cutscene_skip.cpp
 static int s_off = -1;
@@ -80,8 +85,9 @@ static void Close(const char *why) {
 	port_log("pause menu: %s\n", why);
 }
 
-static void Take(LONG sel) {
-	switch (sel) {
+// an item chosen (its id, not its row: the list has no Settings in a cutscene)
+static void Take(int id) {
+	switch (id) {
 	case PAUSE_RESUME:
 		Close("resume");
 		break;
@@ -91,7 +97,7 @@ static void Take(LONG sel) {
 			Close("skip the cutscene");
 			break;
 		}
-		port_log("pause menu: %s is not made yet\n", kItems[sel]);
+		port_log("pause menu: %s is not made yet\n", kItems[id]);
 		break;
 	case PAUSE_SETTINGS:
 		host_settings_enter();
@@ -105,7 +111,7 @@ static void Take(LONG sel) {
 		port_log("pause menu: quit window\n");
 		break;
 	default:
-		port_log("pause menu: %s is not made yet\n", kItems[sel]);
+		port_log("pause menu: %s is not made yet\n", kItems[id]);
 		break;
 	}
 }
@@ -163,14 +169,14 @@ void host_pause_poll(DWORD port, const XINPUT_GAMEPAD *g) {
 		else if (PRESSED_AB(1)) host_settings_change(1);
 		return;
 	}
-	LONG sel = s_sel;
-	if (up) sel = (sel + PAUSE_COUNT - 1) % PAUSE_COUNT;
-	if (down) sel = (sel + 1) % PAUSE_COUNT;
+	LONG sel = s_sel, n = s_count;
+	if (up) sel = (sel + n - 1) % n;
+	if (down) sel = (sel + 1) % n;
 	InterlockedExchange(&s_sel, sel);
 	if (back)
 		Close("resume");
 	else if (PRESSED_AB(1))
-		Take(sel);
+		Take(s_items[sel]);
 #undef PRESSED
 #undef PRESSED_AB
 }
@@ -193,6 +199,10 @@ void host_pause_filter(DWORD port, PXINPUT_STATE state) {
 		InterlockedExchange(&s_sel, PAUSE_RESUME);
 		InterlockedExchange(&s_page, 0);
 		s_inEvent = s_eventFrames > 0;
+		int n = 0;
+		for (int i = 0; i < PAUSE_COUNT; i++)
+			if (i != PAUSE_SETTINGS || !(s_inEvent || s_sceneFrames > 0)) s_items[n++] = i;
+		InterlockedExchange(&s_count, n);
 		InterlockedExchange(&s_open, 1);
 		port_log("pause menu: open (up / down, A chooses, B or Back resumes)\n");
 	}
@@ -206,23 +216,31 @@ void __cdecl port_pause_offer_cutscene(void) {
 	InterlockedExchange(&s_offerFrames, 2);
 	InterlockedExchange(&s_eventFrames, 2);
 }
+// (CPlayerInput::Exec0Default) a camera animation has a player's controls: a cutscene in the stage
+void __cdecl port_pause_offer_scene(void) {
+	InterlockedExchange(&s_offerFrames, 2);
+	InterlockedExchange(&s_sceneFrames, 2);
+}
 
 // each flip: the offer stays while the game keeps making it
 void host_pause_frame(void) {
 	if (s_offerFrames > 0) InterlockedDecrement(&s_offerFrames);
 	if (s_eventFrames > 0) InterlockedDecrement(&s_eventFrames);
+	if (s_sceneFrames > 0) InterlockedDecrement(&s_sceneFrames);
 }
 
 // the renderer's list menu (render/overlay.h)
 int xbox_ListMenuOpen(void) { return s_open != 0 && s_page == 0; }
 int xbox_SettingsOpen(void) { return s_open != 0 && s_page == 1; }
-int xbox_ListMenuCount(void) { return PAUSE_COUNT; }
+int xbox_ListMenuCount(void) { return (int)s_count; }
 int xbox_ListMenuSel(void) { return (int)s_sel; }
-int xbox_ListMenuPickable(int i) { return i >= 0 && i < PAUSE_COUNT; }
+int xbox_ListMenuPickable(int i) { return i >= 0 && i < s_count; }
 const char *xbox_ListMenuTitle(void) { return "Paused"; }
 const char *xbox_ListMenuItem(int i) {
-	if (i == PAUSE_PHOTO && s_inEvent) return kSkip;
-	return i >= 0 && i < PAUSE_COUNT ? kItems[i] : "";
+	if (i < 0 || i >= s_count) return "";
+	int id = s_items[i];
+	if (id == PAUSE_PHOTO && s_inEvent) return kSkip;
+	return kItems[id];
 }
 
 }

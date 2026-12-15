@@ -426,7 +426,7 @@ void CPlayerInput::Exec0Default() {
 	if (this->cutsceneActive_MAYBE != 0) {
 #ifdef JSRF_PORT
 		if (this->controller != -1) {
-			port_pause_offer();   // port: a camera animation plays: the pause menu may open (host/pause_menu.cpp)
+			port_pause_offer_scene();   // port: a camera animation plays: the pause menu may open (host/pause_menu.cpp)
 		}
 #endif
 		CPlayer * player = (CPlayer *)g_lpActMan->GetAction(this->childActID);
