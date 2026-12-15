@@ -961,3 +961,12 @@ Changes inside `port/jet2/` (all marked `// port:`):
   its point, `TranslateX`): by half the width the screen gains, through the current projection's
   focal length at the arrow's depth (`PortHudLeftViewX`, JSRF/Menu/PortWide.cpp). Its
   `PortHudAnchor` removed.
+- (2026-12-15) p158's run: the arrow where it was. What the recomp did (its v232/v297, in
+  `sub_000FD190` = `CEffectModel::DrawType0Or1`): only the sign (the bar naming where a path leads,
+  effect kinds 0xF-0x25) to the left with the HUD and 28 pixels down, clear of the trick counter;
+  the arrow left as the game draws it, in the middle (the two screenshots differ only by the
+  arrow's turn); the capture-the-flag marker's "FLAG" (kind 0x27, under its arrow in the middle)
+  14 pixels up.
+- (2026-12-15) p159: that, at source: `CEffectModel::DrawListDefault` anchors kinds 0xF-0x25 left
+  (`PortHudAnchor`) and moves them down 28 (`PortHudShiftY`, `port_hud_shift_y`: the screen-space
+  offset's y), and kind 0x27 up 14. p157's marker list and p158's arrow move removed.

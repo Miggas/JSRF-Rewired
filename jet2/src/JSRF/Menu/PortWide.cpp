@@ -98,31 +98,4 @@ void PortDrawCut(Progress * sprite, Motion * anim, float frame) {
 	port_screen_fill_cut(0);
 }
 
-extern float g_someHomogeneousScalingFactorX;   // MUSASHI/DeviceLights.cpp: the focal length
-float PortHudLeftViewX(float z) {
-	float extra = ((float)port_screen_width() - 640.0f) * 0.5f;
-	if (extra <= 0.0f || g_someHomogeneousScalingFactorX == 0.0f ||
-	    g_lpActMan->GetGlobal(eGLOBAL_NUMBEROFPLAYERCAMERASALLOCATED) > 1)
-		return 0.0f;
-	return -extra * z / g_someHomogeneousScalingFactorX;
-}
-
-// The stage entry's marker (CFlagMarker: the arrow turned towards the entry, with the bar naming
-// it, a CEffectModel it owns): a HUD piece laid out at the 640 layout's left, kept at the wide
-// screen's left edge. The live markers are listed so their effect can tell its parent is one.
-static CActBase * g_markers[8];
-void PortHudMarker(CActBase * marker, int live) {
-	for (int i = 0; i < 8; i++) {
-		if (live ? g_markers[i] == NULL : g_markers[i] == marker) {
-			g_markers[i] = live ? marker : NULL;
-			return;
-		}
-	}
-}
-int PortIsHudMarker(CActBase * act) {
-	for (int i = 0; i < 8; i++)
-		if (act != NULL && g_markers[i] == act)
-			return 1;
-	return 0;
-}
 #endif

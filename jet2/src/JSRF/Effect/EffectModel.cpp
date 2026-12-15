@@ -195,8 +195,14 @@ void CEffectModel::DrawListDefault(unsigned phase) {
 	switch (phase) {
 	case 0: case 3: case 5: case 8: {
 #ifdef JSRF_PORT
-		// port: the bar of the stage entry's marker at the screen's left edge, with its arrow
-		PortHudAnchor left(PortIsHudMarker(this->m_lpParent) ? -1 : 0);
+		// port, as JSRF-Recomp's v232/v297: the sign naming where a path leads (kinds 0xF-0x25, the
+		// label of the arrow CFlagMarker turns towards it) goes to the screen's left edge with the
+		// HUD, 28 pixels down, clear of the trick counter there; its arrow stays in the middle as the
+		// game draws it. The capture-the-flag marker's "FLAG" (0x27), under its arrow in the middle,
+		// goes 14 pixels up, closer to it.
+		int sign = this->kind >= 0xF && this->kind <= 0x25;
+		PortHudAnchor left(sign ? -1 : 0);
+		PortHudShiftY down(sign ? 28.0f : this->kind == 0x27 ? -14.0f : 0.0f);
 #endif
 		g_pMGameGLInterface->SetDepthBias(-25.0f);
 		PushIdentityMatrix();

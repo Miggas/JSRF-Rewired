@@ -56,9 +56,6 @@ CFlagMarker::CFlagMarker(CActBase * lpParent, eACTID ActID, eACTFLAG ActFlag, eA
 	this->spare2_MAYBE = 0;
 	this->effectDone = 0;
 	this->effectId = (eACTID)g_lpActMan->GetFreeActionID(eACTID_MISSIONOVERLAYCHILD_MIN, eACTID_MISSIONOVERLAYCHILD_MAX);
-#ifdef JSRF_PORT
-	PortHudMarker(this, 1);   // port: it and its bar at the screen's left edge (PortWide.cpp)
-#endif
 	switch (this->mode) {
 	case 0:
 		this->sprite = (Progress *)FileGet(eFILETYPE_SPRNORM, 0, 1, 0x78);
@@ -156,9 +153,6 @@ void CFlagMarker::Exec0Default() {
 // Address: 0x00102480
 // Status: matching
 CFlagMarker::~CFlagMarker() {
-#ifdef JSRF_PORT
-	PortHudMarker(this, 0);
-#endif
 }
 
 // Address: 0x00102490
@@ -177,12 +171,6 @@ void CFlagMarker::DrawListDefault(unsigned phase) {
 			PushIdentityMatrix();
 			SetTranslateTransformedCoord((float *)&this->origin);
 			TranslateX(32.0f);
-#ifdef JSRF_PORT
-			// port: at the screen's left edge with its bar, half the width the screen gains to the
-			// left, in view units at its depth (the screen-space offset the bar is moved by did not
-			// move this draw)
-			TranslateX(PortHudLeftViewX(this->origin.z));
-#endif
 			TranslateY(-12.0f);
 			RotateY(this->angleY);
 			if (this->mode == 1) {

@@ -62,9 +62,9 @@ extern "C" float __cdecl port_screen_2d_x_for(unsigned long w, unsigned long h) 
 // moves pre-transformed and 3D draws alike), and the text it adds, drawn later, by as much
 extern "C" void __stdcall D3DDevice_SetScreenSpaceOffset(float x, float y);
 static int s_hudSide;
-static float s_hudDx;
+static float s_hudDx, s_hudDy;
 static void HudOffset() {
-	D3DDevice_SetScreenSpaceOffset((float)s_hudSide * (float)(s_width - 640u) * 0.5f + s_hudDx, 0.0f);
+	D3DDevice_SetScreenSpaceOffset((float)s_hudSide * (float)(s_width - 640u) * 0.5f + s_hudDx, s_hudDy);
 }
 extern "C" void __cdecl port_hud_anchor(int side) {
 	if (s_width == 640 || side == s_hudSide) return;
@@ -77,6 +77,13 @@ extern "C" void __cdecl port_hud_anchor(int side) {
 extern "C" void __cdecl port_hud_shift(float dx) {
 	if (dx == s_hudDx) return;
 	s_hudDx = dx;
+	HudOffset();
+}
+
+// ...and down by dy (the sign naming where a path leads, clear of the trick counter at the left)
+extern "C" void __cdecl port_hud_shift_y(float dy) {
+	if (dy == s_hudDy) return;
+	s_hudDy = dy;
 	HudOffset();
 }
 

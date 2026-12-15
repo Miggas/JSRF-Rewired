@@ -12,6 +12,7 @@ void __cdecl port_screen_2d_full(int on);   /* 1: the 2D drawn now spans the who
 void __cdecl port_hud_anchor(int side);      /* -1 / +1: a HUD piece at the left / right edge; 0: done */
 float __cdecl port_hud_text_x(void);         /* its text's shift, in the 640 layout */
 void __cdecl port_hud_shift(float dx);       /* a HUD piece moved by dx (640 layout pixels); 0: back */
+void __cdecl port_hud_shift_y(float dy);   /* ...and down by dy pixels of the 480 layout */
 void __cdecl port_race_hud_drawn(void);      /* the race HUD (lap count) drew */
 int __cdecl port_race_hud_recent(void);      /* ... within the last half second */
 void __cdecl port_screen_copy_next(void);  /* the next viewport set on a texture copies the screen:

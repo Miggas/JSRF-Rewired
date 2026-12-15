@@ -26,12 +26,14 @@ struct Progress;
 struct Motion;
 void PortDrawFilled(Progress * sprite, Motion * anim, float frame, const char * what);
 void PortDrawCut(Progress * sprite, Motion * anim, float frame);
-// The view x that moves a model at view depth z to the screen's left edge with the HUD (the 640
-// layout's pixels through the projection's focal length)
-float PortHudLeftViewX(float z);
-// The stage entry's marker (CFlagMarker) and the bar it owns, at the screen's left edge
-void PortHudMarker(CActBase * marker, int live);
-int PortIsHudMarker(CActBase * act);
+
+// For the rest of the scope: moved down by dy pixels of the 480 layout (not in split screen)
+struct PortHudShiftY {
+	explicit PortHudShiftY(float dy) {
+		port_hud_shift_y(g_lpActMan->GetGlobal(eGLOBAL_NUMBEROFPLAYERCAMERASALLOCATED) <= 1 ? dy : 0.0f);
+	}
+	~PortHudShiftY() { port_hud_shift_y(0.0f); }
+};
 
 // For the rest of the scope: a model drawn over the scene whose parts hide each other only by depth
 // and which fades as a whole (alphaOverride): the race's FINAL LAP banner (CEffectModel::DrawType2),
