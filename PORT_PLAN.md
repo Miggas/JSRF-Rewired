@@ -1030,3 +1030,9 @@ Changes inside `port/jet2/` (all marked `// port:`):
   Also on the game's pair, to look at: the graffiti lock-on's search direction
   (`PlayerMethodsTwo.cpp`, `lockOnQuery`) goes by the game's camera, not the turned view.
 - (2026-12-15) Tested: p161-p163, the camera on the right stick, the walls and the sun right.
+- (2026-12-15) Seen: choosing NEW GAME, LOAD GAME or VS MODE at the title, the bars flashed at their
+  old 4:3 places. After a choice the title's state 7 (`DeleteDemoWhenReady`) draws the animation
+  at rest (`DrawAnimationAtStart`, no animation), where `Progress::Animate` gives every part the
+  current matrix and the per-part hook never ran. p164: `Progress::Animate` calls
+  `g_portMeshAdjust` for each part at rest too; `DrawAnimationStretched` spreads the bars at rest
+  as when animated (`FindTitleBars`, which draws nothing, finds them from the title's animation).

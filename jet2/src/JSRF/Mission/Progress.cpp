@@ -763,6 +763,23 @@ void Progress::Animate(Motion * anim, float frame) {
 	for (UINT i = 1; i < this->matrixCount; i++) {
 		this->matrices[i] = this->matrices[0];
 	}
+#ifdef JSRF_PORT
+	// port: drawn at rest (no animation), each part's matrix is the current one: a caller's change
+	// to a part (g_portMeshAdjust, KeyframeAnimation.cpp) is made here too, as when animated (the
+	// title's bars on the frames it draws at rest: CTitleScreen.cpp)
+	if (g_portMeshAdjust != NULL && this->meshes != NULL) {
+		for (UINT i = 0; i < this->matrixCount; i++) {
+			ProgressMesh * mesh = &this->meshes[i];
+			if (mesh->matrix >= this->matrixCount)
+				continue;
+			LoadMatrix(this->matrices[0].m);
+			g_portMeshAdjust(mesh);
+			if (mesh->matrix != 0)
+				StoreMatrix(this->matrices[mesh->matrix].m);
+		}
+		LoadMatrix(this->matrices[0].m);
+	}
+#endif
 }
 
 // Address: 0x000479D0

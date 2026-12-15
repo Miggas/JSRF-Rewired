@@ -436,29 +436,43 @@ static void SpreadWideParts(ProgressMesh * mesh) {
 	}
 }
 
+// The bars among the animation's parts (found again for each title screen: returning to the title
+// loads its file again, at other addresses)
+static void FindTitleBars(Progress * sprite, Motion * anim) {
+	if (g_titleWidePartCount >= 0 && g_titleWideOf == sprite->meshes)
+		return;
+	float largest = 0.0f;
+	g_titleWideOf = sprite->meshes;
+	g_titleWidePartCount = 0;
+	g_titlePartCount = 0;
+	PortVisitAnimated(sprite->meshes, anim, 0.0f, CollectTitleParts, NULL);
+	for (int i = 0; i < g_titlePartCount; i++)
+		if (g_titlePartRadius[i] > largest) largest = g_titlePartRadius[i];
+	for (int i = 0; i < g_titlePartCount && g_titleWidePartCount < 64; i++)
+		if (g_titlePartRadius[i] >= 0.75f * largest)
+			g_titleWideParts[g_titleWidePartCount++] = g_titleParts[i];
+	port_log("title: %d of the animation's %d parts are the bars (radius %.1f), spread across the screen\n",
+	         g_titleWidePartCount, g_titlePartCount, largest);
+}
+
 void CTitleScreen::DrawAnimationStretched(Motion * anim, float frame) {
 	Progress * sprite = this->titleSprites->sprites[3];
 	g_titleWide = (float)port_screen_width() / 640.0f;
-	if (anim == NULL || g_titleWide == 1.0f) {
+	if (g_titleWide == 1.0f) {
 		sprite->Draw(anim, frame);
 		return;
 	}
-	// (found again for each title screen: returning to the title loads its file again, at other
-	// addresses)
-	if (g_titleWidePartCount < 0 || g_titleWideOf != sprite->meshes) {
-		float largest = 0.0f;
-		g_titleWideOf = sprite->meshes;
-		g_titleWidePartCount = 0;
-		g_titlePartCount = 0;
-		PortVisitAnimated(sprite->meshes, anim, 0.0f, CollectTitleParts, NULL);
-		for (int i = 0; i < g_titlePartCount; i++)
-			if (g_titlePartRadius[i] > largest) largest = g_titlePartRadius[i];
-		for (int i = 0; i < g_titlePartCount && g_titleWidePartCount < 64; i++)
-			if (g_titlePartRadius[i] >= 0.75f * largest)
-				g_titleWideParts[g_titleWidePartCount++] = g_titleParts[i];
-		port_log("title: %d of the animation's %d parts are the bars (radius %.1f), spread across the screen\n",
-		         g_titleWidePartCount, g_titlePartCount, largest);
+	if (anim == NULL) {
+		// drawn at rest (when a menu item is chosen): the bars found on the animated frames before,
+		// spread the same (their own frame's matrix is the current one: Progress::Animate)
+		if (*this->animation != NULL)
+			FindTitleBars(sprite, *this->animation);
+		g_portMeshAdjust = SpreadWideParts;
+		sprite->Draw(NULL, frame);
+		g_portMeshAdjust = NULL;
+		return;
 	}
+	FindTitleBars(sprite, anim);
 	g_portMeshAdjust = SpreadWideParts;
 	sprite->Draw(anim, frame);
 	g_portMeshAdjust = NULL;
