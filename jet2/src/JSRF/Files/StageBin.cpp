@@ -844,9 +844,11 @@ void StageBin::DrawStatic() {
 	LoadMatrix(matrix);
 	UINT k;
 #ifdef JSRF_PORT
-	// port: with the stage's regions widened, the backdrop layers go to the far plane, behind the
-	// buildings now drawn beyond them (host/draw_distance.cpp, d3d_native.c)
-	port_depth_backdrop(port_stage_hops() != 0);
+	// port: the backdrop layers go to the far plane on every stage, behind whatever the port draws
+	// beyond them (buildings with the pop-in fix, objects with the longer draw distance:
+	// host/draw_distance.cpp); they show only where nothing else is drawn (d3d_native.c). The
+	// recomp's v200e, on every map with its default hops
+	port_depth_backdrop(1);
 #endif
 	for (k = 0; k < 5; k++) {
 		if (this->progresses[this->animGroup][k] != NULL) {

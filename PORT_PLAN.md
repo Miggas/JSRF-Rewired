@@ -1117,3 +1117,6 @@ Changes inside `port/jet2/` (all marked `// port:`):
   `[draw distance] objects`) and Pop-in Fix (Off / On, `stage`), both live
   (`port_obj_dist_set`; `port_stage_fix_set`, which works the running stage's hops out again from
   its index). The page's box is 11 rows high; numbers are saved with %g (2, 0.55).
+- (2026-12-15) The stage's backdrop drawn over far geometry. The recomp put the backdrop layers
+  (StageBin::DrawStatic's first loop) at the far plane on every map (its v200e, on with its
+  default hops everywhere); p167 did it only where the pop-in fix runs. p176: on every stage.

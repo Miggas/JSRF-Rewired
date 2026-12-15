@@ -18,7 +18,8 @@
    Highway Zero and the Skyscraper District the set the map's passes draw is widened twice by the
    lists of the regions in it (CStage::DrawListDefault); collision and objects keep the game's set.
    Steps through the lists reach far without drawing every region of a stage. The map's backdrop
-   layers are drawn at the far plane then, so they don't cover the buildings now drawn beyond them.
+   layers are drawn at the far plane on every stage (StageBin::DrawStatic), so they don't cover
+   the buildings or objects now drawn beyond them.
      RECOMP_DRAW_AREAS  game: the game's own regions everywhere     [draw distance] stage=0 */
 #include <stdlib.h>
 #include <string.h>
