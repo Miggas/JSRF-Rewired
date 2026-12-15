@@ -1017,3 +1017,7 @@ Changes inside `port/jet2/` (all marked `// port:`):
     moved across, then in; in at once, out after 20 frames, eased; `eyeDistance` kept with it.
   - `[game] camera`, `camera_invert_x`, `camera_invert_y`, `camera_speed`, `camera_walls` in
     jsrf_port.ini. NOTICE gains JetSetRadioFuture-Unleashed's (MIT).
+- (2026-12-15) p161's run: near a passage to another stage the camera should hold still (the game's
+  camera placed in the stage, mode 10, `cameraRegionActive`), but the right stick still turned it.
+  p162: the right stick turns only the game's follow camera (modes 3, 4, 5, 9, as the walls);
+  modes 10 (the stage's cameras), 13 (the big graffiti's), 12, 14 and the rest are left alone.

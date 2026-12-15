@@ -12,7 +12,8 @@ dropped). The right stick turns it, moving or standing still (the game doesn't s
 the camera has it, so its first-person look isn't used). Let go while moving, the view stays where it
 was turned (the left / right turn is handed to the game's camera itself) and its height eases back;
 standing still it stays turned until the skater moves. Setting off, the view follows the skater's way.
-L puts it behind. Not in conversations (mode 12), the first-person look (14) or split screen.
+L puts it behind. Only the game's follow camera (modes 3, 4, 5, 9): not the cameras the stage places
+(near a passage), conversations, the first-person look or split screen.
   RECOMP_CAM_ORBIT=0 the original camera; RECOMP_CAM_INVERT_X / _Y=1 inverted; RECOMP_CAM_SENS speed.
 
 The walls (the findings are JSRF-PC's "default cam fix", spriteice/JSRF-PC, GPL: no code taken).
@@ -161,7 +162,10 @@ static void RcamApply(PlayerCamera * cam) {
 		s_rcam.setoffT = 0.6f;
 	}
 	s_rcam.wasMoving = moving;
-	ok = cam->mode != 12 && cam->mode != 14;
+	// only the game's follow camera (modes 3, 4, 5, 9); not the cameras placed in the stage (mode
+	// 10, near a passage), the big graffiti's (13), conversations (12), the first-person look (14)
+	// and the rest
+	ok = cam->mode == 3 || cam->mode == 4 || cam->mode == 5 || cam->mode == 9;
 	port_cam_take(ok ? 250 : 0);
 	if (!ok || s_rcam.lt) {
 		s_rcam.yaw = s_rcam.pitch = 0.0f;
