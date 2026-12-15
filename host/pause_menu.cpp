@@ -2,7 +2,7 @@
    the game, while the player has control of the character or a cutscene plays, and offers Resume
    Game, Photo Mode, Settings and Quit. Up / down (d-pad or left stick) picks, A takes the pick; B
    or Back resumes. Quit opens the quit window (quit_window.cpp: Quit Game, Quit to Title, Return).
-   Photo Mode is not made yet: picking it does nothing. Opened in a scripted cutscene, Photo Mode is
+   Photo Mode starts photo mode (photo_mode.cpp) as the menu closes. Opened in a scripted cutscene, Photo Mode is
    Skip Cutscene instead: the cutscene ends itself, its parts with it (host/cutscene_skip.cpp).
    Opened in a cutscene (scripted, or a camera animation that has the player's controls), the list
    has no Settings.
@@ -97,7 +97,8 @@ static void Take(int id) {
 			Close("skip the cutscene");
 			break;
 		}
-		port_log("pause menu: %s is not made yet\n", kItems[id]);
+		host_photo_request();   // photo_mode.cpp: the game takes it at its next frame
+		Close("photo mode");
 		break;
 	case PAUSE_SETTINGS:
 		host_settings_enter();

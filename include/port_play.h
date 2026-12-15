@@ -12,7 +12,15 @@ void __cdecl port_quit_title_stage(void);   /* the sequence is in a story or ver
 int  __cdecl port_cutscene_skip(const void *event, int id);   /* 1: end this event now */
 void __cdecl port_pause_offer(void);         /* the player has control or a cutscene plays: the pause menu may open */
 void __cdecl port_pause_offer_cutscene(void);   /* a scripted cutscene plays: it may, with Skip Cutscene */
-void __cdecl port_pause_offer_scene(void);      /* a camera animation has the controls: it may, without Settings */
+void __cdecl port_pause_offer_scene(void);
+/* photo mode (host/photo_mode.cpp; the game's side in JSRF/Event/PortPhoto.cpp): asked for and not
+   left; the game holds the world for it (1) or can't now (0), and lets it go; the controls of this
+   frame (sticks -1..1, up / down, the speed's factor, Y's reset) */
+int  __cdecl port_photo_want(void);
+void __cdecl port_photo_started(int ok);
+void __cdecl port_photo_stopped(void);
+int  __cdecl port_photo_holding(void);
+void __cdecl port_photo_input(float *lx, float *ly, float *rx, float *ry, float *up, float *speed, int *reset);      /* a camera animation has the controls: it may, without Settings */
 int  __cdecl port_game_held(void);          /* 1: the quit window holds the game */
 void __cdecl port_hold_shift(long long *start);   /* a performance counter time moved on by the time held */
 #ifdef __cplusplus

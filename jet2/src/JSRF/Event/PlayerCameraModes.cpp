@@ -180,6 +180,10 @@ void PlayerCamera::DrawListDefault(unsigned phase) {
 		}
 	} portBoost(player, phase);
 #endif
+#ifdef JSRF_PORT
+	if (phase == 0x13)
+		PortPhotoCamera(this);   // port: photo mode's eye placed before the view is built (PortPhoto.cpp)
+#endif
 	switch (phase) {
 	case 0x13:
 		if (player->boostTimer <= 0 || (getMissionFlags5Inverted() & 0x80) == 0 || !player->movementStateInSomeRange()) {

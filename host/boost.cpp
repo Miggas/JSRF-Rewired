@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "port_log.h"
+#include "port_play.h"
 
 extern "C" void render_boost_fx(float strength);
 
@@ -42,6 +43,10 @@ extern "C" void __cdecl port_boost_fx(int on) {
 	static float level;
 	if (port_boost_mode() != 2)
 		return;
+	if (port_photo_holding()) {   // photo mode (photo_mode.cpp): the picture without the effect
+		level = 0.0f;
+		return;
+	}
 	if (scale < 0.0f) {
 		const char *e = getenv("RECOMP_BOOST_STRENGTH");
 		scale = e && *e ? (float)atof(e) : 0.55f;

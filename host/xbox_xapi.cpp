@@ -209,6 +209,7 @@ static void CamFilter(PXINPUT_STATE state) {
 DWORD WINAPI XInputGetState(HANDLE h, PXINPUT_STATE state) {
 	DWORD port = (DWORD)(size_t)h - 1;
 	DWORD r = host_pad_read(port, state);
+	if (r == 0) host_photo_filter(port, state);
 	if (r == 0) host_quit_filter(port, state);
 	if (r == 0) host_pause_filter(port, state);
 	if (r == 0) CamFilter(state);

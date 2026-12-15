@@ -133,5 +133,8 @@ struct PlayerCamera : CDrawBase {
 void PortCameraUpdate(PlayerCamera * cam);
 void PortCameraBeforePublish(PlayerCamera * cam);
 void PortCameraAfterPublish(PlayerCamera * cam);
+void PortCameraInvert(int * x, int * y);
+// port: photo mode, at the camera's draw (PortPhoto.cpp)
+void PortPhotoCamera(PlayerCamera * cam);
 #endif
 #endif

@@ -83,6 +83,13 @@ static int Single() {
 
 static void RcamOnRead();
 
+// photo mode's turn is inverted as the right stick's camera is (PortPhoto.cpp)
+void PortCameraInvert(int * x, int * y) {
+	RcamOnRead();
+	*x = s_rcam.invX;
+	*y = s_rcam.invY;
+}
+
 // the settings menu's (host/settings_menu.cpp): taken at once; turned off, the turn goes at the
 // camera's next update
 extern "C" void __cdecl port_camera_set(int on, int invertX, int invertY, float speed) {

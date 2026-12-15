@@ -51,9 +51,8 @@ void __cdecl port_hold_shift(long long *start) {
 }
 void (*g_thread_watch_hook)(const char *name);
 
-/* the quit window: quit_window.cpp; the list menu, the pause menu's: pause_menu.cpp. The recomp's
-   photo mode: none (yet) */
-int xbox_PhotoShotTake(void) { return 0; }
+/* the quit window: quit_window.cpp; the list menu, the pause menu's: pause_menu.cpp; photo mode's
+   photos: photo_mode.cpp */
 
 /* what the overlays show */
 XboxMark g_xbox_marks[4];

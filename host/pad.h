@@ -10,5 +10,7 @@ void  host_quit_filter(DWORD port, PXINPUT_STATE state); /* the game's read, thr
 void  host_pause_filter(DWORD port, PXINPUT_STATE state); /* and through the pause menu (pause_menu.cpp) */
 void  host_pause_poll(DWORD port, const XINPUT_GAMEPAD *g); /* the pause menu's read while it holds the game */
 int   host_pause_open(void);
+void  host_photo_filter(DWORD port, PXINPUT_STATE state); /* and through photo mode (photo_mode.cpp) */
+void  host_photo_request(void);
 }
 #endif

@@ -1123,3 +1123,15 @@ Changes inside `port/jet2/` (all marked `// port:`):
 - (2026-12-15) p177: no Settings in the pause menu during a cutscene: the list is made when it
   opens (`s_items`), without Settings when a scripted cutscene (`port_pause_offer_cutscene`) or a
   camera animation with a player's controls (`port_pause_offer_scene`, CPlayerInput) offered it.
+- (2026-12-15) Photo mode (the recomp's v313). p178: the pause menu's Photo Mode asks for it
+  (`host_photo_request`, host/photo_mode.cpp: the controls from every pad merged, the legend,
+  `xbox_PhotoShotTake` for render.c's existing photo_save, the game's reads at rest meanwhile and
+  until let go). The game's side, JSRF/Event/PortPhoto.cpp, at the player camera's draw (phase
+  0x13, before the view): starts when the game holds nothing and one player plays, holds the
+  world with `CActMan::setUncoveredPauseNextFrame` (asked again if the game lets it go), places
+  cameraPosition / cameraTarget from its own eye (point 64 ahead) and eyeDistance 100, flies at 2
+  units a frame (RB x4, LB x0.25, turn inverted as the right stick's camera: PortCameraInvert),
+  and puts the camera back on leaving. `CActMan::drawSub` skips its sorted 2D cameras (phase 4:
+  HUD, message windows, fades) while it holds (`PortPhotoHides2D`); the boost effect is off.
+  Controls: left stick move, right stick look, RT / LT up / down, A photo (Screenshots/, PNG), Y
+  back to the start, B or Back leave. The recomp's Yaris bounce is not brought over.

@@ -690,6 +690,10 @@ CActRoot::~CActRoot() {
 // Status: matching
 // CActRoot::`scalar_deleting_destructor', generated with the vtable.
 
+#ifdef JSRF_PORT
+BOOL PortPhotoHides2D();   // PortPhoto.cpp
+#endif
+
 // Address: 0x000131F0
 // Status: matching
 // The camera loops test m_pCurrentDraw (a while loop, even inside the phase 1
@@ -812,6 +816,9 @@ void CActMan::drawSub() {
 	sortDrawListInline(g_lpActMan);
 
 	// Phase 4: the sorted cameras, with fog off
+#ifdef JSRF_PORT
+	if (PortPhotoHides2D()) nSorted = 0;   // port: photo mode leaves the 2D out (PortPhoto.cpp)
+#endif
 	if (nSorted > 0) {
 		g_pMGameGLInterface->clear(3);
 		BOOL bFog = g_fogEnable;
