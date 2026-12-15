@@ -86,7 +86,7 @@ static void Take(LONG sel) {
 
 extern "C" {
 
-int host_stage_running(void);   // quit_window.cpp: a story or versus mission runs
+int host_stage_running(void);   // quit_window.cpp: the sequence is in a story or versus mission
 
 int host_pause_open(void) { return s_open != 0; }
 

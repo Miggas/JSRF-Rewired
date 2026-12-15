@@ -1082,3 +1082,8 @@ Changes inside `port/jet2/` (all marked `// port:`):
   asks `host_cutscene_skip_request` (host/cutscene_skip.cpp), taken at the event's next frame and
   skipping its parts as the hold-START skip does, whether hold_skip is on or not; a request left
   when the event ended by itself is dropped when the next one begins.
+- (2026-12-15) p170's run: the pause menu didn't open in a scripted cutscene (event 36, 99th
+  Street). Its stage test was the quit window's, which also needs `CMission::Exec0Default`'s
+  offer; in a cutscene the mission runs `Exec0Event`, which doesn't make it. p171:
+  `host_stage_running` is only the sequence's story-or-versus test (`CActSequence::Exec0Event`
+  runs its Default). The quit window's Quit to Title is unchanged.

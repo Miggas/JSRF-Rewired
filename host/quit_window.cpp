@@ -118,8 +118,10 @@ void xbox_QuitDialogPoll(void) {
 		}
 }
 
-// a story or versus mission runs (the pause menu opens only then: pause_menu.cpp)
-int host_stage_running(void) { return TitleOK(); }
+// the sequence is in a story or versus mission (the pause menu opens only then: pause_menu.cpp). The
+// mission's own offer isn't asked: in a scripted cutscene the mission runs its event mode, which
+// doesn't make it
+int host_stage_running(void) { return s_stageFrames > 0; }
 
 // the game's read of a port
 void host_quit_filter(DWORD port, PXINPUT_STATE state) {
