@@ -12,6 +12,8 @@
    width): changed, they take effect at the next start, and the row shows a "*" while its choice
    differs from the one the game started with.
 
+   Y shows or hides a help box under the page: what the picked setting does.
+
    The model only: the pause menu reads the controllers and calls the steps here (pause_menu.cpp);
    the renderer draws the page from xbox_Settings* (render/overlay.h). */
 #define WIN32_LEAN_AND_MEAN
@@ -93,6 +95,28 @@ Setting g_set[COUNT] = {
 	{ L"video", L"widescreen", "Widescreen", LIST(kWide), 0 },
 	{ L"sound", L"volume", "Volume", NULL, 0, 0.0f, 4.0f, 0.05f, "%.0f%%", 100.0f, 1 },
 };
+
+// what each setting does, for the help box (Y)
+const char *const kHelp[COUNT] = {
+	"Turn the camera with the right stick. Off: the original camera.",
+	"Inverts the camera's left / right turn (photo mode's too).",
+	"Inverts the camera's up / down turn (photo mode's too).",
+	"How fast the right stick turns the camera.",
+	"On: a radial blur with speed lines, at 60 fps. Smooth: no effect. Original: the game's own trails, at 30 fps.",
+	"How strong the boost effect's blur and speed lines are.",
+	"How far away people, vehicles, police, spray cans and props are drawn. 1x is the original.",
+	"Draws buildings further ahead on 99th Street, Highway Zero and the Skyscraper District, so they don't pop in.",
+	"The resolution the game is drawn at: 640x480 times this. Auto: the largest that fits your screen.",
+	"Play in a window or full screen (F11 or Alt+Enter also switch).",
+	"Smooths jagged edges after the picture is drawn. SMAA looks better, FXAA costs less.",
+	"Smooths jagged edges while the picture is drawn. Higher is smoother and slower.",
+	"Keeps textures sharp on surfaces seen at an angle, such as roads and walls.",
+	"Waits for the screen's refresh: no tearing, a little more input delay.",
+	"Auto: the game fills your screen's shape. Off: the original 4:3 picture.",
+	"The game's overall volume.",
+};
+
+int g_help;   // the help box shown
 
 // a tab's rows: a setting, or a heading (-1 - its index in kHeadings)
 const char *const kHeadings[] = { "Camera", "Boost", "Draw Distance" };
@@ -287,6 +311,15 @@ const char *xbox_SettingsRowValue(int row) {
 	else _snprintf(buf, sizeof buf, "%s", s.choice < 0 ? s.other : s.options[s.choice].label);
 	buf[sizeof buf - 1] = 0;
 	return buf;
+}
+
+// Y: the help box shown or hidden
+void host_settings_help(void) { g_help = !g_help; }
+
+// the picked setting's help, while the help box is shown ("" when hidden)
+const char *xbox_SettingsHelp(void) {
+	if (!g_help || !Selectable(g_tab, g_sel)) return "";
+	return kHelp[kTabs[g_tab].rows[g_sel]];
 }
 
 // 1: some setting was changed for the next start ("* Requires game restart to apply!")

@@ -38,6 +38,7 @@ extern int xbox_ListMenuPickable(int i);
 extern int xbox_SettingsOpen(void), xbox_SettingsTabCount(void), xbox_SettingsTab(void);
 extern int xbox_SettingsRowCount(void), xbox_SettingsSel(void), xbox_SettingsRestart(void);
 extern const char *xbox_SettingsTabName(int i), *xbox_SettingsRowName(int row), *xbox_SettingsRowValue(int row);
+extern const char *xbox_SettingsHelp(void);   /* the picked setting's, while the help is shown */
 extern char g_xbox_note[96];
 extern char g_xbox_timer[24];   /* v300 */
 extern int g_xbox_timer_big;    /* v301d: the clear screen's place */
@@ -680,13 +681,50 @@ static void present_overlay_f(int cw, int ch, int flip)
                 }
             }
             {
-                static const char h[] = "LB / RB = tab    left / right = change    B = back";
+                static const char h[] = "LB / RB = tab    left / right = change    Y = show/hide help    B = back";
                 if (s_qd_font) qd_ttf_text(320.0f, top + ROWS * rh + 16.0f, qd_ttf_scale(h, 7.0f, wide), h, white);
                 else qd_text(320.5f, top + ROWS * rh + 16.0f, 1.2f, 1.6f, 0.3f, 0.1f, h, white);
             }
-            if (xbox_SettingsRestart()) {
+            {
+                /* the help box under the page: the picked setting's help, its words wrapped to
+                   the box (three lines at most) */
+                const char *hp = xbox_SettingsHelp();
+                float y = top + ROWS * rh + 34.0f + 8.0f;
+                if (hp[0]) {
+                    char ln[3][128];
+                    int nl = 0, k;
+                    const float lh = 14.0f, maxw = wide - 8.0f;
+                    float ks = s_qd_font ? qd_ttf_scale("Ag", 7.5f, 0.0f) : 1.25f;
+                    const char *p = hp;
+                    while (*p && nl < 3) {   /* as many words as fit, then the next line */
+                        int len = 0, fit = 0;
+                        for (;;) {
+                            int e = len;
+                            while (p[e] == ' ') e++;
+                            while (p[e] && p[e] != ' ') e++;
+                            if (e >= (int)sizeof ln[0]) break;
+                            memcpy(ln[nl], p, (size_t)e);
+                            ln[nl][e] = 0;
+                            if ((s_qd_font ? qd_ttf_w(ln[nl]) * ks : qd_text_w(ln[nl], ks)) > maxw && fit) break;
+                            fit = len = e;
+                            if (!p[e]) break;
+                        }
+                        memcpy(ln[nl], p, (size_t)fit);
+                        ln[nl][fit] = 0;
+                        p += fit;
+                        while (*p == ' ') p++;
+                        nl++;
+                    }
+                    qd_frame(x0 - 6.0f, y, x1 + 6.0f, y + 10.0f + nl * lh, 1.6f, 0.9f, edge, box);
+                    for (k = 0; k < nl; k++) {
+                        float cy = y + 5.0f + k * lh + lh / 2;
+                        if (s_qd_font) qd_ttf_text(320.0f, cy, ks, ln[k], white);
+                        else qd_text(320.5f, cy, ks, 1.6f, 0.35f, 0.15f, ln[k], white);
+                    }
+                    y += 10.0f + nl * lh + 6.0f;
+                }
+                if (xbox_SettingsRestart()) {
                 static const char m[] = "* Requires game restart to apply!";
-                const float y = top + ROWS * rh + 34.0f + 8.0f;
                 if (s_qd_font) {
                     float k = qd_ttf_scale(m, 9.0f, 0.0f), w = qd_ttf_w(m) * k + 22.0f;
                     qd_frame(320.0f - w / 2, y, 320.0f + w / 2, y + 24.0f, 1.6f, 0.9f, edge, box);
@@ -695,6 +733,7 @@ static void present_overlay_f(int cw, int ch, int flip)
                     float w = qd_text_w(m, 1.45f) + 22.0f;
                     qd_frame(320.0f - w / 2, y, 320.0f + w / 2, y + 24.0f, 1.6f, 0.9f, edge, box);
                     qd_text(320.5f, y + 12.0f, 1.45f, 1.9f, 0.45f, 0.22f, m, white);
+                }
                 }
             }
         }

@@ -1138,3 +1138,7 @@ Changes inside `port/jet2/` (all marked `// port:`):
 - (2026-12-15) p179: the Settings page's box 5 rows high (208 units, from 340); the rows scroll
   with the pick (the list menu's way: the pick in the middle, clamped to the ends), a small arrow
   at the right edge where there are more above or below.
+- (2026-12-15) p180: Settings' help. Y (keyboard C) shows or hides a help box under the page with
+  what the picked setting does (`kHelp`, settings_menu.cpp; `xbox_SettingsHelp`), its words wrapped
+  to the box (three lines at most), the restart note below it; the hint line says
+  "Y = show/hide help".

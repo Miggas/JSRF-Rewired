@@ -9,7 +9,7 @@
 
    Settings opens its page (settings_menu.cpp, drawn by the renderer as tabs over a list): LB / RB
    (the keyboard's Q / E) the tab, up / down the row, left / right (or A) the choice, repeated while
-   held; B or Back goes back to the list.
+   held; Y (the keyboard's C) shows or hides the help; B or Back goes back to the list.
 
    The game says when it may open, each frame (port_pause_offer, under JSRF_PORT): CPlayerInput::
    Exec0Default when it reads a player's controller (the player has control) or a camera animation
@@ -60,6 +60,7 @@ void host_settings_enter(void);       // settings_menu.cpp
 void host_settings_tab(int d);
 void host_settings_move(int d);
 void host_settings_change(int d);
+void host_settings_help(void);
 }
 
 static int Off() {
@@ -129,7 +130,8 @@ void host_pause_poll(DWORD port, const XINPUT_GAMEPAD *g) {
 	if (port >= 4 || !s_open) return;
 	const BYTE *an = g->bAnalogButtons;
 	BYTE ab = (BYTE)((an[XINPUT_GAMEPAD_A] > 30 ? 1 : 0) | (an[XINPUT_GAMEPAD_B] > 30 ? 2 : 0)
-	               | (an[XINPUT_GAMEPAD_WHITE] > 30 ? 4 : 0) | (an[XINPUT_GAMEPAD_BLACK] > 30 ? 8 : 0));
+	               | (an[XINPUT_GAMEPAD_WHITE] > 30 ? 4 : 0) | (an[XINPUT_GAMEPAD_BLACK] > 30 ? 8 : 0)
+	               | (an[XINPUT_GAMEPAD_Y] > 30 ? 16 : 0));
 	int lx = g->sThumbLX, ly = g->sThumbLY;
 	int sx = lx > 16000 ? 1 : lx < -16000 ? -1 : (lx > -8000 && lx < 8000) ? 0 : s_prevX[port];
 	int sy = ly > 16000 ? 1 : ly < -16000 ? -1 : (ly > -8000 && ly < 8000) ? 0 : s_prevY[port];
@@ -162,6 +164,7 @@ void host_pause_poll(DWORD port, const XINPUT_GAMEPAD *g) {
 			port_log("pause menu: back from the settings\n");
 			return;
 		}
+		if (PRESSED_AB(16)) host_settings_help();
 		if (PRESSED_AB(4)) host_settings_tab(-1);
 		if (PRESSED_AB(8)) host_settings_tab(1);
 		if (up) host_settings_move(-1);
