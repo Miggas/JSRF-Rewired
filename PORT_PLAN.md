@@ -1029,3 +1029,4 @@ Changes inside `port/jet2/` (all marked `// port:`):
   takes the drawn pair (`DrawListDefault`'s LookAt and `DrawPointSprites`' fixed sun).
   Also on the game's pair, to look at: the graffiti lock-on's search direction
   (`PlayerMethodsTwo.cpp`, `lockOnQuery`) goes by the game's camera, not the turned view.
+- (2026-12-15) Tested: p161-p163, the camera on the right stick, the walls and the sun right.
