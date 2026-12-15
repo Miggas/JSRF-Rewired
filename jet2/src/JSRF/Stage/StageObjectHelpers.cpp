@@ -21,6 +21,11 @@ CStageObjectManager.hpp and CBouncingStageObjects.hpp.
 #include "../Effect/CClothStageObject.hpp" // CClothStageObject
 #include "../Sound/TrtSoundXbox.hpp"
 #include "../../MUSASHI/MMath.hpp"
+#ifdef JSRF_PORT
+#include "port_play.h"     // port: objects drawn further (host/draw_distance.cpp)
+#else
+#define port_obj_dist() 1.0f
+#endif
 
 // Address: 0x000B99D0
 // Status: matching
@@ -102,14 +107,15 @@ int TestModelVisible(Progress * model, float * out) {
 	}
 	TransformVertex(&sphere.x, &sphere.x);
 	*out = sphere.z;
+	const float k = port_obj_dist();   // port: drawn further (host/draw_distance.cpp)
 	if (g_pMGameGLInterface->SphereVisibility(&sphere)) {
-		if (*out <= 400.0f) {
+		if (*out <= 400.0f * k) {
 			return 0;
 		}
-		if (*out < 500.0f) {
+		if (*out < 500.0f * k) {
 			return 1;
 		}
-		if (*out > 500.0f) {
+		if (*out > 500.0f * k) {
 			return 2;
 		}
 		*out = FAbs(*out);
@@ -146,7 +152,8 @@ ProgressMesh * NthMesh(ProgressMesh * mesh, int * index) {
 // Status: matching
 // Fade of a model by its depth: 1 up to 400 units, falling by 0.01 per unit to 0.
 float DepthFade(float value) {
-	float fade = 1.0f - (value - 400.0f) * 0.01f;
+	const float k = port_obj_dist();   // port: faded further away (host/draw_distance.cpp)
+	float fade = 1.0f - (value - 400.0f * k) * (0.01f / k);
 	if (fade > 1.0f) {
 		return 1.0f;
 	}

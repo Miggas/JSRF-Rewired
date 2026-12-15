@@ -22,6 +22,9 @@ extern "C" {
 #endif
 int __cdecl port_boost_mode(void);
 void __cdecl port_boost_fx(int on);
+/* how far away the street's objects are drawn (host/draw_distance.cpp): the factor their game
+   distances are multiplied by, 1 as on the Xbox */
+float __cdecl port_obj_dist(void);
 #ifdef __cplusplus
 }
 #endif

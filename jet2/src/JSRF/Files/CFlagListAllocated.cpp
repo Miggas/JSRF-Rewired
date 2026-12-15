@@ -11,6 +11,11 @@ it by its id.
 #include "Files.hpp"
 #include "../Core/KeyframeAnimation.hpp"
 #include "../../MUSASHI/CMGameGL.hpp"
+#ifdef JSRF_PORT
+#include "port_play.h"     // port: objects drawn further (host/draw_distance.cpp)
+#else
+#define port_obj_dist() 1.0f
+#endif
 
 // Layout: stand-in (the image keeps one "%s %d" between CSaveData's vtable and this object's; its user there was a
 // function the link dropped, the live user is CSaveSlots::DrawListDefault)
@@ -151,13 +156,14 @@ int CFlagListAllocated::GetFlagFade(float * out) {
 	D3DVECTOR4 v = { 0.0f, 0.0f, 0.0f, 5.0f };
 
 	TransformVertex(&v.x, NULL);
-	if (!(v.z > 400.0f)) {
+	const float k = port_obj_dist();   // port: drawn further (host/draw_distance.cpp)
+	if (!(v.z > 400.0f * k)) {
 		if (g_pMGameGLInterface->SphereVisibility(&v)) {
-			if (v.z < 300.0f) {
+			if (v.z < 300.0f * k) {
 				*out = 1.0f;
 				return TRUE;
 			}
-			*out = (400.0f - v.z) * 0.01f;
+			*out = (400.0f * k - v.z) * (0.01f / k);
 			return TRUE;
 		}
 	}

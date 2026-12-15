@@ -26,6 +26,11 @@ more again.
 #include "../Files/Language.hpp"
 #include "../Sound/TrtSoundXbox.hpp"
 #include "../../MUSASHI/CMGameGL.hpp"
+#ifdef JSRF_PORT
+#include "port_play.h"     // port: objects drawn further (host/draw_distance.cpp)
+#else
+#define port_obj_dist() 1.0f
+#endif
 extern GraffitiSoulList g_graffitiSoulList;
 extern D3DRECT g_fullScreenRect;
 
@@ -335,13 +340,14 @@ int CActBase::GetFadeInView(float * out) {
 	D3DVECTOR4 v = { 0.0f, 0.0f, 0.0f, 5.0f };
 
 	TransformVertex(&v.x, NULL);
-	if (!(v.z > 500.0f)) {
+	const float k = port_obj_dist();   // port: drawn further (host/draw_distance.cpp)
+	if (!(v.z > 500.0f * k)) {
 		if (g_pMGameGLInterface->SphereVisibility(&v)) {
-			if (v.z < 450.0f) {
+			if (v.z < 450.0f * k) {
 				*out = 1.0f;
 				return TRUE;
 			}
-			*out = (500.0f - v.z) * 0.02f;
+			*out = (500.0f * k - v.z) * (0.02f / k);
 			return TRUE;
 		}
 	}

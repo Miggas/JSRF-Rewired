@@ -1042,3 +1042,15 @@ Changes inside `port/jet2/` (all marked `// port:`):
   rectangle in the title's 640 x 480 frame was stretched with the picture, `ws_title_bar`.)
   p165: the hook runs in `DrawMeshes`, around each part's draw (PushMatrix, the hook, the draw,
   PopMatrix); p164's change to `Animate` removed.
+- (2026-12-15) Draw distance, objects (the recomp's v233 and v312l, `RECOMP_OBJ_DRAW_DIST`).
+  p166: `host/draw_distance.cpp` `port_obj_dist()` (1-20, default 2; `[draw distance] objects` in
+  jsrf_port.ini). The game's own distances multiplied by it (a fade's 1 / length divided):
+  `CMissionGeometry::GetVisibility` (fade start and end, when they are a sensible set; the near
+  model's distance kept), `CActBase::GetFadeInView` (spray cans, 450/500),
+  `CFlagListAllocated::GetFlagFade` (checkpoints, 300/400), `TestModelVisible` and `DepthFade`
+  (props, 400/500), `CPathThrower_MAYBE`'s draws (600), the crowd's `CScatterEffect_MAYBE::
+  GetVisibility` (300/400), its fade in `Draw` and the list's updates (`CEffectList`, 400). Unlike
+  the recomp, which kept the crowd's depth divided by the factor so those checks passed, the depth
+  stays real: the crowd's shadow and detail pass (50) and near fade stay at their distances.
+  Next: the stage's draw distance (the recomp's `RECOMP_DRAW_AREAS`: hops, game, all, skip/add
+  lists and the area picker).

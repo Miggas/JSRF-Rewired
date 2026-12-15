@@ -11,6 +11,11 @@ CPathNode, like CPathEnemy, but overrides only the slots below.
 #include "CPathThrower_MAYBE.hpp"
 #include "../Files/Files.hpp"
 #include "../Core/KeyframeAnimation.hpp"
+#ifdef JSRF_PORT
+#include "port_play.h"     // port: objects drawn further (host/draw_distance.cpp)
+#else
+#define port_obj_dist() 1.0f
+#endif
 
 // The mark of the tag (an absolute pointer to it is in the tag) and the tag
 // that the object registers
@@ -258,7 +263,7 @@ void CPathThrower_MAYBE::DrawListDefault(unsigned phase) {
 		StoreMatrix(this->matrix);
 		TransformVertex(&this->drawSphere.x, NULL);
 		PopMatrix();
-		if (this->drawSphere.z > 600.0f || !g_pMGameGLInterface->SphereVisibility(&this->drawSphere)) {
+		if (this->drawSphere.z > 600.0f * port_obj_dist() || !g_pMGameGLInterface->SphereVisibility(&this->drawSphere)) {   // port: drawn further
 			this->flags |= 0x1000000;
 		} else {
 			this->flags &= ~0x1000000;
@@ -326,7 +331,7 @@ void CPathThrower_MAYBE::DrawListFreezeCam(unsigned phase) {
 		StoreMatrix(this->matrix);
 		TransformVertex(&this->drawSphere.x, NULL);
 		PopMatrix();
-		if (this->drawSphere.z > 600.0f || !g_pMGameGLInterface->SphereVisibility(&this->drawSphere)) {
+		if (this->drawSphere.z > 600.0f * port_obj_dist() || !g_pMGameGLInterface->SphereVisibility(&this->drawSphere)) {   // port: drawn further
 			this->flags |= 0x1000000;
 		} else {
 			this->flags &= ~0x1000000;

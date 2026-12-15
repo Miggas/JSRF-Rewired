@@ -6,6 +6,11 @@ Object 0x000C12F0-0x000C200F: the class CMissionGeometry (vtable 0x001CDC58).
 #include "../Effect/CScatterEffect_MAYBE.hpp"
 #include "Progress.hpp"
 #include "../../MUSASHI/MMath.hpp"
+#ifdef JSRF_PORT
+#include "port_play.h"     // port: objects drawn further (host/draw_distance.cpp)
+#else
+#define port_obj_dist() 1.0f
+#endif
 
 // Address: 0x000C12F0
 // Status: matching
@@ -37,6 +42,15 @@ void CMissionGeometry::DirectionFromAngles(int * angles, float * out) {
 int CMissionGeometry::GetVisibility(Progress * object, D3DVECTOR4 * position, float nearLimit, float fadeStart, float farLimit) {
 	int result;
 	float depth = position->z;
+#ifdef JSRF_PORT
+	// port: drawn and faded in further away (host/draw_distance.cpp); the near model's distance
+	// kept, and only a sensible set of distances changed
+	float k = port_obj_dist();
+	if (nearLimit > 0.0f && fadeStart >= nearLimit && farLimit > fadeStart && farLimit < 1.0e8f) {
+		fadeStart *= k;
+		farLimit *= k;
+	}
+#endif
 	if (!(depth > farLimit) && g_pMGameGLInterface->SphereVisibility(position)) {
 		if (depth <= nearLimit) {
 			result = 1;

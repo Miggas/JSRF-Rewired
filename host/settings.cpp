@@ -20,6 +20,8 @@
              camera_invert_x, camera_invert_y  1: the right stick's camera inverted
              camera_speed   the right stick's camera's speed (RECOMP_CAM_SENS, 1 as the recomp)
              camera_walls   0: the camera not kept out of walls (RECOMP_CAM_WALLS)
+     [draw distance] objects  1 (as on the Xbox), 2, 3, 4...: how far away the street's objects
+                         are drawn (RECOMP_OBJ_DRAW_DIST; draw_distance.cpp)
    A key missing from an older file is added with its default, so every option shows. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -73,7 +75,12 @@ static const char g_default[] =
 	"; the right stick's camera's speed (1 normal)\r\n"
 	"camera_speed=1\r\n"
 	"; 0: the camera may look into walls, as in the original\r\n"
-	"camera_walls=1\r\n";
+	"camera_walls=1\r\n"
+	"\r\n"
+	"[draw distance]\r\n"
+	"; how far away crowds, spray cans, props, race checkpoints, police, tanks and vehicles are\r\n"
+	"; drawn: 1 as on the Xbox, 2 twice as far, 3, 4 further\r\n"
+	"objects=2\r\n";
 
 // The game's A file functions take Xbox paths (host_paths.cpp): only W ones here
 static void Get(const WCHAR *ini, const WCHAR *sec, const WCHAR *key, const WCHAR *def, char *out, int n) {
@@ -198,6 +205,9 @@ void host_settings_init(void) {
 	AddMissing(ini, L"game", L"camera_walls", L"1");
 	Get(ini, L"game", L"camera_walls", L"1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_CAM_WALLS", "0");
+	AddMissing(ini, L"draw distance", L"objects", L"2");
+	Get(ini, L"draw distance", L"objects", L"2", v, sizeof v);
+	if (v[0]) Set("RECOMP_OBJ_DRAW_DIST", v);
 
 	port_log("settings: scale %s (%dx%d), full screen %s, widescreen %s, aa %s, msaa %s, anisotropic %s, vsync %s, volume %s, "
 	         "skip intro %s, quit window %s, hold START to skip %s (jsrf_port.ini)\n", getenv("RECOMP_GL_SCALE"),

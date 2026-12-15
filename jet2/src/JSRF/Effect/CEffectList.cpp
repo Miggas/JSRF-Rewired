@@ -4,6 +4,11 @@ Object 0x000C3860-0x000C3B5F: the action CEffectList (vtable 0x001CDD60).
 
 #include "CEffectList.hpp"
 #include "../Files/SaveData.hpp" // g_scratchPad
+#ifdef JSRF_PORT
+#include "port_play.h"     // port: objects drawn further (host/draw_distance.cpp)
+#else
+#define port_obj_dist() 1.0f
+#endif
 
 // Address: 0x000C3860
 // Status: matching
@@ -69,7 +74,7 @@ inline void CEffectList::Exec0FreezeCam() {
 // Runs the elements that are nearer than 400.
 void CEffectList::Exec0Default() {
 	for (EffectElement * element = this->first; element != NULL; element = element->next) {
-		if (element->cameraDistance < 400.0f) {
+		if (element->cameraDistance < 400.0f * port_obj_dist()) {   // port: as far as they are drawn
 			element->Update();
 		}
 	}
@@ -81,7 +86,7 @@ void CEffectList::Exec0Default() {
 // are active (bit 0 set, bit 1 clear).
 void CEffectList::Exec1Default() {
 	for (EffectElement * element = this->first; element != NULL; element = element->next) {
-		if (element->cameraDistance <= 400.0f && (element->flags & 2) == 0 && (element->flags & 1) != 0) {
+		if (element->cameraDistance <= 400.0f * port_obj_dist() && (element->flags & 2) == 0 && (element->flags & 1) != 0) {
 			element->TryStart();
 		}
 	}

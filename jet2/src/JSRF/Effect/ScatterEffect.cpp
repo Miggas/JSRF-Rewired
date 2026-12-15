@@ -21,6 +21,11 @@ Data. The state table 0x00215E50 is this object's (its thunks lie in this object
 #include "CScatterEffect_MAYBE.hpp"
 #include "../Sound/TrtSoundXbox.hpp"
 #include "../../MUSASHI/MMath.hpp"
+#ifdef JSRF_PORT
+#include "port_play.h"     // port: objects drawn further (host/draw_distance.cpp)
+#else
+#define port_obj_dist() 1.0f
+#endif
 
 float __cdecl fmin(float x, float y);
 float __cdecl fmax(float x, float y);
@@ -60,7 +65,7 @@ void CScatterEffect_MAYBE::Draw() {
 			Progress * object = g_playerSnapshot->sharedObjects[this->kind];
 			RotateY(this->heading + 0x8000);
 			object->stage1AlphaOffset = this->light;
-			object->alphaOverride = (400.0f - this->cameraDistance) * 0.01f;
+			object->alphaOverride = (400.0f * port_obj_dist() - this->cameraDistance) * (0.01f / port_obj_dist());   // port
 			object->Draw((Motion *)this->animation, this->frame);
 		} else if (this->visibility != 1) {
 			Progress * object = g_playerSnapshot->sharedObjects[this->kind];
@@ -511,13 +516,14 @@ int CScatterEffect_MAYBE::GetVisibility(Progress * object) {
 	if (!(this->flags & 0x10)) {
 		this->flags = (this->flags & ~1) | 0x10;
 	}
-	if (depth < 400.0f) {
+	const float k = port_obj_dist();   // port: crowds drawn further (host/draw_distance.cpp)
+	if (depth < 400.0f * k) {
 		if (g_pMGameGLInterface->SphereVisibility(&sphere)) {
 			this->flags |= 1;
 			if (this->cameraDistance <= 15.0f) {
 				result = 1;
 			} else {
-				if (this->cameraDistance < 300.0f) {
+				if (this->cameraDistance < 300.0f * k) {
 					result = 2;
 				} else {
 					result = 3;
