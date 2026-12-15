@@ -603,7 +603,7 @@ static void present_overlay_f(int cw, int ch, int flip)
                                redtext[4] = { 1.0f, 0.33f, 0.33f, 1 }, black[4] = { 0.04f, 0.04f, 0.04f, 1 };
             static const float head[4] = { 0.25f, 0.82f, 0.82f, 1 }, tabfill[4] = { 0.05f, 0.06f, 0.07f, 1 },
                                tabedge[4] = { 0.40f, 0.42f, 0.42f, 1 };
-            enum { ROWS = 11 };   /* the longest tab's (Gameplay) */
+            enum { ROWS = 5 };    /* rows shown; a longer tab scrolls with the pick */
             const float rh = 22.0f, wide = 440.0f, x0 = 320.0f - wide / 2, x1 = 320.0f + wide / 2;
             const float bt = 240.0f - (64.0f + ROWS * rh + 34.0f) / 2, top = bt + 64.0f;
             const int ntab = xbox_SettingsTabCount(), tab = xbox_SettingsTab();
@@ -611,7 +611,7 @@ static void present_overlay_f(int cw, int ch, int flip)
             static int last_sel = -1, last_tab = -1;
             static unsigned long long m0;
             float mt, tw;
-            int i;
+            int i, first;
             if (sel != last_sel || tab != last_tab) { last_sel = sel; last_tab = tab; m0 = now; }
             mt = (float)((now - m0) % 1000) / 1000.0f;
             qd_frame(x0 - 6.0f, bt, x1 + 6.0f, top + ROWS * rh + 34.0f, 1.8f, 1.1f, edge, box);
@@ -636,11 +636,19 @@ static void present_overlay_f(int cw, int ch, int flip)
                 qd_text(x0 + 15.0f, bt + 47.0f, 1.4f, 1.8f, 0.4f, 0.15f, "LB", white);
                 qd_text(x1 - 15.0f, bt + 47.0f, 1.4f, 1.8f, 0.4f, 0.15f, "RB", white);
             }
-            /* the rows */
-            for (i = 0; i < n && i < ROWS; i++) {
+            /* the rows: ROWS of them about the pick (its heading shown with the tab's first ones),
+               an arrow at the right where there are more above or below */
+            first = sel - ROWS / 2;
+            if (first > n - ROWS) first = n - ROWS;
+            if (first < 0) first = 0;
+            if (first > 0)
+                qd_poly(x1 + 1.0f, top + 4.0f, 3.5f, 3, -1.5707963f, white[0], white[1], white[2], 0.8f);
+            if (first + ROWS < n)
+                qd_poly(x1 + 1.0f, top + ROWS * rh - 6.0f, 3.5f, 3, 1.5707963f, white[0], white[1], white[2], 0.8f);
+            for (i = first; i < n && i < first + ROWS; i++) {
                 const char *nm = xbox_SettingsRowName(i);
                 char name[48], val[40];
-                float y0 = top + i * rh, cy = y0 + rh / 2 - 1.0f;
+                float y0 = top + (i - first) * rh, cy = y0 + rh / 2 - 1.0f;
                 float t4[4];
                 memcpy(name, nm, sizeof name);
                 name[47] = 0;

@@ -1135,3 +1135,6 @@ Changes inside `port/jet2/` (all marked `// port:`):
   HUD, message windows, fades) while it holds (`PortPhotoHides2D`); the boost effect is off.
   Controls: left stick move, right stick look, RT / LT up / down, A photo (Screenshots/, PNG), Y
   back to the start, B or Back leave. The recomp's Yaris bounce is not brought over.
+- (2026-12-15) p179: the Settings page's box 5 rows high (208 units, from 340); the rows scroll
+  with the pick (the list menu's way: the pick in the middle, clamped to the ends), a small arrow
+  at the right edge where there are more above or below.
