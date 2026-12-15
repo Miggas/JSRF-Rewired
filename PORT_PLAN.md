@@ -1036,3 +1036,9 @@ Changes inside `port/jet2/` (all marked `// port:`):
   current matrix and the per-part hook never ran. p164: `Progress::Animate` calls
   `g_portMeshAdjust` for each part at rest too; `DrawAnimationStretched` spreads the bars at rest
   as when animated (`FindTitleBars`, which draws nothing, finds them from the title's animation).
+- (2026-12-15) p164's run: still flashing. At rest the draw modes draw each part through
+  `Progress::DrawMeshes` at the current matrix and call `Animate` only after, so p164's hook in
+  `Animate` came too late. (The recomp did it in its renderer for any draw: a flat, screen-tall
+  rectangle in the title's 640 x 480 frame was stretched with the picture, `ws_title_bar`.)
+  p165: the hook runs in `DrawMeshes`, around each part's draw (PushMatrix, the hook, the draw,
+  PopMatrix); p164's change to `Animate` removed.
