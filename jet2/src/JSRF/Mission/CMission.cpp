@@ -1420,6 +1420,10 @@ UINT CMission::setupFromBin(BOOL loadBin) {
 	return setupProgress;
 }
 
+#ifdef JSRF_PORT
+void PortMissionUpdate(CMission * m, int after);   // port: PortMissionSelect.cpp
+#endif
+
 // Address: 0x00051FC0
 // Status: matching
 // The default mode of the state machine: runs the state's member, then
@@ -1434,6 +1438,7 @@ void CMission::Exec0Default() {
 		g_lpActMan->SetGlobal((eGLOBAL)0x199, 10);
 		nextSwitcherFunction = 0x63;
 	}
+	PortMissionUpdate(this, 0);   // port: a picked mission's cans, timer and end (PortMissionSelect.cpp)
 #endif
 	playerFieldsSet = 0;
 	if (playerFieldsFrames > 0) {
@@ -1447,6 +1452,9 @@ void CMission::Exec0Default() {
 		}
 		DrawTextForFrame();
 	}
+#ifdef JSRF_PORT
+	PortMissionUpdate(this, 1);
+#endif
 }
 
 // Address: 0x00052010

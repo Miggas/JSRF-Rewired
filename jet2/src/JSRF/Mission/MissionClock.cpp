@@ -87,6 +87,10 @@ void CMissionClock::Exec0Default() {
 	WriteDigits(hundredths, 2, this->digits[2], 0);
 }
 
+#ifdef JSRF_PORT
+BOOL PortMissionHideClock(int type);   // port: Mission/PortMissionSelect.cpp
+#endif
+
 // Address: 0x0010EC10
 // Status: matching
 // Passes 0, 3, 5 and 8 draw the clock: minutes and seconds as two glyph quads each, the
@@ -98,6 +102,9 @@ void CMissionClock::Exec0Default() {
 // passed to the quad object.
 void CMissionClock::DrawListDefault(unsigned phase) {
 	float origin[2] = { 0.0f, 0.0f };
+#ifdef JSRF_PORT
+	if (PortMissionHideClock(this->type)) return;   // port: a picked race's: the mission timer counts
+#endif
 	if (!(this->hidden & 0x80000000)) {
 		switch (phase) {
 		case 0:

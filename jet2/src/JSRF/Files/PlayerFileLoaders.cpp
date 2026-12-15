@@ -1142,7 +1142,16 @@ char * g_pczPlayerFileNameMap[24] = {
 UINT g_PlayerSharedAnimsMap[24] = { 1, 0, 3, 2, 3, 2, 0, 0, 1, 3, 3, 3, 2, 1, 1, 1, 3, 5, 4, 1, 1, 3, 2, 1 };
 
 // Address: 0x001EE6B8
+#ifdef JSRF_PORT
+// port: NT 3000 (YoyoB, 7) speaks from his own bank, 38 (pv_yoyob.dat: Yoyo's lines with NT 3000's
+// voice), as in the PAL release. The NTSC releases gave him Yoyo's (19), and as the player loader
+// counts each character's hold on its bank by character, freeing one of them freed the bank the other
+// still used: after the chapter 7 garage Yoyo had no voice for the rest of the stage (the game's own
+// bug). The bank's file and sound table: TrtSoundXbox.cpp. JSRF-Recomp's v298 / v313d.
+UINT g_PlayerSoundFileMap[24] = { 0xb, 0xd, 0xc, 0xe, 0x11, 0x14, 0x13, 0x26, 0x10, 0xf, 0x12, 0x1b, 0x17, 0x1a, 0x19, 0x1c, 0x18, 0x1f, 0x20, 0x1e, 0x15, 0x16, 0x21, 0x1d };
+#else
 UINT g_PlayerSoundFileMap[24] = { 0xb, 0xd, 0xc, 0xe, 0x11, 0x14, 0x13, 0x13, 0x10, 0xf, 0x12, 0x1b, 0x17, 0x1a, 0x19, 0x1c, 0x18, 0x1f, 0x20, 0x1e, 0x15, 0x16, 0x21, 0x1d };
+#endif
 
 // Address: 0x001EE718
 char * animationsNames[6] = {

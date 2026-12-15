@@ -100,6 +100,9 @@ andeecollard/jsrf-recomp (MIT)
 
   host/dsound_host.c and host/dsound_host.h are its src/apu files of the same names (by way of
   JSRF-Recomp's xboxrecomp/src/apu): the DirectSound mixer.
+  The mission select's start of a new game at another mission (the chapter change, the opening's
+  flags, chapter 7's clear: JSRF/Mission/PortMissionSelect.cpp) follows its chapter select (its
+  CHAPTER_SELECT_SPEC), by way of JSRF-Recomp's; written again for the port.
 
   Its notice:
 

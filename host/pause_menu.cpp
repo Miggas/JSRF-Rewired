@@ -22,6 +22,11 @@
    (render.c, render_quit_hold, which reads the controllers through xbox_QuitDialogPoll, here
    through host_pause_poll). While it is open, and afterwards until each button that was down is
    let go, the game reads a controller at rest.
+   At the title, LB + RB opens the mission select on the same menu (mission_select.cpp): page 2,
+   the missions under their chapters (up / down a mission, left / right a chapter, the personal
+   bests beside it), and page 3, "Start with" (the cans); A on it arms the pick for the next NEW
+   GAME, B goes back a page.
+
    [game] pause_menu=0 in jsrf_port.ini (RECOMP_PAUSE_MENU=0) turns it off: Back goes to the game. */
 #define WIN32_LEAN_AND_MEAN
 #include "pad.h"
@@ -36,7 +41,8 @@ static const WORD kBack = XINPUT_GAMEPAD_BACK;
 
 static volatile LONG s_open;
 static volatile LONG s_sel;
-static volatile LONG s_page;          // 0 the list, 1 Settings
+static volatile LONG s_page;          // 0 the list, 1 Settings, 2 the missions, 3 "Start with"
+static int s_missionRow = -1;         // the mission picked on page 2 (and opened on next time)
 static int s_items[PAUSE_COUNT];      // the list as opened: the items' ids
 static volatile LONG s_count;
 static volatile LONG s_offerFrames;   // flips left in which the game said the menu may open
@@ -53,6 +59,7 @@ static WORD s_prevButtons[4];
 static BYTE s_prevAB[4];
 static signed char s_prevX[4], s_prevY[4];
 static DWORD s_repeatAt[4];   // left / right held: when it steps again
+static BYTE s_prevShoulders[4];   // the game's read: LB and RB last time (the mission select)
 static BYTE s_block[4];
 
 extern "C" {
@@ -61,6 +68,40 @@ void host_settings_tab(int d);
 void host_settings_move(int d);
 void host_settings_change(int d);
 void host_settings_help(void);
+int  host_mission_menu_ok(void);      // mission_select.cpp
+int  host_mission_count(void);
+const char *host_mission_label(int row);
+int  host_mission_pickable(int row);
+const char *host_mission_cans(int i);
+void host_mission_panel(int row);
+void host_mission_arm(int row, int cans);
+void host_mission_frame(void);
+}
+
+// the mission list's next pickable row from row, d rows a step (wrapping); chapter: to the next
+// or the previous chapter's first mission instead
+static int MissionStep(int row, int d, int chapter) {
+	int n = host_mission_count();
+	if (n <= 0) return 0;
+	if (chapter) {
+		int r = row;
+		if (d < 0) {   // back to this chapter's heading, then to the one before it
+			while (r > 0 && host_mission_label(r)[0] != '\x01') r--;
+			r--;
+			while (r > 0 && host_mission_label(r)[0] != '\x01') r--;
+		} else {
+			r++;
+			while (r < n && host_mission_label(r)[0] != '\x01') r++;
+		}
+		if (r < 0 || r >= n) return row;
+		while (r < n && !host_mission_pickable(r)) r++;
+		return r < n ? r : row;
+	}
+	for (int i = 0; i < n; i++) {
+		row = (row + d + n) % n;
+		if (host_mission_pickable(row)) return row;
+	}
+	return row;
 }
 
 static int Off() {
@@ -81,6 +122,7 @@ static int AnyDown(const XINPUT_GAMEPAD *g) {
 extern "C" void host_quit_window_open(void);   // quit_window.cpp
 
 static void Close(const char *why) {
+	host_mission_panel(-1);
 	for (int p = 0; p < 4; p++) s_block[p] = 1;   // every port: nothing to the game until let go
 	InterlockedExchange(&s_open, 0);
 	port_log("pause menu: %s\n", why);
@@ -151,6 +193,39 @@ void host_pause_poll(DWORD port, const XINPUT_GAMEPAD *g) {
 	int up = PRESSED(XINPUT_GAMEPAD_DPAD_UP) || (sy > 0 && psy <= 0);
 	int down = PRESSED(XINPUT_GAMEPAD_DPAD_DOWN) || (sy < 0 && psy >= 0);
 	int back = PRESSED_AB(2) || PRESSED(kBack);
+	if (s_page == 2) {   // the missions
+		int hx = (b & XINPUT_GAMEPAD_DPAD_LEFT) || sx < 0 ? -1 : (b & XINPUT_GAMEPAD_DPAD_RIGHT) || sx > 0 ? 1 : 0;
+		int was = (pb & XINPUT_GAMEPAD_DPAD_LEFT) || psx < 0 ? -1 : (pb & XINPUT_GAMEPAD_DPAD_RIGHT) || psx > 0 ? 1 : 0;
+		LONG sel = s_sel;
+		if (up) sel = MissionStep(sel, -1, 0);
+		if (down) sel = MissionStep(sel, 1, 0);
+		if (hx && hx != was) sel = MissionStep(sel, hx, 1);
+		InterlockedExchange(&s_sel, sel);
+		host_mission_panel(sel);
+		if (back) {
+			Close("mission select closed");
+		} else if (PRESSED_AB(1) && host_mission_pickable(sel)) {
+			s_missionRow = sel;
+			InterlockedExchange(&s_sel, 0);
+			InterlockedExchange(&s_page, 3);
+			host_mission_panel(-1);
+		}
+		return;
+	}
+	if (s_page == 3) {   // "Start with"
+		LONG sel = s_sel;
+		if (up) sel = (sel + 2) % 3;
+		if (down) sel = (sel + 1) % 3;
+		InterlockedExchange(&s_sel, sel);
+		if (back) {
+			InterlockedExchange(&s_sel, s_missionRow);
+			InterlockedExchange(&s_page, 2);
+		} else if (PRESSED_AB(1)) {
+			host_mission_arm(s_missionRow, (int)sel);
+			Close("a mission armed");
+		}
+		return;
+	}
 	if (s_page == 1) {
 		// left / right: once on the press, then again every 80 ms after 400 ms held
 		int hx = (b & XINPUT_GAMEPAD_DPAD_LEFT) || sx < 0 ? -1 : (b & XINPUT_GAMEPAD_DPAD_RIGHT) || sx > 0 ? 1 : 0;
@@ -191,12 +266,24 @@ void host_pause_filter(DWORD port, PXINPUT_STATE state) {
 	XINPUT_GAMEPAD *g = &state->Gamepad;
 	WORD b = g->wButtons, pb = s_prevButtons[port];
 	s_prevButtons[port] = b;
+	BYTE sh = (BYTE)((g->bAnalogButtons[XINPUT_GAMEPAD_WHITE] > 30 ? 1 : 0) | (g->bAnalogButtons[XINPUT_GAMEPAD_BLACK] > 30 ? 2 : 0));
+	BYTE psh = s_prevShoulders[port];
+	s_prevShoulders[port] = sh;
 	if (s_block[port]) {
 		if (AnyDown(g)) {
 			memset(g, 0, sizeof *g);
 			return;
 		}
 		s_block[port] = 0;
+	}
+	if (!s_open && sh == 3 && psh != 3 && host_mission_menu_ok()) {   // LB + RB at the title
+		for (int p = 0; p < 4; p++) s_block[p] = 1;
+		int row = s_missionRow >= 0 ? s_missionRow : MissionStep(-1, 1, 0);
+		InterlockedExchange(&s_sel, row);
+		InterlockedExchange(&s_page, 2);
+		InterlockedExchange(&s_open, 1);
+		host_mission_panel(row);
+		port_log("mission select: open (up / down a mission, left / right a chapter, A chooses, B closes)\n");
 	}
 	if (!s_open && (b & kBack) && !(pb & kBack) && s_offerFrames > 0 && host_stage_running()) {
 		for (int p = 0; p < 4; p++) s_block[p] = 1;   // what is down now stays from the menu and the game
@@ -231,16 +318,22 @@ void host_pause_frame(void) {
 	if (s_offerFrames > 0) InterlockedDecrement(&s_offerFrames);
 	if (s_eventFrames > 0) InterlockedDecrement(&s_eventFrames);
 	if (s_sceneFrames > 0) InterlockedDecrement(&s_sceneFrames);
+	host_mission_frame();
 }
 
 // the renderer's list menu (render/overlay.h)
-int xbox_ListMenuOpen(void) { return s_open != 0 && s_page == 0; }
+int xbox_ListMenuOpen(void) { return s_open != 0 && s_page != 1; }
 int xbox_SettingsOpen(void) { return s_open != 0 && s_page == 1; }
-int xbox_ListMenuCount(void) { return (int)s_count; }
+int xbox_ListMenuCount(void) { return s_page == 2 ? host_mission_count() : s_page == 3 ? 3 : (int)s_count; }
 int xbox_ListMenuSel(void) { return (int)s_sel; }
-int xbox_ListMenuPickable(int i) { return i >= 0 && i < s_count; }
-const char *xbox_ListMenuTitle(void) { return "Paused"; }
+int xbox_ListMenuPickable(int i) {
+	if (s_page == 2) return host_mission_pickable(i);
+	return i >= 0 && i < xbox_ListMenuCount();
+}
+const char *xbox_ListMenuTitle(void) { return s_page == 2 ? "Mission Select" : s_page == 3 ? "Start with" : "Paused"; }
 const char *xbox_ListMenuItem(int i) {
+	if (s_page == 2) return host_mission_label(i);
+	if (s_page == 3) return host_mission_cans(i);
 	if (i < 0 || i >= s_count) return "";
 	int id = s_items[i];
 	if (id == PAUSE_PHOTO && s_inEvent) return kSkip;

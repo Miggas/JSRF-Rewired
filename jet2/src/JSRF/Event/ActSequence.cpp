@@ -127,6 +127,12 @@ CActSequence::~CActSequence() {
 	if (FileCheck(eFILETYPE_ENDING, 0)) FileFree(eFILETYPE_ENDING, 0);
 }
 
+#ifdef JSRF_PORT
+// port: the mission select (Mission/PortMissionSelect.cpp)
+void PortMissionSequence(UINT method);
+void PortMissionNewGame();
+#endif
+
 // Address: 0x0007BDD0
 // Status: matching
 void CActSequence::Exec0Default() {
@@ -134,6 +140,7 @@ void CActSequence::Exec0Default() {
 	// port: Quit to Title only from a story or versus mission (host/quit_window.cpp); the title
 	// screen runs a mission of its own behind it
 	if (this->m_NextMethod == eSEQUENCE_WaitEndStoryOrVsMission) port_quit_title_stage();
+	PortMissionSequence(this->m_NextMethod);   // port: the mission select (Mission/PortMissionSelect.cpp)
 #endif
 	// Call queued state machine method
 	if (this->m_NextMethod < sizeof fSequenceMethods / sizeof *fSequenceMethods)
@@ -625,6 +632,9 @@ void CActSequence::ReturnFromFullRoboyMenu() {
 // Address: 0x0007C9E0
 // Status: matching
 void CActSequence::PrepareStoryOrVsMission() {
+#ifdef JSRF_PORT
+	PortMissionNewGame();   // port: a mission picked at the title, in place of the new game's opening
+#endif
 	g_lpActMan->SetGlobal(eGLOBAL_FREEMARK, 1);
 	g_lpActMan->SetGlobal(eGLOBAL_NEXTDIRECTORSWITCHERFUNC2, eSEQUENCE_Init);
 

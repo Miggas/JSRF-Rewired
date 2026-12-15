@@ -603,7 +603,11 @@ char * g_pczSoundEffectFilenames[2][57] = {
 	"e_police.dat",
 	"e_search.dat",
 	"e_haya_g.dat",
+#ifdef JSRF_PORT
+	"pv_yoyob.dat",   // port: bank 38, NT 3000's voice (PlayerFileLoaders.cpp); nothing loaded e_haya_b
+#else
 	"e_haya_b.dat",
+#endif
 	"e_army.dat",
 	"e_car.dat",
 	"e_heli.dat",
@@ -660,7 +664,11 @@ char * g_pczSoundEffectFilenames[2][57] = {
 	"e_poli_j.dat",
 	"e_srch_j.dat",
 	"e_hysg_j.dat",
+#ifdef JSRF_PORT
+	"pv_yoyob.dat",   // port: as above, in the Japanese voices' list
+#else
 	"e_hysb_j.dat",
+#endif
 	"e_army.dat",
 	"e_car.dat",
 	"e_heli.dat",
@@ -1292,7 +1300,11 @@ SoundBankRecord * g_bankRecordTables[57] = {
 	g_bankRecords35,
 	g_bankRecords36,
 	g_bankRecords37,
+#ifdef JSRF_PORT
+	g_bankRecords4,   // port: bank 38 a character's voice now (NT 3000): the characters' sound presets
+#else
 	g_bankRecords38,
+#endif
 	g_bankRecords39,
 	g_bankRecords40,
 	g_bankRecords41,

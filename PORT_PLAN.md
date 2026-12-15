@@ -1153,3 +1153,26 @@ Changes inside `port/jet2/` (all marked `// port:`):
   drew the border as a whole box in the edge's light grey and the fill over it, so a see-through
   fill showed the grey. p183: the border is a ring round the fill (the outer and inner cut-corner
   outlines joined by eight quads), the fill alone inside it.
+- (2026-12-15) The mission select and its missions' fixes (the recomp's v276-v301, v292b, v298,
+  v313d). p184:
+  - host/mission_select.cpp: the 29 missions under chapter headings ("Location - Objective"),
+    those not on the disc left out; LB + RB at the title (`port_mission_title_offer` from
+    CActSequence at WaitEndTitle) opens it as pages 2 and 3 of the pause menu (missions, with
+    left / right a chapter and the personal bests panel; "Start with" No / 20 / Max cans); the
+    pick armed for the next NEW GAME ("... ready: choose NEW GAME"), dropped if a game starts
+    without it (LOAD GAME). The start plan from the disc's files (`port_mission_plan`: parents'
+    entry or the clear's spawn, the chapter flags the parent writes, the clear's flags three steps
+    back, 0360's, start spots for 0451 / 0751). Timer text and personal bests (pbtimes.dat, the
+    recomp's format).
+  - JSRF/Mission/PortMissionSelect.cpp: `PortMissionNewGame` (CActSequence::
+    PrepareStoryOrVsMission at 1:1: chapter change, chapter 1 opening flags, chapter 7's held-souls
+    clear, every character unlocked, mssnCC95 first for chapters 1-9, the plan); `PortMissionLoaded`
+    (FileManager, after resolveMissionBinPtrs: the 18 endings as mission_cleared, 0812's three and
+    0122's first start cutscenes given a never-true condition, 0750's write, the start spot);
+    `PortMissionUpdate` (CMission::Exec0Default, before and after: cans, timer, cleared, the end
+    back to the title, the character select's exit on to the pick); `PortMissionSequence` (title:
+    reset, the countdown's hold let go); `PortMissionHideClock` (CMissionClock, picked races).
+  - NT 3000's own voice bank (38, pv_yoyob.dat, as PAL): g_PlayerSoundFileMap, the two voice lists
+    and the bank's sound table; ends Yoyo's lost voice after the chapter 7 garage.
+  Not brought over: RECOMP_CHAPTER_SELECT, RECOMP_SHOW_MISSION / RECOMP_MISSION_SPAWN (developer
+  tools), the early test runs (v311).

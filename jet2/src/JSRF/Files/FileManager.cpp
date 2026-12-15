@@ -1784,6 +1784,10 @@ BOOL FileManager::initMissionBin(UINT id) {
 	return TRUE;
 }
 
+#ifdef JSRF_PORT
+void PortMissionLoaded(MissionBin * bin, DWORD missionId);   // port: Mission/PortMissionSelect.cpp
+#endif
+
 // Address: 0x000304F0
 // Status: matching
 // Reads the mission file D:\Media\Mission\mssnCCNN.bin (chapter and mission
@@ -1805,6 +1809,9 @@ BOOL FileManager::readMissionBin() {
 			return FALSE;
 		}
 		resolveMissionBinPtrs(this->pendingMissionBin->buf);
+#ifdef JSRF_PORT
+		PortMissionLoaded(this->pendingMissionBin->buf, this->missionId);   // port: a picked mission's fixes
+#endif
 		this->nextMissionBinReadSwitch = 2;
 	case 2:
 		this->pendingMissionBin->ptrToNextOfPrev = this->ptrToNextOfLastMissionBin;
