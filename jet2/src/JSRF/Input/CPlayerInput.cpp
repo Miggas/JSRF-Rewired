@@ -13,6 +13,9 @@ follow in source order.
 #include "../Event/PlayerCameraModes.hpp"
 #include "PadHost.hpp"
 #include "../../MUSASHI/MMath.hpp"
+#ifdef JSRF_PORT
+#include "port_play.h"     // port: the pause menu may open (host/pause_menu.cpp)
+#endif
 
 // Evaluates x twice, as the original does (EnterMode7 calls AngleDiff
 // again for the result)
@@ -421,6 +424,11 @@ void CPlayerInput::Exec0Default() {
 	this->rightStickX = 0.0f;
 	input.buttons = 0;
 	if (this->cutsceneActive_MAYBE != 0) {
+#ifdef JSRF_PORT
+		if (this->controller != -1) {
+			port_pause_offer();   // port: a camera animation plays: the pause menu may open (host/pause_menu.cpp)
+		}
+#endif
 		CPlayer * player = (CPlayer *)g_lpActMan->GetAction(this->childActID);
 		if (player != NULL && player->cameraMode != 0 && g_lpActMan->GetGlobal((eGLOBAL)436) == 0) {
 			this->cutsceneActive_MAYBE = 0;
@@ -461,6 +469,9 @@ void CPlayerInput::Exec0Default() {
 			case 0:
 			case 2:
 				if (this->controller != -1) {
+#ifdef JSRF_PORT
+					port_pause_offer();   // port: the player has control: the pause menu may open (host/pause_menu.cpp)
+#endif
 					PlayerCamera * camera = (PlayerCamera *)g_lpActMan->GetAction(this->cameraActID);
 					CPlayer * player = (CPlayer *)g_lpActMan->GetAction(this->childActID);
 					UINT pad = someControllerMapping[this->controller];

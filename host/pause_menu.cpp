@@ -1,7 +1,13 @@
 /* host/pause_menu.cpp -- the pause menu: the Back button (the keyboard's Esc or Backspace) holds
-   the game while a stage runs and offers Resume Game, Photo Mode, Settings and Quit. Up / down
+   the game, while the player has control of the character or a cutscene plays, and offers Resume Game, Photo Mode, Settings and Quit. Up / down
    (d-pad or left stick) picks, A takes the pick; B or Back resumes. Photo Mode, Settings and Quit
    are not made yet: picking them does nothing.
+
+   The game says when it may open, each frame (port_pause_offer, under JSRF_PORT): CPlayerInput::
+   Exec0Default when it reads a player's controller (the player has control) or a camera animation
+   has taken a player's controls (a cutscene in the stage), and CEventPlayer::Exec0Event while a
+   scripted cutscene plays. Not in the game's own menus, its pause screen, the clear screen or a
+   load; and only in a story or versus mission (the title's demo runs one too).
 
    Drawn by the renderer as the recomp's list menu (render/overlay.h: a title bar, a row each, the
    pick pulsing red); the game is held at the flip while it is open, as for the quit window
@@ -21,6 +27,7 @@ static const WORD kBack = XINPUT_GAMEPAD_BACK;
 
 static volatile LONG s_open;
 static volatile LONG s_sel;
+static volatile LONG s_offerFrames;   // flips left in which the game said the menu may open
 static int s_off = -1;
 
 // each controller port: what it had down last time, its stick's side, and whether it is kept from
@@ -109,13 +116,21 @@ void host_pause_filter(DWORD port, PXINPUT_STATE state) {
 		}
 		s_block[port] = 0;
 	}
-	if (!s_open && (b & kBack) && !(pb & kBack) && host_stage_running()) {
+	if (!s_open && (b & kBack) && !(pb & kBack) && s_offerFrames > 0 && host_stage_running()) {
 		for (int p = 0; p < 4; p++) s_block[p] = 1;   // what is down now stays from the menu and the game
 		InterlockedExchange(&s_sel, PAUSE_RESUME);
 		InterlockedExchange(&s_open, 1);
 		port_log("pause menu: open (up / down, A chooses, B or Back resumes)\n");
 	}
 	if (s_open) memset(g, 0, sizeof *g);
+}
+
+// the game's (CPlayerInput::Exec0Default, CEventPlayer::Exec0Event, under JSRF_PORT): it may open
+void __cdecl port_pause_offer(void) { InterlockedExchange(&s_offerFrames, 2); }
+
+// each flip: the offer stays while the game keeps making it
+void host_pause_frame(void) {
+	if (s_offerFrames > 0) InterlockedDecrement(&s_offerFrames);
 }
 
 // the renderer's list menu (render/overlay.h)

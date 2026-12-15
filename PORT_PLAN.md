@@ -1071,3 +1071,9 @@ Changes inside `port/jet2/` (all marked `// port:`):
   it). Up / down picks, A takes, B or Back resumes. Photo Mode, Settings and Quit are placeholders
   (logged, nothing done). The game no longer sees Back in a stage. `[game] pause_menu=0`
   (`RECOMP_PAUSE_MENU=0`) turns it off.
+- (2026-12-15) The pause menu only when the player has control or a cutscene plays. p169: the game
+  offers it each frame (`port_pause_offer`, kept 2 flips, `host_pause_frame` at the flip):
+  `CPlayerInput::Exec0Default` when it reads a human player's pad (states 0 and 2) or a camera
+  animation has a human player's controls (`cutsceneActive_MAYBE`), and `CEventPlayer`'s play
+  state (scripted cutscenes). CPlayerInput has no covered-pause exec, so not over the game's own
+  pause screen; still only in a story or versus mission.

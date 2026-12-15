@@ -148,6 +148,9 @@ void CEventPlayer::Exec0Event() {
 			}
 		}
 		{
+#ifdef JSRF_PORT
+			port_pause_offer();   // port: a cutscene plays: the pause menu may open (host/pause_menu.cpp)
+#endif
 			int playing = this->StepSubtitles();
 			this->PlaceEventCamera();
 			this->StartScreenFades();
