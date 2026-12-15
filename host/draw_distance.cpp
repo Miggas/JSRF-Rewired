@@ -24,32 +24,49 @@
 #include <string.h>
 #include "port_log.h"
 
+static float g_objDist = -1.0f;
+
 extern "C" float __cdecl port_obj_dist(void) {
-	static float k = -1.0f;
-	if (k < 0.0f) {
+	if (g_objDist < 0.0f) {
 		const char *e = getenv("RECOMP_OBJ_DRAW_DIST");
-		k = e && *e ? (float)atof(e) : 2.0f;
-		if (!(k >= 1.0f && k <= 20.0f))
-			k = 1.0f;
+		g_objDist = e && *e ? (float)atof(e) : 2.0f;
+		if (!(g_objDist >= 1.0f && g_objDist <= 20.0f))
+			g_objDist = 1.0f;
 		port_log("draw distance: objects, crowds, spray cans, props and checkpoints drawn up to %g x the game's distance "
-		         "(RECOMP_OBJ_DRAW_DIST)\n", k);
+		         "(RECOMP_OBJ_DRAW_DIST)\n", g_objDist);
 	}
-	return k;
+	return g_objDist;
+}
+
+// the settings menu's (settings_menu.cpp): taken by the next frame's tests
+extern "C" void __cdecl port_obj_dist_set(float k) {
+	g_objDist = k >= 1.0f && k <= 20.0f ? k : 1.0f;
 }
 
 // The stage the mission makes (its index: 9 99th Street, 12 Highway Zero, 13 the Skyscraper
 // District and Pharaoh Park; CMission::TearDown)
-static int g_stageHops;
+static int g_stageHops, g_stageOff = -1, g_stageIndex = -1;
+
+static void StageHops() {
+	if (g_stageOff < 0) {
+		const char *e = getenv("RECOMP_DRAW_AREAS");
+		g_stageOff = e && (!_stricmp(e, "game") || !_stricmp(e, "off") || !strcmp(e, "0"));
+	}
+	int i = g_stageIndex;
+	g_stageHops = !g_stageOff && (i == 9 || i == 12 || i == 13) ? 2 : 0;
+}
 
 extern "C" void __cdecl port_stage_made(unsigned index) {
-	static int off = -1;
-	if (off < 0) {
-		const char *e = getenv("RECOMP_DRAW_AREAS");
-		off = e && (!_stricmp(e, "game") || !_stricmp(e, "off") || !strcmp(e, "0"));
-	}
-	g_stageHops = !off && (index == 9 || index == 12 || index == 13) ? 2 : 0;
+	g_stageIndex = (int)index;
+	StageHops();
 	port_log("draw distance: stage %u, %s\n", index,
 	         g_stageHops ? "regions widened twice by their lists (the pop-in fix)" : "the game's regions");
+}
+
+// the settings menu's: the pop-in fix on or off, on the stage running too
+extern "C" void __cdecl port_stage_fix_set(int on) {
+	g_stageOff = !on;
+	StageHops();
 }
 
 extern "C" int __cdecl port_stage_hops(void) {

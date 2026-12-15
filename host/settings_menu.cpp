@@ -6,6 +6,8 @@
      the volume                                    port_sound_set_gain (sound_out.c)
      the window mode                               window_set_fullscreen (render/window.c)
      anti-aliasing, anisotropic filtering, v-sync  rb_set_aa, render_set_aniso, rb_set_vsync
+     the object draw distance and the pop-in fix   port_obj_dist_set, port_stage_fix_set
+                                                   (draw_distance.cpp)
    The scale, MSAA and widescreen are set up once at start (the 3D's targets and the game's screen
    width): changed, they take effect at the next start, and the row shows a "*" while its choice
    differs from the one the game started with.
@@ -29,12 +31,14 @@ int  window_is_fullscreen(void);
 void rb_set_aa(const char *name);                                    // render/backend_gl.c
 void rb_set_vsync(int on);
 void render_set_aniso(int n);                                        // render/render.c
+void __cdecl port_obj_dist_set(float k);                             // draw_distance.cpp
+void __cdecl port_stage_fix_set(int on);
 }
 
 namespace {
 
 enum Id {
-	CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, BOOST, BOOST_STRENGTH,
+	CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, BOOST, BOOST_STRENGTH, OBJ_DIST, POP_IN,
 	SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN,
 	VOLUME,
 	COUNT
@@ -78,6 +82,8 @@ Setting g_set[COUNT] = {
 	{ L"game", L"camera_speed", "Camera Sensitivity", NULL, 0, 0.1f, 3.0f, 0.1f, "%.1f", 1.0f, 1 },
 	{ L"game", L"boost_effect", "Rewired Boost Effect", LIST(kBoost), 1 },
 	{ L"game", L"boost_strength", "Effect Intensity", NULL, 0, 0.1f, 1.0f, 0.05f, "%.0f%%", 100.0f, 1 },
+	{ L"draw distance", L"objects", "Object Draw Distance", NULL, 0, 1.0f, 8.0f, 1.0f, "%.0fx", 1.0f, 1 },
+	{ L"draw distance", L"stage", "Pop-in Fix", LIST(kOffOn), 1 },
 	{ L"video", L"scale", "Scale", LIST(kScale), 0 },
 	{ L"video", L"fullscreen", "Window Mode", LIST(kWindow), 1 },
 	{ L"video", L"aa", "Anti-Aliasing", LIST(kAA), 1 },
@@ -89,8 +95,9 @@ Setting g_set[COUNT] = {
 };
 
 // a tab's rows: a setting, or a heading (-1 - its index in kHeadings)
-const char *const kHeadings[] = { "Camera", "Boost" };
-const int kGameplay[] = { -1, CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, -2, BOOST, BOOST_STRENGTH };
+const char *const kHeadings[] = { "Camera", "Boost", "Draw Distance" };
+const int kGameplay[] = { -1, CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, -2, BOOST, BOOST_STRENGTH,
+                          -3, OBJ_DIST, POP_IN };
 const int kVideo[] = { SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN };
 const int kSound[] = { VOLUME };
 struct Tab { const char *name; const int *rows; int count; };
@@ -131,7 +138,7 @@ void Load() {
 		Setting &s = g_set[i];
 		Read(s, v, sizeof v);
 		if (s.count == 0) {
-			float d = i == VOLUME ? 0.5f : i == BOOST_STRENGTH ? 0.55f : 1.0f;
+			float d = i == VOLUME ? 0.5f : i == BOOST_STRENGTH ? 0.55f : i == OBJ_DIST ? 2.0f : 1.0f;
 			s.value = v[0] ? (float)atof(v) : d;
 			if (s.value < s.min) s.value = s.min;
 			if (s.value > s.max) s.value = s.max;
@@ -165,6 +172,8 @@ void Load() {
 	char c[8];
 	Read(g_set[CAMERA], c, sizeof c);
 	if (!c[0]) g_set[CAMERA].choice = g_set[CAMERA].started = 1;
+	Read(g_set[POP_IN], c, sizeof c);
+	if (!c[0]) g_set[POP_IN].choice = g_set[POP_IN].started = 1;
 	g_loaded = 1;
 }
 
@@ -181,6 +190,8 @@ void Apply(int id) {
 		break;
 	}
 	case VOLUME: port_sound_set_gain(s.value); break;
+	case OBJ_DIST: port_obj_dist_set(s.value); break;
+	case POP_IN: port_stage_fix_set(s.choice == 1); break;
 	case WINDOW: window_set_fullscreen(s.choice == 1); break;
 	case AA: rb_set_aa(s.options[s.choice].ini); break;
 	case ANISO: render_set_aniso(atoi(s.options[s.choice].ini)); break;
@@ -232,7 +243,7 @@ void host_settings_change(int d) {
 		if (n > s.max) n = s.max;
 		if (n == s.value) return;
 		s.value = n;
-		_snprintf(v, sizeof v, "%.2f", n);
+		_snprintf(v, sizeof v, "%g", n);
 	} else {
 		int c = s.choice < 0 ? (d > 0 ? 0 : s.count - 1) : s.choice + d;
 		if (c < 0) c = s.count - 1;

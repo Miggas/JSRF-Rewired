@@ -1113,3 +1113,7 @@ Changes inside `port/jet2/` (all marked `// port:`):
   v-sync (`rb_set_vsync`: the swap interval set again before the next swap, in each present
   path). From the next start ("*" while the choice differs from the start's): scale, MSAA,
   widescreen (a shape such as 21:9 in the file is shown as written).
+- (2026-12-15) p175: Settings' Gameplay tab gains "Draw Distance": Object Draw Distance (1x-8x,
+  `[draw distance] objects`) and Pop-in Fix (Off / On, `stage`), both live
+  (`port_obj_dist_set`; `port_stage_fix_set`, which works the running stage's hops out again from
+  its index). The page's box is 11 rows high; numbers are saved with %g (2, 0.55).
