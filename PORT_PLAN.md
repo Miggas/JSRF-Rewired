@@ -954,3 +954,10 @@ Changes inside `port/jet2/` (all marked `// port:`):
   anchored to the screen's left edge (`PortHudAnchor(-1)`): the marker in its draw, the effect when
   its parent is a live marker (`PortHudMarker` / `PortIsHudMarker`, JSRF/Menu/PortWide.cpp, kept by
   the marker's constructor and destructor).
+- (2026-12-15) p157's run: the bar moved to the left edge (as the recomp's), the arrow did not: it
+  stayed where it was, off the bar's end (in the recomp it sits on it). Its draw was in the
+  anchored scope; why the screen-space offset did not reach it is not known (it moved the bar).
+- (2026-12-15) p158: the arrow is moved in view space instead, where the game places it (32 right of
+  its point, `TranslateX`): by half the width the screen gains, through the current projection's
+  focal length at the arrow's depth (`PortHudLeftViewX`, JSRF/Menu/PortWide.cpp). Its
+  `PortHudAnchor` removed.

@@ -174,12 +174,15 @@ void CFlagMarker::DrawListDefault(unsigned phase) {
 	case 8:
 		if (this->alpha > 0.0f) {
 			g_pMGameGLInterface->SetDepthBias(-24.9f);
-#ifdef JSRF_PORT
-			PortHudAnchor left(-1);   // port: the arrow at the screen's left edge, with its bar
-#endif
 			PushIdentityMatrix();
 			SetTranslateTransformedCoord((float *)&this->origin);
 			TranslateX(32.0f);
+#ifdef JSRF_PORT
+			// port: at the screen's left edge with its bar, half the width the screen gains to the
+			// left, in view units at its depth (the screen-space offset the bar is moved by did not
+			// move this draw)
+			TranslateX(PortHudLeftViewX(this->origin.z));
+#endif
 			TranslateY(-12.0f);
 			RotateY(this->angleY);
 			if (this->mode == 1) {

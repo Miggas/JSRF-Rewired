@@ -26,6 +26,9 @@ struct Progress;
 struct Motion;
 void PortDrawFilled(Progress * sprite, Motion * anim, float frame, const char * what);
 void PortDrawCut(Progress * sprite, Motion * anim, float frame);
+// The view x that moves a model at view depth z to the screen's left edge with the HUD (the 640
+// layout's pixels through the projection's focal length)
+float PortHudLeftViewX(float z);
 // The stage entry's marker (CFlagMarker) and the bar it owns, at the screen's left edge
 void PortHudMarker(CActBase * marker, int live);
 int PortIsHudMarker(CActBase * act);
