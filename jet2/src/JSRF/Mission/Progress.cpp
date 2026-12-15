@@ -32,6 +32,9 @@ written once as a inline helper.
 #include "../Files/CXboxSaveManager.hpp"
 #include "../../MUSASHI/CDrawFactory.hpp"
 #include "../../MUSASHI/CMGameGL.hpp"
+#ifdef JSRF_PORT
+#include "../Core/KeyframeAnimation.hpp"   // port: g_portMeshAdjust
+#endif
 
 float __fastcall Cos(int x);
 float FSqrt(float x);
