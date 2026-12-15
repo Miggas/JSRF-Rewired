@@ -911,3 +911,16 @@ Changes inside `port/jet2/` (all marked `// port:`):
   menus and the music menu; they report their sides as their own (`port_screen_row_fill(0)`). The
   others keep p152's fill for now (the map, notebook, start-menu and garage character selects,
   battle start menu, graffiti menu, test run course screen).
+- (2026-12-15) p153's run, compared with the recomp's screenshot of the same menu: spreading the large
+  parts moved the panels and bands while the console, the arrow and the circle stayed, so they sat
+  out of place. The recomp's look is p152's fill with only the background layers colouring the
+  fill's columns: the menu in the middle as laid out, each side carrying its rows' colours (yellow,
+  the black bar, the orange bands), the scanning stripes kept off the edge. The save menu's
+  animation: 13 parts, two of them large (radius 40.2 and 34.0), the rest 2.7 to 5.0; its header (the
+  stripes along the top) one part of 8.3.
+- (2026-12-15) p154: the recomp's v217c at source. `PortDrawFilled` (was `PortDrawWide`,
+  JSRF/Menu/PortWide.cpp) draws a menu's framing animation as laid out, marking each part as it is
+  drawn (`g_portMeshAdjust`): its background layers (radius at least half the largest) may colour
+  the fill's columns, every other part is kept off them (`port_screen_fill_cut`, host/screen.cpp →
+  `ws_cut` in the draw's state: the renderer clips it to the 4:3 middle). `PortDrawCut` keeps a
+  whole sprite off them (the save menu's header). The save/load and Roboy's menus report fill again.

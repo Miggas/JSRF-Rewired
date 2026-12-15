@@ -460,6 +460,7 @@ int d3dn_state(void *dev, RdState *st)
     /* a menu screen, or parts that hide each other only by depth (the race's banner): the title's
        exact depth, and the see-through fix leaves them alone (d3d_native.c) */
     st->bg_far = d3dn_menu_screen() || d3dn_title_z() ? 2u : 0u;
+    st->ws_cut = port_screen_fill_cut_k();   /* kept off the row fill's columns (host/screen.cpp) */
     return 1;
 }
 

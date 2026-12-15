@@ -123,7 +123,7 @@ void CSaveSlots::Exec0Default() {
 // and minutes), or the first message of the screen for an empty one.
 void CSaveSlots::DrawListDefault(unsigned phase) {
 #ifdef JSRF_PORT
-	port_screen_row_fill(0);   // port: the save and load menu, laid out for the wide screen: its sides its own (PortWide.cpp)
+	port_screen_row_fill(1);   // port: the save and load menu, made for 4:3: its sides filled (PortWide.cpp)
 #endif
 	CSaveMenu * menu = (CSaveMenu *)g_lpActMan->GetAction(eACTID_SAVEMENU);
 	if (menu == NULL) {
@@ -148,14 +148,14 @@ void CSaveSlots::DrawListDefault(unsigned phase) {
 		g_lightStack.ApplyPartLights(FALSE);
 		if (this->background) {
 #ifdef JSRF_PORT
-			PortDrawWide(this->background, this->backgroundAnim, this->backgroundFrame, "the save and load menu");
+			PortDrawFilled(this->background, this->backgroundAnim, this->backgroundFrame, "the save and load menu");
 #else
 			this->background->Draw(this->backgroundAnim, this->backgroundFrame);
 #endif
 		}
 		if (this->headerSprite) {
 #ifdef JSRF_PORT
-			PortDrawWide(this->headerSprite, this->headerAnim, this->headerFrame, "the save and load menu's header");
+			PortDrawCut(this->headerSprite, this->headerAnim, this->headerFrame);   // its scanning stripes
 #else
 			this->headerSprite->Draw(this->headerAnim, this->headerFrame);
 #endif

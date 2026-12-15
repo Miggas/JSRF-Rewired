@@ -71,7 +71,7 @@ CGarageMusicPage::CGarageMusicPage(CActBase * lpParent, eACTID ActID, eACTFLAG A
 // credit, and the title and credit of the song that plays, without their line breaks.
 void CGarageMusicPage::DrawListDefault(unsigned phase) {
 #ifdef JSRF_PORT
-	port_screen_row_fill(0);   // port: the music menu, laid out for the wide screen: its sides its own (PortWide.cpp)
+	port_screen_row_fill(1);   // port: the music menu, made for 4:3: its sides filled (PortWide.cpp)
 #endif
 	CRoboyMenuFull * menu = (CRoboyMenuFull *)g_lpActMan->GetAction(eACTID_ROBOYMENUFULL);
 	switch (phase) {
@@ -95,7 +95,7 @@ void CGarageMusicPage::DrawListDefault(unsigned phase) {
 		SetTranslateTransformedCoord(&this->position.x);
 		if (this->animSprite_MAYBE) {
 #ifdef JSRF_PORT
-			PortDrawWide(this->animSprite_MAYBE, this->animSpriteAnim_MAYBE, this->animSpriteFrame_MAYBE, "the music menu");
+			PortDrawFilled(this->animSprite_MAYBE, this->animSpriteAnim_MAYBE, this->animSpriteFrame_MAYBE, "the music menu");
 #else
 			this->animSprite_MAYBE->Draw(this->animSpriteAnim_MAYBE, this->animSpriteFrame_MAYBE);
 #endif

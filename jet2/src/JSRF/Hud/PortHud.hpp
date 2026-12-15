@@ -24,11 +24,13 @@ struct PortHudAnchor {
 // every pixel for glass and drew it without depth, so the parts were drawn over one another in
 // order (the banner's black outline shell over its letters, the arrow fading to black). Its draws
 // keep the title's exact depth and are left as the game makes them (bg_far 2, render.c).
-// A menu's framing animation drawn across a wide screen: its large parts (background, panels, the
-// sweeping bars) spread to the screen's width, the rest in the middle (JSRF/Menu/PortWide.cpp)
+// A menu made for 4:3, its sides filled from the 4:3 edge: its framing animation drawn with only
+// its background layers giving the fill its colours; and a sprite kept off the fill's columns
+// whole (the save menu's scanning stripes) (JSRF/Menu/PortWide.cpp)
 struct Progress;
 struct Motion;
-void PortDrawWide(Progress * sprite, Motion * anim, float frame, const char * what);
+void PortDrawFilled(Progress * sprite, Motion * anim, float frame, const char * what);
+void PortDrawCut(Progress * sprite, Motion * anim, float frame);
 
 struct PortExactDepth {
 	PortExactDepth() { port_depth_title_z(1); }

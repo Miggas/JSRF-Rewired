@@ -98,6 +98,15 @@ extern "C" void __cdecl port_screen_row_fill(int fill) {
 	if (fill) s_rowFill = 1;
 	else s_rowNoFill = 1;
 }
+// A draw on such a screen that is not one of its background layers (a part of the menu's animation,
+// its header's scanning stripes) is kept off the columns the sides are filled from, so it is not
+// carried out to the screen's edge (the recomp's v217c: the stripes along the top flashed the whole
+// corner as they crossed the 4:3 edge). The renderer clips such a draw to the 4:3 middle (ws_cut).
+static volatile int s_fillCut;
+extern "C" void __cdecl port_screen_fill_cut(int on) { s_fillCut = on; }
+extern "C" float __cdecl port_screen_fill_cut_k(void) {
+	return s_fillCut && s_width > 640u ? 640.0f / (float)s_width : 0.0f;
+}
 extern "C" double ws_fill_latch(void) {
 	double k = s_rowFill && !s_rowNoFill && s_width > 640u ? 640.0 / (double)s_width : 0.0;
 	s_rowFill = s_rowNoFill = 0;

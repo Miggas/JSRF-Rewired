@@ -1,11 +1,12 @@
-/* JSRF Rewired (port only, not part of the original game): menus laid out for a wide screen.
+/* JSRF Rewired (port only, not part of the original game): menus made for 4:3 on a wide screen.
 
-A menu's framing animation (the background, its panels and the bars that sweep along the top and
-bottom) is laid out for the 640 x 480 screen: on a wider one it ended short of the sides. Its large
-parts are drawn with their view x spread about the screen's middle by W / 640, so they span the
-whole width; the small ones (and everything the menu draws apart from the animation: its buttons,
-slots and text) keep their shape in the middle. As the title screen's bars (CTitleScreen.cpp),
-whose parts likewise all hang from the layout's corner, so only their size tells them apart. */
+Such a menu is drawn as the game lays it out, in the middle, and the screen's sides are filled row
+by row with the colour just inside the 4:3 edge (host/screen.cpp, as JSRF-Recomp did). Only the
+menu's background layers may give that colour: the largest parts of its framing animation (the
+backdrop, its panels and bands). Every other part (the console, the arrows, the scanning stripes)
+is kept off the columns the fill takes, or it would be carried out to the screen's edge and flash
+there as it moved. Its parts all hang from the layout's corner, as the title's do
+(CTitleScreen.cpp), so only their size tells them apart. */
 #ifdef JSRF_PORT
 #include "../Effect/CLensFlare.hpp" // Progress
 #include "../Player/Motion.hpp"
@@ -16,18 +17,17 @@ whose parts likewise all hang from the layout's corner, so only their size tells
 
 extern "C" void port_log(const char * fmt, ...);
 
-// a part is large from this share of the largest part's bounding radius
+// a part is a background layer from this share of the largest part's bounding radius
 #define PORT_WIDE_SHARE 0.5f
 
 struct PortWideSet {
 	ProgressMesh * of;           // the animation's meshes the parts were found in
-	ProgressMesh * parts[96];    // the large parts
+	ProgressMesh * parts[96];    // the background layers
 	int count;
 };
 static PortWideSet g_sets[16];
 static int g_setNext;
 static PortWideSet * g_cur;
-static float g_wide = 1.0f;
 
 static ProgressMesh * g_found[256];
 static float g_foundRadius[256];
@@ -40,27 +40,19 @@ static void Collect(ProgressMesh * mesh, void *) {
 	}
 }
 
-static void Spread(ProgressMesh * mesh) {
-	for (int i = 0; i < g_cur->count; i++) {
-		if (g_cur->parts[i] == mesh) {
-			float m[16];
-			StoreMatrix(m);
-			m[0] *= g_wide;   // view x, about the screen's middle
-			m[4] *= g_wide;
-			m[8] *= g_wide;
-			m[12] *= g_wide;
-			LoadMatrix(m);
-			return;
-		}
-	}
+static void MarkPart(ProgressMesh * mesh) {
+	int layer = 0;
+	for (int i = 0; i < g_cur->count; i++)
+		if (g_cur->parts[i] == mesh)
+			layer = 1;
+	port_screen_fill_cut(!layer);
 }
 
-void PortDrawWide(Progress * sprite, Motion * anim, float frame, const char * what) {
+void PortDrawFilled(Progress * sprite, Motion * anim, float frame, const char * what) {
 	PortWideSet * set = NULL;
 	if (sprite == NULL)
 		return;
-	g_wide = (float)port_screen_width() / 640.0f;
-	if (g_wide == 1.0f || sprite->meshes == NULL) {
+	if (port_screen_width() == 640u || sprite->meshes == NULL) {
 		sprite->Draw(anim, frame);
 		return;
 	}
@@ -88,12 +80,21 @@ void PortDrawWide(Progress * sprite, Motion * anim, float frame, const char * wh
 			if (n < (int)sizeof radii - 16)
 				n += snprintf(radii + n, sizeof radii - n, " %.1f%s", g_foundRadius[i], big ? "*" : "");
 		}
-		port_log("wide menu: %s, %d of %d parts spread across the screen (* , radius):%s\n",
+		port_log("wide menu: %s, %d of %d parts are its background (*), radius:%s\n",
 		         what, set->count, g_foundCount, radii);
 	}
 	g_cur = set;
-	g_portMeshAdjust = Spread;
+	g_portMeshAdjust = MarkPart;
 	sprite->Draw(anim, frame);
 	g_portMeshAdjust = NULL;
+	port_screen_fill_cut(0);
+}
+
+void PortDrawCut(Progress * sprite, Motion * anim, float frame) {
+	if (sprite == NULL)
+		return;
+	port_screen_fill_cut(1);
+	sprite->Draw(anim, frame);
+	port_screen_fill_cut(0);
 }
 #endif

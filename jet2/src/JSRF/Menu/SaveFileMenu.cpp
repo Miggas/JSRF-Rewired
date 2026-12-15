@@ -138,7 +138,7 @@ void CSaveFileMenu::Exec0Default() {
 // pointer copied from the other is folded into it.
 void CSaveFileMenu::DrawListDefault(unsigned phase) {
 #ifdef JSRF_PORT
-	port_screen_row_fill(0);   // port: laid out for the wide screen: its sides its own (PortWide.cpp)
+	port_screen_row_fill(1);   // port: the save file menu, made for 4:3: its sides filled (PortWide.cpp)
 #endif
 	CSaveMenu * menu = (CSaveMenu *)g_lpActMan->GetAction(eACTID_SAVEMENU);
 	if (menu == NULL) {
@@ -162,7 +162,7 @@ void CSaveFileMenu::DrawListDefault(unsigned phase) {
 		g_lightStack.ApplyPartLights(FALSE);
 		if (this->background) {
 #ifdef JSRF_PORT
-			PortDrawWide(this->background, this->backgroundAnim, this->frame, "the save file menu");
+			PortDrawFilled(this->background, this->backgroundAnim, this->frame, "the save file menu");
 #else
 			this->background->Draw(this->backgroundAnim, this->frame);
 #endif
