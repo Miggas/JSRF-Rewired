@@ -555,8 +555,8 @@ static void present_overlay_f(int cw, int ch, int flip)
                 if (heads || n > ROWS)                      /* v288b: a heading's section a step */
                     snprintf(h, sizeof h, "%d / %d    A = choose    B = back    left / right = %s", at, all,
                              heads ? "chapter" : "page");
-                else                                        /* v292c: nothing to page through */
-                    snprintf(h, sizeof h, "%d / %d    A = choose    B = back", at, all);
+                else                                        /* nothing to page through: no count (the pause menu) */
+                    snprintf(h, sizeof h, "A = choose    B = back");
                 if (s_qd_font) qd_ttf_text(mx, top + rows * rh + 16.0f, qd_ttf_scale(h, 7.0f, x1 - x0), h, white);
                 else qd_text(mx + 0.5f, top + rows * rh + 16.0f, 1.2f, 1.6f, 0.3f, 0.1f, h, white);
             }

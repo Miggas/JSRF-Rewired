@@ -102,6 +102,15 @@ static void Step(DWORD port, const XINPUT_GAMEPAD *g) {
 
 extern "C" {
 
+// the pause menu's Quit (pause_menu.cpp): the window opens over the held game, Return picked; the A
+// that chose it is kept from the window until let go
+void host_quit_window_open(void) {
+	for (int p = 0; p < 4; p++) s_block[p] = 1;
+	InterlockedExchange(&s_sel, QUIT_RETURN);
+	InterlockedExchange(&s_open, 1);
+	port_log("quit window: open from the pause menu\n");
+}
+
 // the renderer's (render.c, render/overlay.h)
 int xbox_QuitDialogOpen(void) { return s_open != 0; }
 int xbox_DialogOpen(void) { return s_open != 0 || host_pause_open(); }   // and the pause menu

@@ -1087,3 +1087,8 @@ Changes inside `port/jet2/` (all marked `// port:`):
   offer; in a cutscene the mission runs `Exec0Event`, which doesn't make it. p171:
   `host_stage_running` is only the sequence's story-or-versus test (`CActSequence::Exec0Event`
   runs its Default). The quit window's Quit to Title is unchanged.
+- (2026-12-15) p172: the list menu's hint has no "n / m" count when there is nothing to page
+  (render/overlay.h). The pause menu's Quit opens the quit window (`host_quit_window_open`,
+  quit_window.cpp: Return picked, the A kept from it until let go), opened before the pause menu
+  closes so the game stays held. Quit to Title there follows the window's own test (greyed in a
+  scripted cutscene, where the mission doesn't offer it).

@@ -1,7 +1,8 @@
 /* host/pause_menu.cpp -- the pause menu: the Back button (the keyboard's Esc or Backspace) holds
    the game, while the player has control of the character or a cutscene plays, and offers Resume Game, Photo Mode, Settings and Quit. Up / down
-   (d-pad or left stick) picks, A takes the pick; B or Back resumes. Photo Mode, Settings and Quit
-   are not made yet: picking them does nothing. Opened in a scripted cutscene, Photo Mode is
+   (d-pad or left stick) picks, A takes the pick; B or Back resumes. Quit opens the quit window
+   (quit_window.cpp: Quit Game, Quit to Title, Return). Photo Mode and Settings are not made yet:
+   picking them does nothing. Opened in a scripted cutscene, Photo Mode is
    Skip Cutscene instead: the cutscene (with its parts) ends as the hold-START skip ends it
    (host/cutscene_skip.cpp).
 
@@ -59,6 +60,8 @@ static int AnyDown(const XINPUT_GAMEPAD *g) {
 	return 0;
 }
 
+extern "C" void host_quit_window_open(void);   // quit_window.cpp
+
 static void Close(const char *why) {
 	for (int p = 0; p < 4; p++) s_block[p] = 1;   // every port: nothing to the game until let go
 	InterlockedExchange(&s_open, 0);
@@ -77,6 +80,12 @@ static void Take(LONG sel) {
 			break;
 		}
 		port_log("pause menu: %s is not made yet\n", kItems[sel]);
+		break;
+	case PAUSE_QUIT:
+		// the quit window, opened before this closes: the game stays held between them
+		host_quit_window_open();
+		InterlockedExchange(&s_open, 0);
+		port_log("pause menu: quit window\n");
 		break;
 	default:
 		port_log("pause menu: %s is not made yet\n", kItems[sel]);
