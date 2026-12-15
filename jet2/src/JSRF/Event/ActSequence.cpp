@@ -3,6 +3,9 @@ CActSequence class managing the top-level game logic.
 */
 
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include "ActSequence.hpp"
 #include "../Files/SaveData.hpp"
 #include "../Sound/CTrtADXStreamManagerXbox.hpp"
@@ -886,6 +889,7 @@ void CActSequence::WaitLoadVsMenu() {
 void CActSequence::WaitEndVsMenu() {
 #ifdef JSRF_PORT
 	port_menu_screen();
+	port_screen_row_fill(1);   // port: the versus menu's screens, made for 4:3 on a solid colour: their sides filled
 #endif
 	CActBase* lpAct = g_lpActMan->GetAction(eACTID_VSMENU_MAYBE);
 	if (!lpAct) {

@@ -942,3 +942,7 @@ Changes inside `port/jet2/` (all marked `// port:`):
   - The GG notebook (`CPausePage`): grid, bars and arrows across, its rows (graffiti and challenges,
     every state) across with their text spread about the middle, the headings with the rows' left
     edge (x 86), the B button's bar and text right; the cleared marks as they are.
+- (2026-12-15) The versus menu's screens (mode, character and graffiti select) showed black sides;
+  they are drawn on a solid colour to their 4:3 edges. p156: they are filled
+  (`CActSequence::WaitEndVsMenu`, which runs every frame the versus menu is open, reports
+  `port_screen_row_fill(1)`).
