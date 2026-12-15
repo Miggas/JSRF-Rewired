@@ -84,6 +84,7 @@ struct {
 	int cans;           // 0 none, 1 twenty, 2 the most the character carries
 	PortMissionPlan plan;
 	unsigned placeId;
+	MissionBin * bin;   // the pick's script as the loader made it (the mission's layout is set later)
 	// cans
 	CMission * cansMission;
 	int cansLook, cansWait;
@@ -121,8 +122,9 @@ void BackToTitle(CMission * m, const char * why) {
 }
 
 void ClearedCheck(CMission * m) {
+	// only once the mission has taken the pick's script: before its setup the layout is not set
 	MissionBin * bin = m->layout;
-	if (s_ms.cleared || bin == NULL) return;
+	if (s_ms.cleared || bin == NULL || bin != s_ms.bin) return;
 	Cmd * cmds = (Cmd *)bin->blockingCmds.offset.p;
 	for (UINT i = 0; i < bin->blockingCmds.count; i++)
 		if (cmds[i].header.opcode == 0xE5
@@ -268,6 +270,7 @@ void PortMissionNewGame() {
 void PortMissionLoaded(MissionBin * bin, DWORD missionId) {
 	unsigned id = MissionId(missionId >> 16, missionId & 0xFFFF);
 	if (!s_ms.live || id != s_ms.pick || bin == NULL) return;
+	s_ms.bin = bin;
 	Cmd * blocking = (Cmd *)bin->blockingCmds.offset.p;
 	Cmd * immediate = (Cmd *)bin->immediateCmds.offset.p;
 	int spawn = (int)g_lpActMan->GetGlobal(eGLOBAL_SPAWNPOSINDEX_BASE);

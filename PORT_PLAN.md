@@ -1180,3 +1180,8 @@ Changes inside `port/jet2/` (all marked `// port:`):
   for the pause list), and the title not held while it is open (`host_pause_open` only for pages
   0-1): it reads the controllers from the game's reads (`host_pause_filter` calls the poll), the
   game seeing them at rest.
+- (2026-12-15) p185's run: a crash right after the character select went on to mssn0112, in
+  `ClearedCheck` (PortMissionSelect.cpp), reading 0x18F: the mission's `layout` is only set in its
+  setup (`setupFromBin`), and before that it is whatever was there. p186: the check reads the
+  script only when `layout` is the pick's script as the loader made it (kept by
+  `PortMissionLoaded`).
