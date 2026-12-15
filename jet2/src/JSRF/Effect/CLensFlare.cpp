@@ -533,9 +533,15 @@ void CLensFlare::DrawPointSprites() {
 	} else {
 		PlayerCamera * camera = (PlayerCamera *)this->getParentAction();
 		position = this->sunPosition;
+#ifdef JSRF_PORT
+		position.x += camera->cameraPosition[0];   // port: the eye as drawn (as DrawListDefault)
+		position.y += camera->cameraPosition[1];
+		position.z += camera->cameraPosition[2];
+#else
 		position.x += camera->trackingCameraPos.x;
 		position.y += camera->trackingCameraPos.y;
 		position.z += camera->trackingCameraPos.z;
+#endif
 		DrawPoint(0, &position, 0xFFFFFFFF, this->settings.size, 0);
 		if (g_texIndexPerStage[0] != g_textureSlots.getTexIndex((UINT)this->layer1Texture)) {
 			g_texIndexPerStage[0] = g_textureSlots.getTexIndex((UINT)this->layer1Texture);
@@ -731,7 +737,14 @@ void CLensFlare::DrawListDefault(unsigned drawPass) {
 	}
 	if (!this->fixedView) {
 		PushIdentityMatrix();
+#ifdef JSRF_PORT
+		// port: the view as drawn (the published eye and point looked at, which the right stick's
+		// camera turns and the wall test moves, PortCamera.cpp); the game's own pair, the same in
+		// the original, left the sun fixed to the screen while the camera was turned
+		LookAt(camera->cameraPosition, camera->cameraTarget, camera->finalRoll);
+#else
 		LookAt(&camera->trackingCameraPos.x, &camera->fpCameraPos.x, camera->finalRoll);
+#endif
 		StoreMatrix(this->viewMatrix);
 		PopMatrix();
 		if (this->state == 0) {

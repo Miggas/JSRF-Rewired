@@ -1021,3 +1021,11 @@ Changes inside `port/jet2/` (all marked `// port:`):
   camera placed in the stage, mode 10, `cameraRegionActive`), but the right stick still turned it.
   p162: the right stick turns only the game's follow camera (modes 3, 4, 5, 9, as the walls);
   modes 10 (the stage's cameras), 13 (the big graffiti's), 12, 14 and the rest are left alone.
+- (2026-12-15) Seen with the right stick's camera: the sun's rays held their place in the sky while
+  the game's camera moved, but turned with the view when the stick turned it. `CLensFlare` builds
+  its view from the game's own pair (`trackingCameraPos` / `fpCameraPos`), which the turn leaves
+  alone (put back each frame); the scene is drawn from the published copies (`cameraPosition` /
+  `cameraTarget`), which the turn and the wall test change. Equal in the original. p163: the flare
+  takes the drawn pair (`DrawListDefault`'s LookAt and `DrawPointSprites`' fixed sun).
+  Also on the game's pair, to look at: the graffiti lock-on's search direction
+  (`PlayerMethodsTwo.cpp`, `lockOnQuery`) goes by the game's camera, not the turned view.
