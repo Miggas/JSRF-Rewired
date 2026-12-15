@@ -13,6 +13,7 @@
      [sound] volume      the mix's level, 0.0-4.0 (0.5 is the recomp's default)
      [game]  skip_intro  1: the logo cards and the warning screen at start go by at once
              pause_menu  0: Back doesn't open the pause menu (RECOMP_PAUSE_MENU; pause_menu.cpp)
+             menu_transparency  0-0.9: how much shows through the menus' background (settings_menu.cpp)
              boost_effect   new, smooth or original (RECOMP_BOOST_EFFECT; boost.cpp)
              boost_strength 0.1-1 (RECOMP_BOOST_STRENGTH)
              camera         0: the original camera, not on the right stick (RECOMP_CAM_ORBIT)
@@ -62,6 +63,8 @@ static const char g_default[] =
 	"skip_intro=0\r\n"
 	"; 0: Back (keyboard Esc) doesn't open the pause menu in a stage\r\n"
 	"pause_menu=1\r\n"
+	"; how much of the game shows through the menus' background, 0-0.9\r\n"
+	"menu_transparency=0.05\r\n"
 	"; boost: new (a radial blur with speed lines, 60 fps), smooth (no effect) or original (the game's\r\n"
 	"; own trails, 30 fps)\r\n"
 	"boost_effect=new\r\n"
@@ -104,7 +107,8 @@ static void AddMissing(const WCHAR *ini, const WCHAR *sec, const WCHAR *key, con
 	if (w[0] == 1 && w[1] == 0) WritePrivateProfileStringW(sec, key, def, ini);
 }
 
-static WCHAR g_ini[MAX_PATH];   // jsrf_port.ini's path, for the settings menu's changes
+static WCHAR g_ini[MAX_PATH];
+extern "C" void host_settings_load(void);   // settings_menu.cpp   // jsrf_port.ini's path, for the settings menu's changes
 extern "C" const WCHAR *host_ini_path(void) { return g_ini[0] ? g_ini : NULL; }
 
 static int g_skipIntro;
@@ -214,6 +218,8 @@ void host_settings_init(void) {
 	AddMissing(ini, L"draw distance", L"stage", L"1");
 	Get(ini, L"draw distance", L"stage", L"1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_DRAW_AREAS", "game");
+	AddMissing(ini, L"game", L"menu_transparency", L"0.05");
+	host_settings_load();   // the settings menu's values (settings_menu.cpp)
 
 	port_log("settings: scale %s (%dx%d), full screen %s, widescreen %s, aa %s, msaa %s, anisotropic %s, vsync %s, volume %s, "
 	         "skip intro %s, pause menu %s (jsrf_port.ini)\n", getenv("RECOMP_GL_SCALE"),

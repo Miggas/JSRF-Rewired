@@ -39,6 +39,7 @@ extern int xbox_SettingsOpen(void), xbox_SettingsTabCount(void), xbox_SettingsTa
 extern int xbox_SettingsRowCount(void), xbox_SettingsSel(void), xbox_SettingsRestart(void);
 extern const char *xbox_SettingsTabName(int i), *xbox_SettingsRowName(int row), *xbox_SettingsRowValue(int row);
 extern const char *xbox_SettingsHelp(void);   /* the picked setting's, while the help is shown */
+extern float xbox_MenuOpacity(void);          /* the menus' boxes' fill (Menu Transparency) */
 extern char g_xbox_note[96];
 extern char g_xbox_timer[24];   /* v300 */
 extern int g_xbox_timer_big;    /* v301d: the clear screen's place */
@@ -307,6 +308,9 @@ static void present_overlay_f(int cw, int ch, int flip)
 
     {
         static const float edge[4] = { 0.78f, 0.78f, 0.77f, 1 }, box[4] = { 0.0f, 0.0f, 0.0f, 0.93f };
+        /* the menus' boxes (the pause menu, Settings and its help, the quit window): their fill as
+           opaque as Settings' Menu Transparency leaves it (host/settings_menu.cpp) */
+        const float mbox[4] = { 0.0f, 0.0f, 0.0f, xbox_MenuOpacity() };
         static const float bar_edge[4] = { 0.93f, 0.94f, 0.94f, 1 }, teal[4] = { 0.0f, 0.60f, 0.61f, 1 };
         static const float ink[4] = { 0.03f, 0.04f, 0.08f, 1 };
         static unsigned long long t0;
@@ -524,7 +528,7 @@ static void present_overlay_f(int cw, int ch, int flip)
             first = sel - ROWS / 2;
             if (first > n - ROWS) first = n - ROWS;
             if (first < 0) first = 0;
-            qd_frame(x0 - 6.0f, bt, x1 + 6.0f, top + rows * rh + 34.0f, 1.8f, 1.1f, edge, box);
+            qd_frame(x0 - 6.0f, bt, x1 + 6.0f, top + rows * rh + 34.0f, 1.8f, 1.1f, edge, mbox);
             qd_frame(x0 - 2.0f, bt + 6.0f, x1 + 2.0f, bt + 30.0f, 0.0f, 0.8f, bar_edge, teal);
             if (s_qd_font) qd_ttf_text(mx, bt + 18.0f, qd_ttf_scale(ttl, 12.0f, x1 - x0 - 20.0f), ttl, ink);
             else qd_text(mx + 0.5f, bt + 17.5f, 2.05f, 2.55f, 0.6f, 0.24f, ttl, ink);
@@ -602,8 +606,8 @@ static void present_overlay_f(int cw, int ch, int flip)
             static const float white[4] = { 0.94f, 0.95f, 0.94f, 1 }, dim[4] = { 0.62f, 0.63f, 0.62f, 1 };
             static const float red[4] = { 0.85f, 0.29f, 0.28f, 1 }, redfill[4] = { 0.13f, 0.04f, 0.04f, 1 },
                                redtext[4] = { 1.0f, 0.33f, 0.33f, 1 }, black[4] = { 0.04f, 0.04f, 0.04f, 1 };
-            static const float head[4] = { 0.25f, 0.82f, 0.82f, 1 }, tabfill[4] = { 0.05f, 0.06f, 0.07f, 1 },
-                               tabedge[4] = { 0.40f, 0.42f, 0.42f, 1 };
+            static const float head[4] = { 0.25f, 0.82f, 0.82f, 1 }, tabedge[4] = { 0.40f, 0.42f, 0.42f, 1 };
+            const float tabfill[4] = { 0.05f, 0.06f, 0.07f, mbox[3] };
             enum { ROWS = 6 };    /* rows shown; a longer tab scrolls with the pick */
             const float rh = 22.0f, wide = 440.0f, x0 = 320.0f - wide / 2, x1 = 320.0f + wide / 2;
             const float bt = 240.0f - (64.0f + ROWS * rh + 34.0f) / 2, top = bt + 64.0f;
@@ -615,7 +619,7 @@ static void present_overlay_f(int cw, int ch, int flip)
             int i, first;
             if (sel != last_sel || tab != last_tab) { last_sel = sel; last_tab = tab; m0 = now; }
             mt = (float)((now - m0) % 1000) / 1000.0f;
-            qd_frame(x0 - 6.0f, bt, x1 + 6.0f, top + ROWS * rh + 34.0f, 1.8f, 1.1f, edge, box);
+            qd_frame(x0 - 6.0f, bt, x1 + 6.0f, top + ROWS * rh + 34.0f, 1.8f, 1.1f, edge, mbox);
             qd_frame(x0 - 2.0f, bt + 6.0f, x1 + 2.0f, bt + 30.0f, 0.0f, 0.8f, bar_edge, teal);
             if (s_qd_font) qd_ttf_text(320.0f, bt + 18.0f, qd_ttf_scale("Settings", 12.0f, 0.0f), "Settings", ink);
             else qd_text(320.5f, bt + 17.5f, 2.05f, 2.55f, 0.6f, 0.24f, "Settings", ink);
@@ -715,7 +719,7 @@ static void present_overlay_f(int cw, int ch, int flip)
                         while (*p == ' ') p++;
                         nl++;
                     }
-                    qd_frame(x0 - 6.0f, y, x1 + 6.0f, y + 10.0f + nl * lh, 1.6f, 0.9f, edge, box);
+                    qd_frame(x0 - 6.0f, y, x1 + 6.0f, y + 10.0f + nl * lh, 1.6f, 0.9f, edge, mbox);
                     for (k = 0; k < nl; k++) {
                         float cy = y + 5.0f + k * lh + lh / 2;
                         if (s_qd_font) qd_ttf_text(320.0f, cy, ks, ln[k], white);
@@ -727,11 +731,11 @@ static void present_overlay_f(int cw, int ch, int flip)
                 static const char m[] = "* Requires game restart to apply!";
                 if (s_qd_font) {
                     float k = qd_ttf_scale(m, 9.0f, 0.0f), w = qd_ttf_w(m) * k + 22.0f;
-                    qd_frame(320.0f - w / 2, y, 320.0f + w / 2, y + 24.0f, 1.6f, 0.9f, edge, box);
+                    qd_frame(320.0f - w / 2, y, 320.0f + w / 2, y + 24.0f, 1.6f, 0.9f, edge, mbox);
                     qd_ttf_text(320.0f, y + 12.0f, k, m, white);
                 } else {
                     float w = qd_text_w(m, 1.45f) + 22.0f;
-                    qd_frame(320.0f - w / 2, y, 320.0f + w / 2, y + 24.0f, 1.6f, 0.9f, edge, box);
+                    qd_frame(320.0f - w / 2, y, 320.0f + w / 2, y + 24.0f, 1.6f, 0.9f, edge, mbox);
                     qd_text(320.5f, y + 12.0f, 1.45f, 1.9f, 0.45f, 0.22f, m, white);
                 }
                 }
@@ -740,7 +744,7 @@ static void present_overlay_f(int cw, int ch, int flip)
         if (quit) {
             /* v278b: Quit Game, Quit to Title (greyed when the game can't go
              * back now), Return */
-            qd_frame(165.0f, 205.7f, 476.0f, 275.3f, 1.8f, 1.1f, edge, box);
+            qd_frame(165.0f, 205.7f, 476.0f, 275.3f, 1.8f, 1.1f, edge, mbox);
             qd_frame(169.0f, 211.7f, 472.0f, 236.0f, 0.0f, 0.8f, bar_edge, teal);
             if (s_qd_font)
                 qd_ttf_text(320.0f, 223.9f, qd_ttf_scale("Quit the game?", 12.0f, 228.0f), "Quit the game?", ink);

@@ -1143,3 +1143,9 @@ Changes inside `port/jet2/` (all marked `// port:`):
   to the box (three lines at most), the restart note below it; the hint line says
   "Y = show/hide help".
 - (2026-12-15) p181: the Settings box 6 rows high.
+- (2026-12-15) p182: Settings' Gameplay tab gains "Menus": Menu Transparency (0-90%, by 5;
+  `[game] menu_transparency`, default 0.05), live. The renderer's menu boxes (the pause list,
+  Settings, its tabs' fill, the help box, the restart note, the quit window) take their fill's
+  alpha from `xbox_MenuOpacity`; outlines, text and the picked row's highlight stay solid. The
+  settings are now read at start (`host_settings_load` from settings.cpp), so the renderer has
+  the value before the menu is first opened.

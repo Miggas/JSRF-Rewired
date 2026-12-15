@@ -8,6 +8,7 @@
      anti-aliasing, anisotropic filtering, v-sync  rb_set_aa, render_set_aniso, rb_set_vsync
      the object draw distance and the pop-in fix   port_obj_dist_set, port_stage_fix_set
                                                    (draw_distance.cpp)
+     the menus' transparency                       read by the renderer (xbox_MenuOpacity)
    The scale, MSAA and widescreen are set up once at start (the 3D's targets and the game's screen
    width): changed, they take effect at the next start, and the row shows a "*" while its choice
    differs from the one the game started with.
@@ -40,7 +41,7 @@ void __cdecl port_stage_fix_set(int on);
 namespace {
 
 enum Id {
-	CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, BOOST, BOOST_STRENGTH, OBJ_DIST, POP_IN,
+	CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, BOOST, BOOST_STRENGTH, OBJ_DIST, POP_IN, MENU_CLEAR,
 	SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN,
 	VOLUME,
 	COUNT
@@ -86,6 +87,7 @@ Setting g_set[COUNT] = {
 	{ L"game", L"boost_strength", "Effect Intensity", NULL, 0, 0.1f, 1.0f, 0.05f, "%.0f%%", 100.0f, 1 },
 	{ L"draw distance", L"objects", "Object Draw Distance", NULL, 0, 1.0f, 8.0f, 1.0f, "%.0fx", 1.0f, 1 },
 	{ L"draw distance", L"stage", "Pop-in Fix", LIST(kOffOn), 1 },
+	{ L"game", L"menu_transparency", "Menu Transparency", NULL, 0, 0.0f, 0.9f, 0.05f, "%.0f%%", 100.0f, 1 },
 	{ L"video", L"scale", "Scale", LIST(kScale), 0 },
 	{ L"video", L"fullscreen", "Window Mode", LIST(kWindow), 1 },
 	{ L"video", L"aa", "Anti-Aliasing", LIST(kAA), 1 },
@@ -106,6 +108,7 @@ const char *const kHelp[COUNT] = {
 	"How strong the boost effect's blur and speed lines are.",
 	"How far away people, vehicles, police, spray cans and props are drawn. 1x is the original.",
 	"Draws buildings further ahead on 99th Street, Highway Zero and the Skyscraper District, so they don't pop in.",
+	"How much of the game shows through the menus' background. The outlines and text stay solid.",
 	"The resolution the game is drawn at: 640x480 times this. Auto: the largest that fits your screen.",
 	"Play in a window or full screen (F11 or Alt+Enter also switch).",
 	"Smooths jagged edges after the picture is drawn. SMAA looks better, FXAA costs less.",
@@ -119,9 +122,9 @@ const char *const kHelp[COUNT] = {
 int g_help;   // the help box shown
 
 // a tab's rows: a setting, or a heading (-1 - its index in kHeadings)
-const char *const kHeadings[] = { "Camera", "Boost", "Draw Distance" };
+const char *const kHeadings[] = { "Camera", "Boost", "Draw Distance", "Menus" };
 const int kGameplay[] = { -1, CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, -2, BOOST, BOOST_STRENGTH,
-                          -3, OBJ_DIST, POP_IN };
+                          -3, OBJ_DIST, POP_IN, -4, MENU_CLEAR };
 const int kVideo[] = { SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN };
 const int kSound[] = { VOLUME };
 struct Tab { const char *name; const int *rows; int count; };
@@ -162,7 +165,8 @@ void Load() {
 		Setting &s = g_set[i];
 		Read(s, v, sizeof v);
 		if (s.count == 0) {
-			float d = i == VOLUME ? 0.5f : i == BOOST_STRENGTH ? 0.55f : i == OBJ_DIST ? 2.0f : 1.0f;
+			float d = i == VOLUME ? 0.5f : i == BOOST_STRENGTH ? 0.55f : i == OBJ_DIST ? 2.0f
+			        : i == MENU_CLEAR ? 0.05f : 1.0f;
 			s.value = v[0] ? (float)atof(v) : d;
 			if (s.value < s.min) s.value = s.min;
 			if (s.value > s.max) s.value = s.max;
@@ -233,6 +237,16 @@ void FirstRow() {
 } // namespace
 
 extern "C" {
+
+// at start (settings.cpp, once the ini is read): the values as the file has them
+void host_settings_load(void) {
+	if (!g_loaded) Load();
+}
+
+// the menus' boxes' fill (render/overlay.h): opaque less Menu Transparency
+float xbox_MenuOpacity(void) {
+	return g_loaded ? 1.0f - g_set[MENU_CLEAR].value : 0.95f;
+}
 
 // the pause menu opens the page: the values as they are now (the window mode can change by F11)
 void host_settings_enter(void) {
