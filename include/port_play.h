@@ -15,4 +15,14 @@ void __cdecl port_hold_shift(long long *start);   /* a performance counter time 
 #ifdef __cplusplus
 }
 #endif
+/* the new boost effect (host/boost.cpp): 0 the game's trails, 1 smooth, 2 new; and, once a frame
+   where the game would lay its trails, the effect while the player boosts */
+#ifdef __cplusplus
+extern "C" {
+#endif
+int __cdecl port_boost_mode(void);
+void __cdecl port_boost_fx(int on);
+#ifdef __cplusplus
+}
+#endif
 #endif

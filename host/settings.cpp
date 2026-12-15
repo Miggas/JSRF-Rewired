@@ -14,6 +14,8 @@
      [game]  skip_intro  1: the logo cards and the warning screen at start go by at once
              quit_window 0: no quit window on L3 + R3 (RECOMP_QUIT_COMBO; quit_window.cpp)
              hold_skip   0: holding START doesn't skip cutscenes (RECOMP_HOLD_SKIP; cutscene_skip.cpp)
+             boost_effect   new, smooth or original (RECOMP_BOOST_EFFECT; boost.cpp)
+             boost_strength 0.1-1 (RECOMP_BOOST_STRENGTH)
    A key missing from an older file is added with its default, so every option shows. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -53,7 +55,12 @@ static const char g_default[] =
 	"; 0: clicking both sticks (L3 + R3; keyboard F + G) doesn't open the quit window\r\n"
 	"quit_window=1\r\n"
 	"; 0: holding START for a second doesn't skip a cutscene\r\n"
-	"hold_skip=1\r\n";
+	"hold_skip=1\r\n"
+	"; boost: new (a radial blur with speed lines, 60 fps), smooth (no effect) or original (the game's\r\n"
+	"; own trails, 30 fps)\r\n"
+	"boost_effect=new\r\n"
+	"; the new boost effect's strength, 0.1-1\r\n"
+	"boost_strength=0.55\r\n";
 
 // The game's A file functions take Xbox paths (host_paths.cpp): only W ones here
 static void Get(const WCHAR *ini, const WCHAR *sec, const WCHAR *key, const WCHAR *def, char *out, int n) {
@@ -157,6 +164,12 @@ void host_settings_init(void) {
 	AddMissing(ini, L"game", L"hold_skip", L"1");
 	Get(ini, L"game", L"hold_skip", L"1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_HOLD_SKIP", "0");
+	AddMissing(ini, L"game", L"boost_effect", L"new");
+	Get(ini, L"game", L"boost_effect", L"new", v, sizeof v);
+	if (v[0]) Set("RECOMP_BOOST_EFFECT", v);
+	AddMissing(ini, L"game", L"boost_strength", L"0.55");
+	Get(ini, L"game", L"boost_strength", L"0.55", v, sizeof v);
+	if (v[0]) Set("RECOMP_BOOST_STRENGTH", v);
 
 	port_log("settings: scale %s (%dx%d), full screen %s, widescreen %s, aa %s, msaa %s, anisotropic %s, vsync %s, volume %s, "
 	         "skip intro %s, quit window %s, hold START to skip %s (jsrf_port.ini)\n", getenv("RECOMP_GL_SCALE"),

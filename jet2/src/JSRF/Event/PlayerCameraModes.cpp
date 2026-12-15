@@ -13,6 +13,7 @@ in Exec0Default (g_modeExec0Functions) and in Exec1Default (cameraModeFunctions)
 #include "PlayerCameraModes.hpp"
 #ifdef JSRF_PORT
 #include "port_screen.h"   // port: a screen wider than 640 (host/screen.cpp)
+#include "port_play.h"     // port: the new boost effect (host/boost.cpp)
 #endif
 #include "../CMusashi.hpp"
 #include "../Stage/CStageRegions.hpp"
@@ -148,6 +149,31 @@ extern PlayerCameraModeFunc cameraModeFunctions[15];
 void PlayerCamera::DrawListDefault(unsigned phase) {
 	CPlayer * player = (CPlayer *)this->getParentAction();
 	D3DRECT * viewport;
+#ifdef JSRF_PORT
+	// port: the new boost effect (host/boost.cpp): for the boost's two phases the game draws as when
+	// not boosting (its timer reads 0), at 60 fps, and where it would lay its 30 fps trails the
+	// renderer blurs the picture with speed lines
+	struct PortBoost {
+		CPlayer * player;
+		UINT timer;
+		int boosting, phase;
+		PortBoost(CPlayer * p, unsigned ph) : player(NULL), timer(0), boosting(0), phase(ph) {
+			if ((ph != 0x13 && ph != 0x14) || p == NULL || port_boost_mode() == 0)
+				return;
+			boosting = p->boostTimer > 0 && (getMissionFlags5Inverted() & 0x80) != 0 && p->movementStateInSomeRange();
+			player = p;
+			timer = p->boostTimer;
+			p->boostTimer = 0;
+		}
+		~PortBoost() {
+			if (player == NULL)
+				return;
+			player->boostTimer = timer;
+			if (phase == 0x14)
+				port_boost_fx(boosting);
+		}
+	} portBoost(player, phase);
+#endif
 	switch (phase) {
 	case 0x13:
 		if (player->boostTimer <= 0 || (getMissionFlags5Inverted() & 0x80) == 0 || !player->movementStateInSomeRange()) {

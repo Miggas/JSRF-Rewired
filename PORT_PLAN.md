@@ -991,3 +991,11 @@ Changes inside `port/jet2/` (all marked `// port:`):
   At source in the port: the camera in `PlayerCamera` (Jet2's names for `sub_000A5070` /
   `sub_000A28B0`), the boost in `PlayerCamera::DrawListDefault` (phases 0x13/0x14, p140), the
   settings in `jsrf_port.ini`.
+- (2026-12-15) p160, the new boost effect: `PlayerCamera::DrawListDefault` (JSRF_PORT) makes the
+  player's `boostTimer` read 0 for the phases 0x13 and 0x14 (put back at the end), so the game draws
+  as when not boosting, at 60 fps; at the end of 0x14, where its trails were laid, `port_boost_fx`
+  (host/boost.cpp) eases a level (in over 8 frames, out over 14, smoothstep) and calls the
+  renderer's `render_boost_fx` (the radial blur with speed lines, kept from the recomp in
+  render/render.c), "boosting" being the game's own test (timer, mission flag 0x80, movement
+  state). `[game] boost_effect` (new / smooth / original) and `boost_strength` (0.1-1, 0.55) in
+  jsrf_port.ini (RECOMP_BOOST_EFFECT, RECOMP_BOOST_STRENGTH). Original keeps p140's widened trails.
