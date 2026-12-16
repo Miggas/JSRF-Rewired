@@ -1216,3 +1216,13 @@ Changes inside `port/jet2/` (all marked `// port:`):
   the end as before; Souls: any chapter). The kinds and the Test Run button follow the open rows,
   as the game marks them. `CStageScores` gives the character rewards before chapter 9 too when on.
   In source, so no "told 9" trick: the rows are decided where they are built.
+- (2026-12-16) p191: bigger graffiti (the recomp's v310-v310k), JSRF/Files/PortGraffiti.cpp, on by
+  default (`[game] hires_graffiti`, RECOMP_HIRES_GRAFFITI=0 off). `FileManager::CopyTagToImage`:
+  a .prs 2, 4 or 8 times its slot (g_tagRects) kept, the game's copy made its slot's size in place
+  (render_dxt3_shrink); not a custom slot; a .grf beside the .prs (read with the game's own
+  CreateFile, its A: path) at 2-8 times used instead, lossless. `WriteCombinedImage0` and `1`
+  (the recomp hooked only the first): the bigger sheet built from the game's (DXT3 blocks spread
+  out, the pieces over it; uncompressed with a .grf, up to 4 times) and handed to the renderer's
+  existing stand-ins (render_tex_standin / _bgra). `readMarkTex`: the graffiti select's .grf at 2-8
+  times made its slot's size in place, the big picture a stand-in for the menu's texture
+  (render_tex_standin_rgba, both row orders). Part 4 done.

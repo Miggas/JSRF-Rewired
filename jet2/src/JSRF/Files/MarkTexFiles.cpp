@@ -3,6 +3,9 @@ The mark texture files of FileManager and the table of their paths, whose string
 event path in the image.
 */
 #include "../Effect/EffectView.hpp"
+#ifdef JSRF_PORT
+void PortGraffitiMenuPicture(FileManager * fm);   // port: PortGraffiti.cpp
+#endif
 
 // Address: 0x001EF988
 char * g_grfFileNames[175] = {
@@ -231,6 +234,9 @@ BOOL FileManager::readMarkTex() {
 				return FALSE;
 			}
 			this->markTexState = 2;
+#ifdef JSRF_PORT
+			PortGraffitiMenuPicture(this);   // port: a bigger picture made its slot's size (PortGraffiti.cpp)
+#endif
 		case 2:
 			break;
 		default:

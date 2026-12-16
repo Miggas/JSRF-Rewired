@@ -303,10 +303,19 @@ BOOL FileManager::ReadCustomTagFile(UINT id) {
 	return FALSE;
 }
 
+#ifdef JSRF_PORT
+// port: bigger graffiti (PortGraffiti.cpp)
+void PortGraffitiTag(FileManager * fm, UINT size, UINT band);
+void PortGraffitiSheet(const void * sheet);
+#endif
+
 // Address: 0x0002D8D0
 // Status: matching
 BOOL FileManager::WriteCombinedImage0() {
 	HANDLE hFile;
+#ifdef JSRF_PORT
+	PortGraffitiSheet(g_combinedImage);   // port: the bigger sheet for the renderer
+#endif
 	if (this->multiplayer == 0) {
 		hFile = CreateFile(g_combinedImageFileNames[0], GENERIC_WRITE, FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 	} else {
@@ -326,6 +335,9 @@ BOOL FileManager::WriteCombinedImage0() {
 // Status: matching
 BOOL FileManager::WriteCombinedImage1() {
 	HANDLE hFile;
+#ifdef JSRF_PORT
+	PortGraffitiSheet(g_combinedImage);   // port: the bigger sheet for the renderer
+#endif
 	if (this->multiplayer == 0) {
 		hFile = CreateFile(g_combinedImageFileNames[2], GENERIC_WRITE, FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 	} else {
@@ -365,6 +377,9 @@ BOOL FileManager::WriteTagTexture(UINT index) {
 // tag size (x, y, width, height from g_tagRects, in blocks of 128 x 32) of the
 // gang or player into the 1024-wide image at g_combinedImage.
 void FileManager::CopyTagToImage(UINT size, UINT gang) {
+#ifdef JSRF_PORT
+	PortGraffitiTag(this, size, gang);   // port: a bigger graffiti kept, the game's copy its slot's size
+#endif
 	DWORD * file = (DWORD *)this->tagFile;
 	UINT y = g_tagRects[size][1] + gang * 2;
 	UINT w = g_tagRects[size][2];
