@@ -1206,3 +1206,13 @@ Changes inside `port/jet2/` (all marked `// port:`):
   heading "Cutscenes": Black Bars (`[game] letterbox`, RECOMP_LETTERBOX=0), live
   (`port_letterbox_on`, screen.cpp). `CScreenBars::DrawListDefault` draws nothing when off; the
   bars still move, so the game goes on as before.
+- (2026-12-16) p190: Early Test Runs (the recomp's v311-v311g): Settings' Gameplay tab, heading
+  "Missions": Off / Story / Souls (`[game] early_testruns`, RECOMP_EARLY_TESTRUNS), live (the next
+  time Roboy's menu is built). `CRoboyMenuFull::FillStageItems` builds the test run pages before
+  chapter 9 too when on, a stage counting as complete when its souls are held and its test runs
+  may be played (`TestRunOpen`: Story's rules: 99th Street after chapter 2, the Sewage Facility and
+  its Bottom Point after 3, Sky Dinosaurian Square after 6, Dogenzaka Hill / the Skyscraper
+  District / Hikage Street after 7 with their battle won, global flags 15 / 17 / 16; the rest at
+  the end as before; Souls: any chapter). The kinds and the Test Run button follow the open rows,
+  as the game marks them. `CStageScores` gives the character rewards before chapter 9 too when on.
+  In source, so no "told 9" trick: the rows are decided where they are built.

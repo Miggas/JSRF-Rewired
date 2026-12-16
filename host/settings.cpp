@@ -16,6 +16,7 @@
              menu_transparency  0-0.9: how much shows through the menus' background (settings_menu.cpp)
              hud_scale   0.5-1.5: the HUD's size about its corners (RECOMP_HUD_SCALE; screen.cpp)
              letterbox   0: no black bars in cutscenes (RECOMP_LETTERBOX; screen.cpp)
+             early_testruns  off, story, souls: Roboy's test runs early (RECOMP_EARLY_TESTRUNS)
              boost_effect   new, smooth or original (RECOMP_BOOST_EFFECT; boost.cpp)
              boost_strength 0.1-1 (RECOMP_BOOST_STRENGTH)
              camera         0: the original camera, not on the right stick (RECOMP_CAM_ORBIT)
@@ -71,6 +72,9 @@ static const char g_default[] =
 	"hud_scale=1\r\n"
 	"; 0: no black bars at the top and bottom of cutscenes and conversations\r\n"
 	"letterbox=1\r\n"
+	"; Roboy's test runs before the end of the story: off, story (as each stage's part of the\r\n"
+	"; story is done, souls held), souls (once the stage's souls are all held)\r\n"
+	"early_testruns=off\r\n"
 	"; boost: new (a radial blur with speed lines, 60 fps), smooth (no effect) or original (the game's\r\n"
 	"; own trails, 30 fps)\r\n"
 	"boost_effect=new\r\n"
@@ -225,6 +229,9 @@ void host_settings_init(void) {
 	Get(ini, L"draw distance", L"stage", L"1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_DRAW_AREAS", "game");
 	AddMissing(ini, L"game", L"menu_transparency", L"0.05");
+	AddMissing(ini, L"game", L"early_testruns", L"off");
+	Get(ini, L"game", L"early_testruns", L"off", v, sizeof v);
+	if (v[0] && _stricmp(v, "off") && strcmp(v, "0")) Set("RECOMP_EARLY_TESTRUNS", v);
 	AddMissing(ini, L"game", L"letterbox", L"1");
 	Get(ini, L"game", L"letterbox", L"1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_LETTERBOX", "0");

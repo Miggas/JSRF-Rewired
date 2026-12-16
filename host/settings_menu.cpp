@@ -10,6 +10,7 @@
                                                    (draw_distance.cpp)
      the HUD's size                                port_hud_scale_set (screen.cpp)
      the cutscenes' black bars                     port_letterbox_set (screen.cpp)
+     early test runs                               port_early_testruns_set (mission_select.cpp)
      the menus' transparency                       read by the renderer (xbox_MenuOpacity)
    The scale, MSAA and widescreen are set up once at start (the 3D's targets and the game's screen
    width): changed, they take effect at the next start, and the row shows a "*" while its choice
@@ -40,12 +41,13 @@ void __cdecl port_obj_dist_set(float k);                             // draw_dis
 void __cdecl port_stage_fix_set(int on);
 void __cdecl port_hud_scale_set(float k);                            // screen.cpp
 void __cdecl port_letterbox_set(int on);
+void __cdecl port_early_testruns_set(int mode);                     // mission_select.cpp
 }
 
 namespace {
 
 enum Id {
-	CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, BOOST, BOOST_STRENGTH, OBJ_DIST, POP_IN, HUD_SCALE, MENU_CLEAR, LETTERBOX,
+	CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, BOOST, BOOST_STRENGTH, OBJ_DIST, POP_IN, HUD_SCALE, MENU_CLEAR, LETTERBOX, TEST_RUNS,
 	SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN,
 	VOLUME,
 	COUNT
@@ -80,6 +82,7 @@ const Option kAA[] = { { "Off", "off" }, { "FXAA", "fxaa" }, { "SMAA Low", "smaa
 const Option kMSAA[] = { { "Off", "1" }, { "2x", "2" }, { "4x", "4" }, { "8x", "8" } };
 const Option kAniso[] = { { "Off", "1" }, { "2x", "2" }, { "4x", "4" }, { "8x", "8" }, { "16x", "16" } };
 const Option kWide[] = { { "Off", "off" }, { "Auto", "auto" } };
+const Option kTestRuns[] = { { "Off", "off" }, { "Story", "story" }, { "Souls", "souls" } };
 
 #define LIST(o) o, (int)(sizeof o / sizeof *o), 0, 0, 0, NULL, 0
 Setting g_set[COUNT] = {
@@ -94,6 +97,7 @@ Setting g_set[COUNT] = {
 	{ L"game", L"hud_scale", "HUD Scale", NULL, 0, 0.5f, 1.5f, 0.05f, "%.0f%%", 100.0f, 1 },
 	{ L"game", L"menu_transparency", "Menu Transparency", NULL, 0, 0.0f, 0.9f, 0.05f, "%.0f%%", 100.0f, 1 },
 	{ L"game", L"letterbox", "Black Bars", LIST(kOffOn), 1 },
+	{ L"game", L"early_testruns", "Early Test Runs", LIST(kTestRuns), 1 },
 	{ L"video", L"scale", "Scale", LIST(kScale), 0 },
 	{ L"video", L"fullscreen", "Window Mode", LIST(kWindow), 1 },
 	{ L"video", L"aa", "Anti-Aliasing", LIST(kAA), 1 },
@@ -117,6 +121,7 @@ const char *const kHelp[COUNT] = {
 	"The HUD's size, each piece kept in its corner. 100% is the original.",
 	"How much of the game shows through the menus' background. The outlines and text stay solid.",
 	"The black bars at the top and bottom of cutscenes and conversations. Off: the whole picture.",
+	"Roboy's test runs before the end of the story. Story: as each stage's part of the story is done. Souls: once its souls are all held.",
 	"The resolution the game is drawn at: 640x480 times this. Auto: the largest that fits your screen.",
 	"Play in a window or full screen (F11 or Alt+Enter also switch).",
 	"Smooths jagged edges after the picture is drawn. SMAA looks better, FXAA costs less.",
@@ -130,9 +135,9 @@ const char *const kHelp[COUNT] = {
 int g_help;   // the help box shown
 
 // a tab's rows: a setting, or a heading (-1 - its index in kHeadings)
-const char *const kHeadings[] = { "Camera", "Boost", "Draw Distance", "Menus", "HUD", "Cutscenes" };
+const char *const kHeadings[] = { "Camera", "Boost", "Draw Distance", "Menus", "HUD", "Cutscenes", "Missions" };
 const int kGameplay[] = { -1, CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, -2, BOOST, BOOST_STRENGTH,
-                          -3, OBJ_DIST, POP_IN, -5, HUD_SCALE, -6, LETTERBOX, -4, MENU_CLEAR };
+                          -3, OBJ_DIST, POP_IN, -5, HUD_SCALE, -6, LETTERBOX, -7, TEST_RUNS, -4, MENU_CLEAR };
 const int kVideo[] = { SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN };
 const int kSound[] = { VOLUME };
 struct Tab { const char *name; const int *rows; int count; };
@@ -191,6 +196,7 @@ void Load() {
 			else if (s.options == kScale && !v[0]) s.choice = 0;
 			else if (s.options == kBoost) s.choice = !_stricmp(v, "0") ? 2 : 0;
 			else if (s.options == kAA) s.choice = 0;
+			else if (s.options == kTestRuns) s.choice = !strcmp(v, "1") ? 1 : 0;
 		}
 		if (s.choice < 0 && (s.options == kMSAA || s.options == kAniso)) {   // the next smaller one
 			int n = atoi(v), best = 0;
@@ -232,6 +238,7 @@ void Apply(int id) {
 	case POP_IN: port_stage_fix_set(s.choice == 1); break;
 	case HUD_SCALE: port_hud_scale_set(s.value); break;
 	case LETTERBOX: port_letterbox_set(s.choice == 1); break;
+	case TEST_RUNS: port_early_testruns_set(s.choice); break;
 	case WINDOW: window_set_fullscreen(s.choice == 1); break;
 	case AA: rb_set_aa(s.options[s.choice].ini); break;
 	case ANISO: render_set_aniso(atoi(s.options[s.choice].ini)); break;

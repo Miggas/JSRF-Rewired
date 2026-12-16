@@ -511,3 +511,19 @@ void __cdecl port_mission_best(unsigned id, unsigned frames, unsigned character)
 }
 
 }
+
+// ---- Early Test Runs (Roboy's test runs before the end of the story: JSRF/Menu/RoboyMenuFull.cpp) ---
+
+static int s_testRuns = -1;
+
+extern "C" int __cdecl port_early_testruns(void) {
+	if (s_testRuns < 0) {
+		const char *e = getenv("RECOMP_EARLY_TESTRUNS");
+		s_testRuns = e && (!strcmp(e, "1") || !_stricmp(e, "story")) ? 1 : e && !_stricmp(e, "souls") ? 2 : 0;
+		if (s_testRuns) port_log("early test runs: %s (RECOMP_EARLY_TESTRUNS)\n", s_testRuns == 1 ? "story" : "souls");
+	}
+	return s_testRuns;
+}
+
+extern "C" void __cdecl port_early_testruns_set(int mode) { s_testRuns = mode >= 0 && mode <= 2 ? mode : 0; }
+

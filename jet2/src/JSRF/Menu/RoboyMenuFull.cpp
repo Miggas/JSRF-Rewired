@@ -13,6 +13,9 @@ by its constructor), so it is in PauseScreen.cpp. See that file.
 #include "../Event/CFadeManager.hpp"
 #include "../Files/Files.hpp"
 #include "../Sound/TrtSoundXbox.hpp"
+#ifdef JSRF_PORT
+#include "port_mission.h"   // port: Early Test Runs (host/mission_select.cpp)
+#endif
 
 // Address: 0x00075A30
 // Status: matching
@@ -358,15 +361,61 @@ void CRoboyMenuFull::FillMusicItems() {
 // for "all souls held", then the four pages from the four runs of file
 // records; an item whose stage is complete is enabled and enables item 5 of
 // page 0 and its page's item of page 6.
+#ifdef JSRF_PORT
+// port: Early Test Runs (Settings, [game] early_testruns; JSRF-Recomp's v311-v311g, the idea from
+// mstan's JSRFRecomp, no code taken). The game opens Roboy's test runs only once the story is
+// over (chapter 9), each when its stage's graffiti souls are all held. Story: before that a stage's
+// test runs open as its part of the story is done (its chapter finished and, for three, its chapter 7
+// battle won: global flags 15 0721, 16 0726, 17 0756, kept by the save), souls held too; the other
+// stages wait for the end as before. Souls: every stage once its souls are held, at any chapter. The
+// four kinds of test run and the Test Run button are marked from the rows that open (as the game
+// does), so a kind with none of its rows open can't be chosen.
+namespace {
+struct TestRunRule { int stage; DWORD chapter, flag; };
+const TestRunRule kTestRunRules[] = {   // the stages: g_iStageIndexToId's order
+	{ 9, 2, 0 },                                     // 99th Street: chapter 2 (Rapid 99)
+	{ 5, 3, 0 },                                     // the Sewage Facility: chapter 3
+	{ 7, 3, 0 },                                     // its Bottom Point: chapter 3
+	{ 10, 6, 0 },                                    // Sky Dinosaurian Square: chapter 6
+	{ 2, 7, (1u << 19) | (15u << 3) | 2 },           // Dogenzaka Hill: chapter 7, 0721 won
+	{ 13, 7, (1u << 19) | (17u << 3) | 2 },          // the Skyscraper District: chapter 7, 0756 won
+	{ 3, 7, (1u << 19) | (16u << 3) | 2 },           // Hikage Street: chapter 7, 0726 won
+};
+
+// the stage's test runs may be played now (its souls aside)
+BOOL TestRunOpen(int stage, DWORD chapter) {
+	int mode = port_early_testruns();
+	if (chapter >= 9 || mode == 2) return TRUE;
+	if (mode != 1) return FALSE;
+	for (UINT i = 0; i < sizeof kTestRunRules / sizeof *kTestRunRules; i++) {
+		const TestRunRule & r = kTestRunRules[i];
+		if (r.stage != stage) continue;
+		DWORD flag = r.flag;
+		return chapter > r.chapter && (flag == 0 || g_SaveData.CheckFlagConditions(&flag, 1));
+	}
+	return FALSE;
+}
+} // namespace
+#endif
+
 void CRoboyMenuFull::FillStageItems() {
 	BOOL complete[14];
 	int i;
 	CRoboyMenuFull * self = this;
+#ifdef JSRF_PORT
+	DWORD chapter = g_SaveData.GetReturnChapterNo();
+	if (self->items[6] != NULL && (chapter == 9 || port_early_testruns() != 0)) {
+		for (i = 0; i < 14; i++) {   // port: a stage counts as complete when its test runs may be played too
+			DWORD total = g_SaveData.GetTotalSoulsInStage(g_iStageIndexToId[i]);
+			complete[i] = total == g_SaveData.GetHeldSoulsInStage(g_iStageIndexToId[i]) && TestRunOpen(i, chapter);
+		}
+#else
 	if (self->items[6] != NULL && g_SaveData.GetReturnChapterNo() == 9) {
 		for (i = 0; i < 14; i++) {
 			DWORD total = g_SaveData.GetTotalSoulsInStage(g_iStageIndexToId[i]);
 			complete[i] = total == g_SaveData.GetHeldSoulsInStage(g_iStageIndexToId[i]);
 		}
+#endif
 		self->items[6][0].id = 0;
 		self->items[6][0].page = 8;
 		self->items[6][0].enabled = FALSE;

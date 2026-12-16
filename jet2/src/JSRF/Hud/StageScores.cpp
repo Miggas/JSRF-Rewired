@@ -8,6 +8,7 @@ IsStageComplete (jump table 0x0011A88C and byte table 0x0011A898 after it), the 
 
 #ifdef JSRF_PORT
 #include "port_screen.h"
+#include "port_mission.h"   // port: Early Test Runs
 #endif
 #include "StageScores.hpp"
 #include "../Files/Files.hpp"
@@ -93,7 +94,13 @@ CStageScores::CStageScores(CActBase * parent, eACTID ActID, eACTFLAG ActFlag) :
 		new CBestScoreRow(this, this->children[i], (eACTFLAG)0x100, i + 1, menu->PageSelection(6),
 			menu->ItemId(menu->PageSelection(6) + 8, this->cell));
 	}
+#ifdef JSRF_PORT
+	// port: with Early Test Runs a test run's character rewards come before the end of the story too
+	// (the rewards' own checks kept: RoboyMenuFull.cpp)
+	if ((g_SaveData.GetReturnChapterNo() == 9 || port_early_testruns() != 0) && this->IsStageComplete()) {
+#else
 	if (g_SaveData.GetReturnChapterNo() == 9 && this->IsStageComplete()) {
+#endif
 		int stage = menu->ItemId(this->page + 8, this->cell);
 		if (!g_SaveData.IsCharacterUnlocked(someCharIdArray[g_iStageToCharIdArrayIndex[stage]])) {
 			g_SaveData.UnlockCharacter(someCharIdArray[g_iStageToCharIdArrayIndex[stage]]);

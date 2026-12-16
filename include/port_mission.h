@@ -32,6 +32,10 @@ int  __cdecl port_mission_exists(unsigned id);
    hidden), and a cleared time for the personal bests with the character played (global 13) */
 void __cdecl port_mission_timer(unsigned frames, int big, int shown);
 void __cdecl port_mission_best(unsigned id, unsigned frames, unsigned character);
+/* Early Test Runs (Settings, [game] early_testruns): 0 off (the end of the story first, as the
+   game), 1 story (by chapter and battles, souls held), 2 souls (souls held, any chapter) */
+int  __cdecl port_early_testruns(void);
+void __cdecl port_early_testruns_set(int mode);
 
 #ifdef __cplusplus
 }
