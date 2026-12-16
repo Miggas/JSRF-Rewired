@@ -1185,3 +1185,10 @@ Changes inside `port/jet2/` (all marked `// port:`):
   setup (`setupFromBin`), and before that it is whatever was there. p186: the check reads the
   script only when `layout` is the pick's script as the loader made it (kept by
   `PortMissionLoaded`).
+- (2026-12-16) The sun. The game draws it (CLensFlare, style 0: a sprite per layer, from each area
+  group's effect file: group 1 a little past noon, group 2 a sunset; night stages none) 10 units
+  from the eye, in front of the whole stage. Asked: keep the original sun, hidden behind buildings.
+  p187: `CLensFlare::DrawPointSprites` places it on the same line 3000 units away, 300 times
+  larger (the same on screen), fog off for it: behind the stage (~2100) and objects (2400 at most),
+  in front of the backdrop (far plane). The flare's elements stay as drawn; group 4's fixed sun
+  is left as it is. The recomp's own sun picture and lens flare (v315d-v316b) not brought over.

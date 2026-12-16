@@ -513,9 +513,26 @@ void CLensFlare::DrawPointSprites() {
 	if (!this->fixedView) {
 		IdentityMatrix();
 		ComputeFlareColours(&colour1, &colour2);
+#ifdef JSRF_PORT
+		// port: the sun in the sky, hidden by what stands in front of it. The game draws it 10 units
+		// from the eye, in front of the whole stage, so nothing ever hid it; it is drawn on the same
+		// line, kSunAt units away and as many times larger, so it looks the same: behind the stage's
+		// furthest buildings (~2100) and objects drawn further (2400 at most), in front of the
+		// backdrop (at the far plane: StageBin::DrawStatic). Fog off for it, as at 10 units.
+		// JSRF-Recomp's v315d did it in its renderer, its sun's depth set back.
+		const float kSunAt = 3000.0f, kGrow = kSunAt / 10.0f;
+		BOOL fog = g_fogEnable;
+		if (fog) {
+			g_fogEnable = FALSE;
+			g_pMGameGLInterface->setFogEnable(FALSE);
+		}
+		g_pMGameGLInterface->UnprojectHomogeneous(&position.x, this->projected, kSunAt);
+#else
+		const float kGrow = 1.0f;
 		g_pMGameGLInterface->UnprojectHomogeneous(&position.x, this->projected, 10.0f);
+#endif
 		if ((this->layers & 1) && (this->state == 4 || this->state == 3 || this->state == 1)) {
-			DrawPoint(0, &position, colour1, 9.0f, 0);
+			DrawPoint(0, &position, colour1, 9.0f * kGrow, 0);
 			if (g_texIndexPerStage[0] != g_textureSlots.getTexIndex((UINT)this->layer1Texture)) {
 				g_texIndexPerStage[0] = g_textureSlots.getTexIndex((UINT)this->layer1Texture);
 				g_pMGameGLInterface->setTextureByIndex(0, g_textureSlots.getTexIndex((UINT)this->layer1Texture));
@@ -523,13 +540,19 @@ void CLensFlare::DrawPointSprites() {
 			this->quadBuffer->DrawQuads(1);
 		}
 		if ((this->layers & 2) && (this->state == 4 || this->state == 3 || this->state == 2)) {
-			DrawPoint(0, &position, colour2, 9.0f, 0);
+			DrawPoint(0, &position, colour2, 9.0f * kGrow, 0);
 			if (g_texIndexPerStage[0] != g_textureSlots.getTexIndex((UINT)this->layer2Texture)) {
 				g_texIndexPerStage[0] = g_textureSlots.getTexIndex((UINT)this->layer2Texture);
 				g_pMGameGLInterface->setTextureByIndex(0, g_textureSlots.getTexIndex((UINT)this->layer2Texture));
 			}
 			this->quadBuffer->DrawQuads(1);
 		}
+#ifdef JSRF_PORT
+		if (fog) {
+			g_fogEnable = TRUE;
+			g_pMGameGLInterface->setFogEnable(TRUE);
+		}
+#endif
 	} else {
 		PlayerCamera * camera = (PlayerCamera *)this->getParentAction();
 		position = this->sunPosition;
