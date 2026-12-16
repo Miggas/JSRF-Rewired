@@ -138,6 +138,10 @@ void CScreenBars::DrawListDefault(unsigned phase) {
 			g_texIndexPerStage[0] = -1;
 			g_pMGameGLInterface->setTextureByIndex(0, -1);
 		}
+#ifdef JSRF_PORT
+		// port: Settings' Black Bars off (host/screen.cpp): not drawn; they still move as before
+		if (!port_letterbox_on()) break;
+#endif
 		this->child->SetScale(this->scale, 0);
 		if (this->child->BeginBatch() >= 0) {
 #ifdef JSRF_PORT

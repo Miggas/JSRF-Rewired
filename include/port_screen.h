@@ -14,7 +14,9 @@ float __cdecl port_hud_text_x(void);         /* its text's shift, in the 640 lay
 void __cdecl port_hud_shift(float dx);       /* a HUD piece moved by dx (640 layout pixels); 0: back */
 void __cdecl port_hud_text_scale(float *x, float *y, float *sx, float *sy);   /* its text, HUD Scale */
 void __cdecl port_hud_scale_set(float k);    /* Settings' HUD Scale (0.5 - 1.5) */
-void __cdecl port_hud_scaled(int on);        /* the anchored piece takes the HUD's size (1) or not */
+void __cdecl port_hud_scaled(int on);
+int  __cdecl port_letterbox_on(void);        /* the cutscenes' black bars drawn (Settings' Black Bars) */
+void __cdecl port_letterbox_set(int on);        /* the anchored piece takes the HUD's size (1) or not */
 void __cdecl port_hud_shift_y(float dy);   /* ...and down by dy pixels of the 480 layout */
 void __cdecl port_race_hud_drawn(void);      /* the race HUD (lap count) drew */
 int __cdecl port_race_hud_recent(void);      /* ... within the last half second */

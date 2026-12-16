@@ -9,6 +9,7 @@
      the object draw distance and the pop-in fix   port_obj_dist_set, port_stage_fix_set
                                                    (draw_distance.cpp)
      the HUD's size                                port_hud_scale_set (screen.cpp)
+     the cutscenes' black bars                     port_letterbox_set (screen.cpp)
      the menus' transparency                       read by the renderer (xbox_MenuOpacity)
    The scale, MSAA and widescreen are set up once at start (the 3D's targets and the game's screen
    width): changed, they take effect at the next start, and the row shows a "*" while its choice
@@ -38,12 +39,13 @@ void render_set_aniso(int n);                                        // render/r
 void __cdecl port_obj_dist_set(float k);                             // draw_distance.cpp
 void __cdecl port_stage_fix_set(int on);
 void __cdecl port_hud_scale_set(float k);                            // screen.cpp
+void __cdecl port_letterbox_set(int on);
 }
 
 namespace {
 
 enum Id {
-	CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, BOOST, BOOST_STRENGTH, OBJ_DIST, POP_IN, HUD_SCALE, MENU_CLEAR,
+	CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, BOOST, BOOST_STRENGTH, OBJ_DIST, POP_IN, HUD_SCALE, MENU_CLEAR, LETTERBOX,
 	SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN,
 	VOLUME,
 	COUNT
@@ -91,6 +93,7 @@ Setting g_set[COUNT] = {
 	{ L"draw distance", L"stage", "Pop-in Fix", LIST(kOffOn), 1 },
 	{ L"game", L"hud_scale", "HUD Scale", NULL, 0, 0.5f, 1.5f, 0.05f, "%.0f%%", 100.0f, 1 },
 	{ L"game", L"menu_transparency", "Menu Transparency", NULL, 0, 0.0f, 0.9f, 0.05f, "%.0f%%", 100.0f, 1 },
+	{ L"game", L"letterbox", "Black Bars", LIST(kOffOn), 1 },
 	{ L"video", L"scale", "Scale", LIST(kScale), 0 },
 	{ L"video", L"fullscreen", "Window Mode", LIST(kWindow), 1 },
 	{ L"video", L"aa", "Anti-Aliasing", LIST(kAA), 1 },
@@ -113,6 +116,7 @@ const char *const kHelp[COUNT] = {
 	"Draws buildings further ahead on 99th Street, Highway Zero and the Skyscraper District, so they don't pop in.",
 	"The HUD's size, each piece kept in its corner. 100% is the original.",
 	"How much of the game shows through the menus' background. The outlines and text stay solid.",
+	"The black bars at the top and bottom of cutscenes and conversations. Off: the whole picture.",
 	"The resolution the game is drawn at: 640x480 times this. Auto: the largest that fits your screen.",
 	"Play in a window or full screen (F11 or Alt+Enter also switch).",
 	"Smooths jagged edges after the picture is drawn. SMAA looks better, FXAA costs less.",
@@ -126,9 +130,9 @@ const char *const kHelp[COUNT] = {
 int g_help;   // the help box shown
 
 // a tab's rows: a setting, or a heading (-1 - its index in kHeadings)
-const char *const kHeadings[] = { "Camera", "Boost", "Draw Distance", "Menus", "HUD" };
+const char *const kHeadings[] = { "Camera", "Boost", "Draw Distance", "Menus", "HUD", "Cutscenes" };
 const int kGameplay[] = { -1, CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, -2, BOOST, BOOST_STRENGTH,
-                          -3, OBJ_DIST, POP_IN, -5, HUD_SCALE, -4, MENU_CLEAR };
+                          -3, OBJ_DIST, POP_IN, -5, HUD_SCALE, -6, LETTERBOX, -4, MENU_CLEAR };
 const int kVideo[] = { SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN };
 const int kSound[] = { VOLUME };
 struct Tab { const char *name; const int *rows; int count; };
@@ -206,6 +210,8 @@ void Load() {
 	if (!c[0]) g_set[CAMERA].choice = g_set[CAMERA].started = 1;
 	Read(g_set[POP_IN], c, sizeof c);
 	if (!c[0]) g_set[POP_IN].choice = g_set[POP_IN].started = 1;
+	Read(g_set[LETTERBOX], c, sizeof c);
+	if (!c[0]) g_set[LETTERBOX].choice = g_set[LETTERBOX].started = 1;
 	g_loaded = 1;
 }
 
@@ -225,6 +231,7 @@ void Apply(int id) {
 	case OBJ_DIST: port_obj_dist_set(s.value); break;
 	case POP_IN: port_stage_fix_set(s.choice == 1); break;
 	case HUD_SCALE: port_hud_scale_set(s.value); break;
+	case LETTERBOX: port_letterbox_set(s.choice == 1); break;
 	case WINDOW: window_set_fullscreen(s.choice == 1); break;
 	case AA: rb_set_aa(s.options[s.choice].ini); break;
 	case ANISO: render_set_aniso(atoi(s.options[s.choice].ini)); break;

@@ -169,3 +169,15 @@ extern "C" void __cdecl port_screen_2d_full(int on) {
 	else if (s_full > 0) InterlockedDecrement(&s_full);
 	port_d3d_2d_refresh();
 }
+
+// The cutscenes' and conversations' black bars (CScreenBars) drawn (1) or not (Settings' Black Bars,
+// [game] letterbox, RECOMP_LETTERBOX=0: the recomp's v308); the bars move as before either way
+static int s_letterbox = -1;
+extern "C" int __cdecl port_letterbox_on(void) {
+	if (s_letterbox < 0) {
+		const char *e = getenv("RECOMP_LETTERBOX");
+		s_letterbox = !(e && e[0] == '0');
+	}
+	return s_letterbox;
+}
+extern "C" void __cdecl port_letterbox_set(int on) { s_letterbox = on != 0; }

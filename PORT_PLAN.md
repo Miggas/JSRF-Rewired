@@ -1201,3 +1201,8 @@ Changes inside `port/jet2/` (all marked `// port:`):
   below), its text, drawn later, in drawText / drawTextEx (`port_hud_text_scale`: place and size).
   Pieces are anchored in 4:3 too now (no offset there), so it works at any width; not in split
   screen.
+- (2026-12-16) Part 4 of the plan's list (the recomp's v308, v311, v310), one build each.
+  p189: the cutscenes' black bars can be turned off (the recomp's v308): Settings' Gameplay tab,
+  heading "Cutscenes": Black Bars (`[game] letterbox`, RECOMP_LETTERBOX=0), live
+  (`port_letterbox_on`, screen.cpp). `CScreenBars::DrawListDefault` draws nothing when off; the
+  bars still move, so the game goes on as before.
