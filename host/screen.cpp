@@ -67,9 +67,51 @@ static void HudOffset() {
 	D3DDevice_SetScreenSpaceOffset((float)s_hudSide * (float)(s_width - 640u) * 0.5f + s_hudDx, s_hudDy);
 }
 extern "C" void __cdecl port_hud_anchor(int side) {
-	if (s_width == 640 || side == s_hudSide) return;
+	if (side == s_hudSide) return;
 	s_hudSide = side;
-	HudOffset();
+	if (s_width != 640) HudOffset();
+}
+
+// The HUD's size (Settings' HUD Scale, [game] hud_scale: 0.5 - 1.5, 1 as the game has it): each
+// anchored piece scaled about the screen corner it sits in, its margins too (JSRF-Recomp's v312k,
+// after JSRF-PC's HUD scale). Left or right from its anchor; top or bottom by where each of its
+// vertices is (the HUD sits in the corners: nothing straddles the middle). What it draws now, the
+// renderer scales (d3d_state.c, the shaders' u_hud); the text it adds, drawn later, is scaled here
+// (port_hud_text_scale). In split screen pieces aren't anchored, so not scaled.
+static float s_hudScale = -1.0f;
+static int s_hudScaled = 1;   // the anchored piece takes the HUD's size (not the path sign)
+extern "C" void __cdecl port_hud_scaled(int on) { s_hudScaled = on; }
+static float HudScale() {
+	if (s_hudScale < 0.0f) {
+		const char *e = getenv("RECOMP_HUD_SCALE");
+		float k = e && *e ? (float)atof(e) : 1.0f;
+		s_hudScale = k >= 0.5f && k <= 1.5f ? k : 1.0f;
+		if (s_hudScale != 1.0f) port_log("HUD scaled by %.2f about its corners (RECOMP_HUD_SCALE)\n", s_hudScale);
+	}
+	return s_hudScale;
+}
+extern "C" void __cdecl port_hud_scale_set(float k) { s_hudScale = k >= 0.5f && k <= 1.5f ? k : 1.0f; }
+
+// the renderer's: the corner (x: -1 / +1 in normalised coordinates; y 0: each vertex's own) and the
+// scale while a piece is anchored; all 0 for none
+extern "C" void port_hud_scale_state(float *hud) {
+	float k = HudScale();
+	hud[0] = hud[1] = hud[2] = 0.0f;
+	if (s_hudSide == 0 || k == 1.0f || !s_hudScaled) return;
+	hud[0] = (float)s_hudSide;
+	hud[2] = k;
+}
+
+// a piece's text, in the 640 layout: its place and size scaled about the corner it sits in
+extern "C" void __cdecl port_hud_text_scale(float *x, float *y, float *sx, float *sy) {
+	float k = HudScale();
+	if (s_hudSide == 0 || k == 1.0f || !s_hudScaled) return;
+	float half = (float)(s_width - 640u) * 0.5f;
+	float cx = s_hudSide < 0 ? -half : 640.0f + half, cy = *y < 240.0f ? 0.0f : 480.0f;
+	*x = cx + (*x - cx) * k;
+	*y = cy + (*y - cy) * k;
+	*sx *= k;
+	*sy *= k;
 }
 
 // A HUD piece moved sideways by dx pixels of the 640 layout while it draws (0: back), at any width

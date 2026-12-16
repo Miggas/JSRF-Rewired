@@ -201,7 +201,7 @@ void CEffectModel::DrawListDefault(unsigned phase) {
 		// game draws it. The capture-the-flag marker's "FLAG" (0x27), under its arrow in the middle,
 		// goes 14 pixels up, closer to it.
 		int sign = this->kind >= 0xF && this->kind <= 0x25;
-		PortHudAnchor left(sign ? -1 : 0);
+		PortHudAnchor left(sign ? -1 : 0, false);   // not at the HUD's size (near the middle's height)
 		PortHudShiftY down(sign ? 28.0f : this->kind == 0x27 ? -14.0f : 0.0f);
 #endif
 		g_pMGameGLInterface->SetDepthBias(-25.0f);

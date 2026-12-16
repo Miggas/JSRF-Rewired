@@ -12,6 +12,9 @@ void __cdecl port_screen_2d_full(int on);   /* 1: the 2D drawn now spans the who
 void __cdecl port_hud_anchor(int side);      /* -1 / +1: a HUD piece at the left / right edge; 0: done */
 float __cdecl port_hud_text_x(void);         /* its text's shift, in the 640 layout */
 void __cdecl port_hud_shift(float dx);       /* a HUD piece moved by dx (640 layout pixels); 0: back */
+void __cdecl port_hud_text_scale(float *x, float *y, float *sx, float *sy);   /* its text, HUD Scale */
+void __cdecl port_hud_scale_set(float k);    /* Settings' HUD Scale (0.5 - 1.5) */
+void __cdecl port_hud_scaled(int on);        /* the anchored piece takes the HUD's size (1) or not */
 void __cdecl port_hud_shift_y(float dy);   /* ...and down by dy pixels of the 480 layout */
 void __cdecl port_race_hud_drawn(void);      /* the race HUD (lap count) drew */
 int __cdecl port_race_hud_recent(void);      /* ... within the last half second */
@@ -23,6 +26,7 @@ void __cdecl port_screen_row_fill(int fill); /* a screen made for 4:3 shown this
 void __cdecl port_screen_fill_cut(int on);  /* 1: what is drawn now is kept off the columns the
                                                 sides are filled from (not a background layer) */
 float __cdecl port_screen_fill_cut_k(void);  /* the renderer's cut for a draw now, or 0 */
+void port_hud_scale_state(float *hud);      /* the renderer's HUD scale for a draw now (corner x, y, scale) */
 void __cdecl port_screen_stretch(int on);   /* 1: projections set now keep the 4:3 view, stretched
                                                 across the screen (MUSASHI/DeviceLights.cpp) */
 #ifdef __cplusplus

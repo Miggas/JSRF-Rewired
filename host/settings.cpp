@@ -14,6 +14,7 @@
      [game]  skip_intro  1: the logo cards and the warning screen at start go by at once
              pause_menu  0: Back doesn't open the pause menu (RECOMP_PAUSE_MENU; pause_menu.cpp)
              menu_transparency  0-0.9: how much shows through the menus' background (settings_menu.cpp)
+             hud_scale   0.5-1.5: the HUD's size about its corners (RECOMP_HUD_SCALE; screen.cpp)
              boost_effect   new, smooth or original (RECOMP_BOOST_EFFECT; boost.cpp)
              boost_strength 0.1-1 (RECOMP_BOOST_STRENGTH)
              camera         0: the original camera, not on the right stick (RECOMP_CAM_ORBIT)
@@ -65,6 +66,8 @@ static const char g_default[] =
 	"pause_menu=1\r\n"
 	"; how much of the game shows through the menus' background, 0-0.9\r\n"
 	"menu_transparency=0.05\r\n"
+	"; the HUD's size, each piece kept in its corner: 0.5-1.5 (1 as the game has it)\r\n"
+	"hud_scale=1\r\n"
 	"; boost: new (a radial blur with speed lines, 60 fps), smooth (no effect) or original (the game's\r\n"
 	"; own trails, 30 fps)\r\n"
 	"boost_effect=new\r\n"
@@ -219,6 +222,9 @@ void host_settings_init(void) {
 	Get(ini, L"draw distance", L"stage", L"1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_DRAW_AREAS", "game");
 	AddMissing(ini, L"game", L"menu_transparency", L"0.05");
+	AddMissing(ini, L"game", L"hud_scale", L"1");
+	Get(ini, L"game", L"hud_scale", L"1", v, sizeof v);
+	if (v[0]) Set("RECOMP_HUD_SCALE", v);
 	host_settings_load();   // the settings menu's values (settings_menu.cpp)
 
 	port_log("settings: scale %s (%dx%d), full screen %s, widescreen %s, aa %s, msaa %s, anisotropic %s, vsync %s, volume %s, "

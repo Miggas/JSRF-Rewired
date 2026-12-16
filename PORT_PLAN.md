@@ -1192,3 +1192,12 @@ Changes inside `port/jet2/` (all marked `// port:`):
   larger (the same on screen), fog off for it: behind the stage (~2100) and objects (2400 at most),
   in front of the backdrop (far plane). The flare's elements stay as drawn; group 4's fixed sun
   is left as it is. The recomp's own sun picture and lens flare (v315d-v316b) not brought over.
+- (2026-12-16) HUD scale (the recomp's v312k). p188: Settings' Gameplay tab, heading "HUD": HUD
+  Scale 50-150% by 5 (`[game] hud_scale`, RECOMP_HUD_SCALE), live. Each piece anchored with
+  PortHudAnchor (health, gauge, can and count, boost icon, trick name and count, score, VS
+  position and laps; not the path sign: `PortHudAnchor(side, false)`) is scaled about its corner:
+  what it draws now by the renderer (`port_hud_scale_state` into RdState.hud, d3d_state.c; the
+  shaders' u_hud, its y 0 now meaning each vertex's own corner, top above the middle, bottom
+  below), its text, drawn later, in drawText / drawTextEx (`port_hud_text_scale`: place and size).
+  Pieces are anchored in 4:3 too now (no offset there), so it works at any width; not in split
+  screen.

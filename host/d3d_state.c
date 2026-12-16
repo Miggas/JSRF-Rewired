@@ -461,6 +461,7 @@ int d3dn_state(void *dev, RdState *st)
        exact depth, and the see-through fix leaves them alone (d3d_native.c) */
     st->bg_far = d3dn_menu_screen() || d3dn_title_z() ? 2u : d3dn_backdrop_far() ? 1u : 0u;
     st->ws_cut = port_screen_fill_cut_k();   /* kept off the row fill's columns (host/screen.cpp) */
+    port_hud_scale_state(st->hud);           /* a HUD piece's scale about its corner (host/screen.cpp) */
     return 1;
 }
 

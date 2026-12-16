@@ -120,6 +120,7 @@ void CTextRenderer::FillGlyph(char * str, TextGlyph * out) {
 void drawText(float x, float y, float z, D3DCOLOR colour, float scaleX, float scaleY, char * str) {
 #ifdef JSRF_PORT
 	x += port_hud_text_x();   // port: a HUD piece's text at its edge (Hud/PortHud.hpp)
+	port_hud_text_scale(&x, &y, &scaleX, &scaleY);   // ...and at the HUD's size
 #endif
 	CTextRenderer * text = (CTextRenderer *)g_lpActMan->GetAction(eACTID_TEXTRENDERER);
 	if (text != NULL) {
@@ -132,6 +133,7 @@ void drawText(float x, float y, float z, D3DCOLOR colour, float scaleX, float sc
 void drawTextEx(float x, float y, float z, D3DCOLOR colour, float scaleX, float scaleY, char * str) {
 #ifdef JSRF_PORT
 	x += port_hud_text_x();   // port: a HUD piece's text at its edge (Hud/PortHud.hpp)
+	port_hud_text_scale(&x, &y, &scaleX, &scaleY);   // ...and at the HUD's size
 #endif
 	CTextRenderer * text = (CTextRenderer *)g_lpActMan->GetAction(eACTID_TEXTRENDERER);
 	if (text != NULL) {

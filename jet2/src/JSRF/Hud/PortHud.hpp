@@ -12,11 +12,13 @@
 #include "../../MUSASHI/MMatrix.hpp"
 
 // For the rest of the scope it is made in: -1 the left edge, +1 the right
+// (scaled: at Settings' HUD Scale, about the corner the piece sits in; not the path sign)
 struct PortHudAnchor {
-	explicit PortHudAnchor(int side) {
+	explicit PortHudAnchor(int side, bool scaled = true) {
+		port_hud_scaled(scaled);
 		port_hud_anchor(g_lpActMan->GetGlobal(eGLOBAL_NUMBEROFPLAYERCAMERASALLOCATED) <= 1 ? side : 0);
 	}
-	~PortHudAnchor() { port_hud_anchor(0); }
+	~PortHudAnchor() { port_hud_anchor(0); port_hud_scaled(1); }
 };
 
 // A menu made for 4:3, its sides filled from the 4:3 edge: its framing animation drawn with only
