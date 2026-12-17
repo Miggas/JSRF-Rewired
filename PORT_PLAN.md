@@ -1426,3 +1426,10 @@ Changes inside `port/jet2/` (all marked `// port:`):
   draw pass (phase), the actor's ActID and object (`port_draw_source`, from CActBase::drawManyDefault)
   and which of the stage's lists (`port_draw_sub` in StageBin: backdrop, static type 0, transparent
   type 3, sorted type 1, own matrix type 2). p209's move kept.
+- (2026-12-17) p210's run, screenshots at the shop front with the glass whole and broken: with it whole,
+  the people and some walls behind it (a tiled building) are missing, though the F9 log shows the
+  window (stage type 3, 678 indices, 820F1A80) drawn last in pass 14, after the crowd (pass 6), the
+  walkers (3, 8) and the stage's shadow volumes (17/18). So it is not hiding them by depth: either
+  something else covers them or the game does not draw them while the glass stands.
+- (2026-12-17) p211, test (to be removed): `RECOMP_GLASS` 0 glass last (default), 1 not drawn, 2 last
+  without depth writes, 3 in pass 1 as the game; p210's draw sources kept.

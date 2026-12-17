@@ -79,6 +79,19 @@ void __cdecl port_draw_sub(const char *what)
     g_src_sub = what;
 }
 
+int __cdecl port_glass_mode(void)
+{
+    static int mode = -1;
+    if (mode < 0) {
+        const char *e = getenv("RECOMP_GLASS");
+        mode = e ? atoi(e) : 0;
+        if (mode < 0 || mode > 3) mode = 0;
+        port_log("glass: %s (RECOMP_GLASS=%d)\n", mode == 1 ? "not drawn" : mode == 2 ? "drawn last, no depth writes"
+                 : mode == 3 ? "in pass 1, as the game" : "drawn last", mode);
+    }
+    return mode;
+}
+
 int d3dn_backdrop_far(void)
 {
     return g_backdrop_far;

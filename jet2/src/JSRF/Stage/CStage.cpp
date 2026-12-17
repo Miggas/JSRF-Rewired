@@ -129,6 +129,8 @@ void CStage::DrawListDefault(unsigned phase) {
 	case 1:
 #ifndef JSRF_PORT
 		this->stageFile->DrawTransparent();
+#else
+		if (port_glass_mode() == 3) this->stageFile->DrawTransparent();   // p211 test
 #endif
 		break;
 	case 7:
@@ -143,7 +145,13 @@ void CStage::DrawListDefault(unsigned phase) {
 		// (the characters, the crowd, the walkers, the sorted objects, thrown things), as a modern
 		// renderer draws what can be seen through. In pass 1 they were drawn before all of it,
 		// blended with depth writes on, so whatever stood behind a window was hidden by it
-		this->stageFile->DrawTransparent();
+		if (port_glass_mode() == 0) {
+			this->stageFile->DrawTransparent();
+		} else if (port_glass_mode() == 2) {   // p211 test
+			g_pMGameGLInterface->SetDepthWriteEnable(FALSE);
+			this->stageFile->DrawTransparent();
+			g_pMGameGLInterface->SetDepthWriteEnable(TRUE);
+		}
 		break;
 #endif
 	case 17:
