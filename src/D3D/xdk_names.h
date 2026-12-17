@@ -55,4 +55,10 @@
 #define D3DDevice_DeletePixelShader                    XDK_D3DDevice_DeletePixelShader
 #define D3DDevice_SetPixelShader                       XDK_D3DDevice_SetPixelShader
 #define D3DDevice_SetPixelShaderConstant               XDK_D3DDevice_SetPixelShaderConstant
+#define D3DDevice_DrawVerticesUP                       XDK_D3DDevice_DrawVerticesUP
+#define D3DDevice_DrawIndexedVerticesUP                XDK_D3DDevice_DrawIndexedVerticesUP
+#define D3DDevice_DrawVertices                         XDK_D3DDevice_DrawVertices
+#define D3DDevice_DrawIndexedVertices                  XDK_D3DDevice_DrawIndexedVertices
+#define D3DDevice_Begin                                XDK_D3DDevice_Begin
+#define D3DDevice_End                                  XDK_D3DDevice_End
 #endif

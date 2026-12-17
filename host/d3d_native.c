@@ -256,32 +256,13 @@ static NativeDraw *drawing(uint32_t kind)
     return g_on > 0 && g_drawing && g_draw.kind == kind ? &g_draw : NULL;
 }
 
-/* The stage program and bump environment: the port's (src/D3D/d3d_pixel.cpp) since p201, checked
-   against the library's (set in its state flush, just before) at every draw; the swap's copy keeps
-   the library's (its own state) */
-static uint32_t g_pxc_draws, g_pxc_differ, g_pxc_next = 1000;
-
-static int pxc(const char *what, uint32_t n, uint32_t lib, uint32_t own)
-{
-    static const char *seen[24];
-    static uint32_t seen_n[24];
-    static int count;
-    int i;
-    if (lib == own) return 1;
-    for (i = 0; i < count; i++)
-        if (seen[i] == what && seen_n[i] == n) return 0;
-    if (count < 20) {
-        seen[count] = what;
-        seen_n[count++] = n;
-        port_log("d3d check: stages: %s[%u]: library 0x%x, port 0x%x (draw %u)\n", what, n, lib, own, g_pxc_draws + 1);
-    }
-    return 0;
-}
-
-/* What the draw takes after the library's state flush */
+/* The stage program and bump environment: the port's (src/D3D/d3d_pixel.cpp) since p201 (checked
+   against the library's in p201: 0 of 1,000,000); the swap's copy keeps the library's (its own
+   state, from its own state flush) */
+/* What the draw takes before it is drawn */
 static void after_state(NativeDraw *d)
 {
-    uint32_t i, j, ok = 1;
+    uint32_t i;
     const uint32_t *program = &g_stage_program, (*bump)[6] = g_bump;
     PortD3DView v;
     d3dn_passthrough(d);
@@ -289,15 +270,6 @@ static void after_state(NativeDraw *d)
     if (d->kind != 6) {
         port_d3d_view(&v);
         if (v.ready) {
-            ok &= pxc("stage program", 0, g_stage_program, v.stage_program);
-            for (i = 1; i < 4; i++)
-                for (j = 0; j < 6; j++)
-                    ok &= pxc("bump environment", i * 6 + j, g_bump[i][j], v.bump[i][j]);
-            if (++g_pxc_draws, !ok) g_pxc_differ++;
-            if (g_pxc_draws == g_pxc_next) {
-                port_log("d3d check: stages: %u draws compared, %u differ\n", g_pxc_draws, g_pxc_differ);
-                g_pxc_next = g_pxc_next < 1000000 ? g_pxc_next * 10 : g_pxc_next + 1000000;
-            }
             program = &v.stage_program;
             bump = v.bump;
         }

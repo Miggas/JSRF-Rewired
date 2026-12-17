@@ -16,7 +16,8 @@
    - vertex shaders, streams, indices, vertex constants and attributes (d3d_shader.cpp), the
      layout drawn since p200
    - pixel shaders, the stage program, the bump environment, the passthrough programs
-     (d3d_pixel.cpp) */
+     (d3d_pixel.cpp), drawn since p201
+   - the draws (d3d_draw.cpp) and the vertex constants' feed to the drawing path (p202) */
 #ifndef PORT_D3D_DEVICE_H
 #define PORT_D3D_DEVICE_H
 #include <xtl.h>

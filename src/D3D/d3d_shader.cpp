@@ -22,6 +22,8 @@ extern "C" {
 void * __stdcall GlobalAlloc(UINT flags, SIZE_T bytes);
 void * __stdcall LocalFree(void * p);
 float __cdecl port_screen_2d_x_for(DWORD width, DWORD height);   // host/screen.cpp
+void __cdecl port_d3d_constants_write(DWORD first, const void * data, DWORD n);   // host/d3d_constants.c
+DWORD __cdecl port_native_vertex_data(INT reg);                                  // host/d3d_native.c
 }
 
 using namespace PortD3D;
@@ -62,10 +64,14 @@ float    s_const[208][4];
 BOOL     s_noReserved;
 float    s_screenOffsetX, s_screenOffsetY;
 
+// Into the port's image and the drawing path's (the renderer sends a program only the constants
+// changed since it last ran, so an unchanged write isn't passed on)
 void SetConstants(DWORD row, const void * data, DWORD rows) {
 	if (row >= 208) return;
 	if (row + rows > 208) rows = 208 - row;
+	if (!memcmp(s_const[row], data, rows * 16)) return;
 	memcpy(s_const[row], data, rows * 16);
+	port_d3d_constants_write(row * 4, data, rows * 4);
 }
 
 void Attribute(INT reg, float a, float b, float c, float d) {
@@ -299,14 +305,16 @@ extern "C" void WINAPI D3DDevice_SetIndices(D3DIndexBuffer * pIndexBuffer, UINT 
 	s_indexBase = BaseVertexIndex;
 }
 
+// An attribute's value for the vertices that lack it; inside Begin/End a position (register -1)
+// adds a vertex of every input's current value (host/d3d_native.c)
 extern "C" void WINAPI D3DDevice_SetVertexData2f(INT Register, FLOAT a, FLOAT b) {
-	XDK_D3DDevice_SetVertexData2f(Register, a, b);
 	Attribute(Register, a, b, 0.0f, 1.0f);   // the GPU's reading of two components
+	port_native_vertex_data(Register);
 }
 
 extern "C" void WINAPI D3DDevice_SetVertexData4f(INT Register, FLOAT a, FLOAT b, FLOAT c, FLOAT d) {
-	XDK_D3DDevice_SetVertexData4f(Register, a, b, c, d);
 	Attribute(Register, a, b, c, d);
+	port_native_vertex_data(Register);
 }
 
 // A stage's texture coordinates: a vertex's own set, or generated (then the stage's own input, whose
@@ -347,6 +355,7 @@ void ShaderReset() {
 	memset(s_stream, 0, sizeof s_stream);
 	memset(s_const, 0, sizeof s_const);
 	for (int a = 0; a < 16; a++) s_const[192 + a][3] = 1.0f;   // as the GPU resets them
+	port_d3d_constants_write(0, s_const, 208 * 4);
 	FromFvf(&s_fvf, 0x002);
 	s_shader = &s_fvf;
 	s_programStart = 0;

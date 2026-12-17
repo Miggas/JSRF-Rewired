@@ -250,7 +250,7 @@ void d3dn_vertex(void *dev, NativeDraw *d)
     /* the vertex arrays: attribute i is the shader's slot g_SlotMapping[i] */
     d->layout = 0;
     d->has_off = 0;
-    if (have && kind >= 1 && kind <= 4 && !(D3D__DirtyFlags & DIRTY_DIRECT_INPUT)) {
+    if (have && kind >= 1 && kind <= 4) {   /* the game sets no direct input (SetVertexShaderInput) */
         const uint8_t *map = v->mapping + (flags & VSHF_PROGRAM);
         uint32_t ib = kind == 4 ? v->index_base : 0;
         d->layout = kind >= 3 ? 2 : 1;

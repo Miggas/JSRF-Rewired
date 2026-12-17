@@ -1,13 +1,10 @@
 /* port/host/d3d_constants.c -- the vertex constants and the attributes' current values, as the game
    has set them.
 
-   The library hands each write here as it sends it (port_native_constants): SetVertexShaderConstant
-   and ShadowVertexShaderState, the fixed-function table SetShaderConstantMode loads, the
-   passthrough program's c[0] and c[1] and the viewport's c[58] and c[59] (vshader.cpp, state.cpp),
-   and SetVertexData2f/4f and the texture coordinate stomp of SetTextureState_TexCoordIndex for the
-   attributes (draw.cpp, state.cpp, and SetVertexShader's defaults for the colours a fixed-function
-   shader's vertices lack, vshader.cpp). Dwords 0-767 are the 192 constants, 768-831 the 16
-   attributes.
+   The port's Direct3D hands each write here (port_d3d_constants_write, src/D3D/d3d_shader.cpp):
+   the game's constants and attribute values, and Direct3D's own, worked out at the draw that reads
+   them. The library's writes (port_native_constants, its hooks) are let go since p202. Dwords
+   0-767 are the 192 constants, 768-831 the 16 attributes.
 
    A draw is made within its call (d3d_native.c), so each write goes straight into the image the
    draws read, with a generation per constant: the renderer sends a program only the constants
@@ -31,6 +28,11 @@ int d3dn_constants_init(void)
 }
 
 void __cdecl port_native_constants(uint32_t first, const void *data, uint32_t n)
+{
+    (void)first; (void)data; (void)n;        /* the library's: the port's are used (below) */
+}
+
+void __cdecl port_d3d_constants_write(uint32_t first, const void *data, uint32_t n)
 {
     const uint32_t *w = (const uint32_t *)data;
     uint32_t i;

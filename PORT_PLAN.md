@@ -1345,3 +1345,14 @@ Changes inside `port/jet2/` (all marked `// port:`):
   uses all of them for every draw but the swap's copy; the pixel shader's presence and spec/fog are
   checked in the device check, the stage program and bump environment against the library's after
   its flush ("d3d check: stages: ...").
+- (2026-12-17) p201's run: device, vertices and stages 0 of 1,000,000; the port's passthrough
+  programs drawn without a difference seen.
+- (2026-12-17) p202, 5.5's first part: the draws are the port's (`src/D3D/d3d_draw.cpp`:
+  DrawVertices, DrawIndexedVertices, the two UP draws, Begin/End; SetVertexData2f/4f give the
+  bracket's vertices), each handed to the drawing path at once, without the library's state flush;
+  the vertex constants and attribute values reach the drawing path from the port
+  (`port_d3d_constants_write`, an unchanged write not passed on), the library's
+  `port_native_constants` a no-op. With no flush per draw the library's stage program and bump
+  environment are left stale between swaps, so the stages check is gone (p201: 0 differences); the
+  swap's copy still flushes and draws with the library's own. `D3D__DirtyFlags`' direct-input bit
+  is no longer read (nothing clears the flags now; the game sets no direct input).
