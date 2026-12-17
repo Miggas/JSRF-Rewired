@@ -5465,12 +5465,13 @@ static void see_learn(const RdState *st, uint32_t n_idx)
  * then on (asked again after 30 s), one that drew none 3 times running is
  * drawn whole for 1.5 s, then asked again (a pane can come into sight).
  * v314a: glass when at least a quarter of it is see-through, or (p204) when
- * its see-through part is a pane's size whatever the rest.
+ * its see-through part is a pane's size whatever the rest; (p207) a kind
+ * found to be glass is never asked again.
  * RECOMP_SEETHRU_LEARN=0 splits them all, as v313v. */
 #define SEEL_N    4096
 #define SEEQ_N    256
 #define SEEQ_FR   64                      /* new questions a frame, at most */
-typedef struct { uint32_t sig, until; uint8_t state, zeros; } SeeLearn;  /* state: 0 ?, 1 see, 2 solid, 3 asked */
+typedef struct { uint32_t sig, until; uint8_t state, zeros; } SeeLearn;  /* state: 0 ?, 1 see, 2 solid, 3 asked, 4 glass for good (p207) */
 static SeeLearn s_seel[SEEL_N];
 static uint32_t s_seeq_id[SEEQ_N], s_seeq_id2[SEEQ_N], s_seeq_slot[SEEQ_N], s_seeq_fr[SEEQ_N];
 static uint32_t s_seeq_head, s_seeq_tail, s_seeq_asked;
@@ -5533,7 +5534,7 @@ static int see_learn_use(const RdState *st, uint32_t n_idx)
     if ((e->state == 1 || e->state == 2) && (int32_t)(s_see_fr - e->until) >= 0)
         e->state = 0;                      /* time to ask again */
     if (e->state == 2) { s_seel_c_whole++; return 0; }
-    if (e->state == 1) { s_seel_c_see++; return 1; }
+    if (e->state == 1 || e->state == 4) { s_seel_c_see++; return 1; }
     if (e->state == 0 && s_seeq_asked < SEEQ_FR && s_seeq_head - s_seeq_tail < SEEQ_N) {
         uint32_t k = s_seeq_head++ % SEEQ_N;
         s_seeq_slot[k] = (uint32_t)(e - s_seel);
@@ -5591,7 +5592,12 @@ static void see_learn_frame(void)
             }
         }
         if (e->state == 3) {
-            if (v) { e->state = 1; e->zeros = 0; e->until = s_see_fr + 1800u; }
+            /* p207: glass once, glass for good. Asked again, a window seen at
+             * another angle (most of the draw its solid frame and walls, little
+             * of the pane in view) came out solid and was drawn whole for 90
+             * frames, then split while asked: it blinked between hiding and
+             * showing what is behind it, on and off as the view changed. */
+            if (v) { e->state = 4; e->zeros = 0; }
             else if (++e->zeros >= 3) { e->state = 2; e->zeros = 0; e->until = s_see_fr + 90u; }
             else e->state = 0;
         }
@@ -5604,7 +5610,7 @@ static void see_learn_frame(void)
                 const SeeDbg *g = &s_seeq_dbg[k];
                 fprintf(stderr, "[SEEDBG] frame %u kind %08X: see-through %u, solid %u -> %s\n",
                         s_see_fr, e->sig, raw, v2,
-                        e->state == 1 ? "glass" : e->state == 2 ? "solid (whole for 90 frames)" : "asked again");
+                        e->state == 4 ? "glass" : e->state == 2 ? "solid (whole for 90 frames)" : "asked again");
                 fprintf(stderr, "[SEEDBG]   tex %08X %ux%u fmt %02X (+%u more), %u indices, blend %04X/%04X, alpha %04X ref %u, stencil %u, depth writes %u, band %u, surface %08X\n",
                         g->tex, g->w, g->h, g->fmt, g->nst, g->n, g->sf, g->df, g->af, g->ar, g->sten, g->dmask, g->bgf, g->surf);
             }

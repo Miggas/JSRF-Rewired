@@ -1393,3 +1393,10 @@ Changes inside `port/jet2/` (all marked `// port:`):
   format, other stages, index count, blend, alpha test, stencil, depth writes, band, surface);
   `RECOMP_SEEDBG_SPLIT=kind,kind` (hex) always splits those kinds, to test which one shows the
   glass right.
+- (2026-12-17) p206's runs: the sky (9526A5ED: untextured, 765 indices, band 1) and stage 1's backdrop
+  layer (49056FF9) forced split: still blinks, so not them. The shop window is 23EBF7E8 (a 512x512
+  texture, 678 indices, 1-2 million samples): judged glass at one view (99k see-through of 446k, the
+  p204 rule), solid at others when asked again after 30 s (2-5k see-through of 1.2-1.9 million),
+  and so whole for 90 frames, split while asked: the blink, coming and going with the view.
+- (2026-12-17) p207: a kind found to be glass stays glass, never asked again (render.c, state 4).
+  Until a window has once been seen well enough to be judged glass it can still be judged solid.
