@@ -16,5 +16,16 @@ void    WINAPI XDK_D3DDevice_SetRenderTarget(struct D3DSurface *pRenderTarget, s
 void    WINAPI XDK_D3DDevice_SetRenderState_MultiSampleMode(DWORD Value);
 void    WINAPI XDK_D3DDevice_SetRenderState_MultiSampleRenderTargetMode(DWORD Value);
 void    WINAPI XDK_D3DDevice_SetTexture(DWORD Stage, struct D3DBaseTexture *pTexture);
+HRESULT WINAPI XDK_D3DDevice_CreateVertexShader(const DWORD *pDeclaration, const DWORD *pFunction, DWORD *pHandle, DWORD Usage);
+void    WINAPI XDK_D3DDevice_DeleteVertexShader(DWORD Handle);
+void    WINAPI XDK_D3DDevice_SetVertexShader(DWORD Handle);
+void    WINAPI XDK_D3DDevice_SetVertexShaderConstant(INT Register, const void *pConstantData, DWORD ConstantCount);
+void    WINAPI XDK_D3DDevice_SetShaderConstantMode(DWORD Mode);
+void    WINAPI XDK_D3DDevice_SetStreamSource(UINT StreamNumber, struct D3DResource *pStreamData, UINT Stride);
+void    WINAPI XDK_D3DDevice_SetIndices(struct D3DIndexBuffer *pIndexData, UINT BaseVertexIndex);
+void    WINAPI XDK_D3DDevice_SetVertexData2f(INT Register, FLOAT a, FLOAT b);
+void    WINAPI XDK_D3DDevice_SetVertexData4f(INT Register, FLOAT a, FLOAT b, FLOAT c, FLOAT d);
+void    WINAPI XDK_D3DDevice_SetTextureState_TexCoordIndex(DWORD Stage, DWORD Value);
+void    WINAPI XDK_D3DDevice_SetScreenSpaceOffset(float x, float y);
 }
 #endif

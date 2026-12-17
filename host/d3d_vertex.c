@@ -105,6 +105,76 @@ uint32_t d3dn_ff_need(const PortFF *ff)
     return need;
 }
 
+/* ---- step 5.4's check: what the port's Direct3D gives for a draw's vertices (src/D3D/d3d_shader.cpp,
+   port_d3d_vertex_view) against the library's, after its state flush; the library's is still the one
+   drawn ---- */
+static uint32_t g_vxc_draws, g_vxc_differ, g_vxc_next = 1000;
+
+static int vxc_first(const char *what, uint32_t n)
+{
+    static const char *seen[48];
+    static uint32_t seen_n[48];
+    static int count;
+    int i;
+    for (i = 0; i < count; i++)
+        if (seen[i] == what && seen_n[i] == n) return 0;
+    if (count >= 40) return 0;
+    seen[count] = what;
+    seen_n[count++] = n;
+    return 1;
+}
+
+static int vxc(const char *what, uint32_t n, uint32_t lib, uint32_t own, uint32_t kind)
+{
+    if (lib == own) return 1;
+    if (vxc_first(what, n))
+        port_log("d3d check: vertices: %s[%u]: library 0x%x, port 0x%x (draw %u, kind %u)\n", what, n, lib, own,
+                 g_vxc_draws + 1, kind);
+    return 0;
+}
+
+void d3dn_vertex_check(void *dev, const NativeDraw *d)
+{
+    PortD3DVertexView v;
+    const void *vsh = DEV_PTR(dev, DEV_VSHADER);
+    const uint8_t *map = port_d3d_slot_mapping();
+    const Stream *strm = (const Stream *)port_d3d_streams();
+    const uint32_t *lc = (const uint32_t *)d3dn_constants(NULL), *pc;
+    uint32_t i, j, flags, ok = 1;
+    port_d3d_vertex_view(&v);
+    if (!v.ready || !vsh)
+        return;
+    flags = VSH_FLAGS(vsh);
+    ok &= vxc("shader flags", 0, flags, v.flags, d->kind);
+    ok &= vxc("texture coordinate sizes", 0, *(const uint32_t *)((const uint8_t *)vsh + 16), v.dimensionality, d->kind);
+    for (i = 0; i < 16; i++)
+        for (j = 0; j < 3; j++)
+            ok &= vxc(j == 0 ? "slot stream" : j == 1 ? "slot offset" : "slot size and type", i, VSH_SLOT(vsh, i)[j],
+                      v.slot[i][j], d->kind);
+    for (i = 0; i < 32; i++)
+        ok &= vxc("slot mapping", i, map[i], v.mapping[i], d->kind);
+    for (i = 0; i < 16; i++) {
+        ok &= vxc("stream stride", i, strm[i].stride, v.stream[i].stride, d->kind);
+        ok &= vxc("stream buffer", i, (uint32_t)(uintptr_t)strm[i].vb, (uint32_t)(uintptr_t)v.stream[i].vb, d->kind);
+    }
+    ok &= vxc("index base", 0, DEV_U32(dev, DEV_INDEXBASE), v.index_base, d->kind);
+    if (flags & VSHF_PROGRAM) {
+        const uint32_t *ls = (const uint32_t *)((uint8_t *)dev + DEV_VSSLOTS);
+        ok &= vxc("program start", 0, DEV_U32(dev, DEV_VSSTART), v.program_start, d->kind);
+        for (i = 0; i < VSH_SLOTS * 4; i++)
+            ok &= vxc("program word", i, ls[i], v.program[i / 4][i % 4], d->kind);
+    }
+    pc = (const uint32_t *)v.constants;
+    for (i = 0; i < 208 * 4; i++)
+        ok &= vxc(i < 192 * 4 ? "constant word" : "attribute word", i < 192 * 4 ? i : i - 192 * 4, lc[i], pc[i], d->kind);
+    g_vxc_draws++;
+    if (!ok) g_vxc_differ++;
+    if (g_vxc_draws == g_vxc_next) {
+        port_log("d3d check: vertices: %u draws compared, %u differ\n", g_vxc_draws, g_vxc_differ);
+        g_vxc_next = g_vxc_next < 1000000 ? g_vxc_next * 10 : g_vxc_next + 1000000;
+    }
+}
+
 void d3dn_vertex(void *dev, NativeDraw *d)
 {
     const uint32_t *rs = D3D__RenderState;

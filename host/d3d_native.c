@@ -222,9 +222,12 @@ void __cdecl port_native_bump_env(uint32_t unit, uint32_t first, const uint32_t 
 }
 
 /* The call's draw, with the device's state as it is now */
+static void *g_draw_dev;   /* the device of the draw being made (the step 5.4 check) */
+
 static NativeDraw *record(void *dev, uint32_t kind, uint32_t prim, uint32_t count, uint32_t start)
 {
     NativeDraw *d = &g_draw;
+    g_draw_dev = dev;
     g_draws++;
     d->kind = kind;
     d->data = NULL;
@@ -258,6 +261,7 @@ static void after_state(NativeDraw *d)
 {
     uint32_t i;
     d3dn_passthrough(d);
+    d3dn_vertex_check(g_draw_dev, d);
     d->st.rc.stage_program = g_stage_program;
     for (i = 0; i < 4; i++) {
         memcpy(d->st.rc.bump_mat[i], g_bump[i], 16);

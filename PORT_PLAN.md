@@ -1298,3 +1298,19 @@ Changes inside `port/jet2/` (all marked `// port:`):
   surface and lock of the title, menus, a stage and a cutscene), no difference logged.
 - (2026-12-17) p197: resources are the port's alone (the library's calls in d3d_resource.cpp gone;
   its functions still built under XDK_ names until the library goes, for its own internal use).
+- (2026-12-17) p197's run: as before; device check 0 of 1,000,000.
+- (2026-12-17) p198, 5.4's first part: `src/D3D/d3d_shader.cpp` keeps the vertex shaders (the
+  port's own objects, each holding the library's handle while it is built: declarations parsed
+  into 16 slots, FVF codes, programs and declared constants), SetVertexShader (a program loaded at
+  0 with its constants), SetVertexShaderConstant (+96), SetShaderConstantMode (fixed function's
+  c[60]-c[62]), SetStreamSource, SetIndices, SetVertexData2f/4f, SetTextureState_TexCoordIndex
+  (slot mapping and the (0,0,0,1) reset of a generated stage's input), SetScreenSpaceOffset, and
+  a new device's set-up as the library makes it (ShaderReset). Direct3D's own constants are worked
+  out at the draw from the state they depend on, not refreshed at every change as the library
+  does: the viewport's c[58]/c[59] (c[59] alone for fixed function) and the passthrough program's
+  c[0]/c[1] (with the port's 2D centring). `port_d3d_vertex_view` gives the flags,
+  dimensionality, slots, mapping, streams, index base, program memory and start, and the 208 rows
+  of constants and attributes; `d3dn_vertex_check` (host/d3d_vertex.c, after the library's state
+  flush) compares them all with the library's at every draw: "d3d check: vertices: ...". The
+  library's still drawn; the pixel shaders, the passthrough programs' choice, the stage program
+  and bump environment come next (5.4's second part).

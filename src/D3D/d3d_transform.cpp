@@ -78,6 +78,7 @@ void KeepTarget(D3DSurface * target, D3DSurface * depth) {
 		mode = D3D__RenderState[D3DRS_MULTISAMPLERENDERTARGETMODE];
 		d.superSampleX = d.superSampleY = 1.0f;
 	}
+	d.multisampling = mode != MULTISAMPLEMODE_1X;
 	if (mode != MULTISAMPLEMODE_1X) {   // the GPU's multisampling scales x (and for 4x, y) itself
 		d.superSampleX *= 0.5f;
 		if (mode == MULTISAMPLEMODE_4X) d.superSampleY *= 0.5f;
@@ -133,6 +134,7 @@ extern "C" HRESULT WINAPI Direct3D_CreateDevice(UINT Adapter, DWORD DeviceType, 
 	d.wFar = 1.0f;
 	d.depthScale = 16777215.0f;
 	KeepBuffers(pp);
+	ShaderReset();
 	d.created = TRUE;
 	return hr;
 }

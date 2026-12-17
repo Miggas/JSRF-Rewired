@@ -120,6 +120,7 @@ uint32_t d3dn_gpu_va(uint32_t data);
 /* d3d_vertex.c */
 int  d3dn_vertex_init(void);
 void d3dn_vertex(void *dev, NativeDraw *d);
+void d3dn_vertex_check(void *dev, const NativeDraw *d);   /* step 5.4: the port's against the library's */
 const uint32_t (*d3dn_program(const NativeDraw *d, uint32_t *gen))[4];
 uint32_t d3dn_ff_need(const PortFF *ff);
 void d3dn_passthrough(NativeDraw *d);              /* the game's thread, after SetStateVB */

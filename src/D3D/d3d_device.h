@@ -12,7 +12,8 @@
    - the textures per stage, the scissors; what the drawing path reads of the device
      (port_d3d_view, d3d_texture.cpp), drawn since p195
    - resources: textures, surfaces, vertex and index buffers, their headers, levels, locks and
-     reference counts, contiguous memory (d3d_resource.cpp) */
+     reference counts, contiguous memory (d3d_resource.cpp), alone since p197
+   - vertex shaders, streams, indices, vertex constants and attributes (d3d_shader.cpp) */
 #ifndef PORT_D3D_DEVICE_H
 #define PORT_D3D_DEVICE_H
 #include <xtl.h>
@@ -50,7 +51,10 @@ struct Device {
 	D3DRECT      scissor[8];
 	D3DBaseTexture * texture[4];
 	DWORD        multiSampleType;       // the presentation's (none: 0x11)
+	BOOL         multisampling;         // the render target is drawn multisampled
 };
+
+void ShaderReset();   // d3d_shader.cpp: a new device's shader state
 
 extern Device g_device;
 

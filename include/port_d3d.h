@@ -22,9 +22,31 @@ typedef struct PortD3DView {
     uint32_t shader_spec_fog;          /* the pixel shader uses the specular/fog stage */
 } PortD3DView;
 
+/* A stream (SetStreamSource): as the library's, which the drawing path still reads until 5.4 is
+   switched over */
+typedef struct PortD3DStream { uint32_t stride, offset; const void *vb; } PortD3DStream;
+
+/* What the drawing path reads for a draw's vertices (src/D3D/d3d_shader.cpp) */
+typedef struct PortD3DVertexView {
+    uint32_t ready;
+    uint32_t flags;                    /* the vertex shader's: program, passthrough, colours */
+    uint32_t dimensionality;           /* fixed function: texture coordinates' sizes, a byte each */
+    uint32_t slot[16][3];              /* stream, offset in a vertex, the GPU's size-and-type */
+    uint8_t  mapping[32];              /* input i reads slot mapping[i] (fixed function, programs) */
+    PortD3DStream stream[16];
+    uint32_t index_base;
+    const uint32_t (*program)[4];      /* the GPU's program memory, 136 instructions */
+    uint32_t program_start;
+    const float (*constants)[4];       /* 192 constants, then the 16 attributes' values */
+} PortD3DVertexView;
+
 #ifdef __cplusplus
-extern "C"
+extern "C" {
 #endif
-void __cdecl port_d3d_view(PortD3DView *v);   /* src/D3D/d3d_texture.cpp */
+void __cdecl port_d3d_view(PortD3DView *v);               /* src/D3D/d3d_texture.cpp */
+void __cdecl port_d3d_vertex_view(PortD3DVertexView *v);  /* src/D3D/d3d_shader.cpp */
+#ifdef __cplusplus
+}
+#endif
 
 #endif

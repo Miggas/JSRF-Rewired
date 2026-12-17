@@ -39,4 +39,15 @@
 #define D3DVertexBuffer_Lock                           XDK_D3DVertexBuffer_Lock
 #define D3D_AllocContiguousMemory                      XDK_D3D_AllocContiguousMemory
 #define D3D_FreeContiguousMemory                       XDK_D3D_FreeContiguousMemory
+#define D3DDevice_CreateVertexShader                   XDK_D3DDevice_CreateVertexShader
+#define D3DDevice_DeleteVertexShader                   XDK_D3DDevice_DeleteVertexShader
+#define D3DDevice_SetVertexShader                      XDK_D3DDevice_SetVertexShader
+#define D3DDevice_SetVertexShaderConstant              XDK_D3DDevice_SetVertexShaderConstant
+#define D3DDevice_SetShaderConstantMode                XDK_D3DDevice_SetShaderConstantMode
+#define D3DDevice_SetStreamSource                      XDK_D3DDevice_SetStreamSource
+#define D3DDevice_SetIndices                           XDK_D3DDevice_SetIndices
+#define D3DDevice_SetVertexData2f                      XDK_D3DDevice_SetVertexData2f
+#define D3DDevice_SetVertexData4f                      XDK_D3DDevice_SetVertexData4f
+#define D3DDevice_SetTextureState_TexCoordIndex        XDK_D3DDevice_SetTextureState_TexCoordIndex
+#define D3DDevice_SetScreenSpaceOffset                 XDK_D3DDevice_SetScreenSpaceOffset
 #endif
