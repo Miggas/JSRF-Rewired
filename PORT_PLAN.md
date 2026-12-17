@@ -1280,3 +1280,17 @@ Changes inside `port/jet2/` (all marked `// port:`):
   "swap copy", draw kind 6), which keeps the library's until the port's Swap (5.5). The library's
   view is still read and checked against the port's at every other call; the pixel shader fields
   stay the library's (5.4).
+- (2026-12-17) p195's run: "d3d check: device: 1000000 calls compared, 0 differ"; looks as before.
+- (2026-12-17) p196, 5.3: resources are the port's, `src/D3D/d3d_resource.cpp`: CreateTexture,
+  CreateVolumeTexture, CreateImageSurface, CreateVertexBuffer, CreateIndexBuffer,
+  D3DTexture_GetSurfaceLevel, XGSetSurfaceHeader / VertexBuffer / IndexBuffer, D3DResource_Register,
+  GetType, AddRef, Release (the device's own references in Common bits 19-22 respected, as the
+  library still sets them), D3DSurface_GetDesc, D3DTexture_GetLevelDesc, the three LockRect/LockBox,
+  D3DVertexBuffer_Lock, D3D_Alloc/FreeContiguousMemory. The port's own format table, Format/Size
+  encoding, level layout and descriptions. Headers come from GlobalAlloc and memory from the
+  kernel's contiguous allocator, as the library's, so either can free what the other made while
+  both are built. Checked per call (`d3d_check.cpp`): a creation is first made by the library,
+  compared (Common, Format, Size, Data and Parent for a level surface) and released, then made by
+  the port (one allocation at a time: memory is short); locks and descriptions are compared with the
+  library's on the same resource; on a difference the library's result is used and logged ("d3d
+  check: resources: ..."), with "N calls compared, M differ".

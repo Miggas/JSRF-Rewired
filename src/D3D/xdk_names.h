@@ -18,4 +18,25 @@
 #define D3DDevice_SetRenderState_MultiSampleRenderTargetMode XDK_D3DDevice_SetRenderState_MultiSampleRenderTargetMode
 #define D3DDevice_SetTexture                          XDK_D3DDevice_SetTexture
 #define D3DDevice_GetTexture2                         XDK_D3DDevice_GetTexture2
+#define D3DDevice_CreateTexture                        XDK_D3DDevice_CreateTexture
+#define D3DDevice_CreateVolumeTexture                  XDK_D3DDevice_CreateVolumeTexture
+#define D3DDevice_CreateImageSurface                   XDK_D3DDevice_CreateImageSurface
+#define D3DDevice_CreateVertexBuffer                   XDK_D3DDevice_CreateVertexBuffer
+#define D3DDevice_CreateIndexBuffer                    XDK_D3DDevice_CreateIndexBuffer
+#define D3DTexture_GetSurfaceLevel                     XDK_D3DTexture_GetSurfaceLevel
+#define XGSetSurfaceHeader                             XDK_XGSetSurfaceHeader
+#define XGSetVertexBufferHeader                        XDK_XGSetVertexBufferHeader
+#define XGSetIndexBufferHeader                         XDK_XGSetIndexBufferHeader
+#define D3DResource_Register                           XDK_D3DResource_Register
+#define D3DResource_GetType                            XDK_D3DResource_GetType
+#define D3DResource_AddRef                             XDK_D3DResource_AddRef
+#define D3DResource_Release                            XDK_D3DResource_Release
+#define D3DSurface_GetDesc                             XDK_D3DSurface_GetDesc
+#define D3DTexture_GetLevelDesc                        XDK_D3DTexture_GetLevelDesc
+#define D3DTexture_LockRect                            XDK_D3DTexture_LockRect
+#define D3DSurface_LockRect                            XDK_D3DSurface_LockRect
+#define D3DVolumeTexture_LockBox                       XDK_D3DVolumeTexture_LockBox
+#define D3DVertexBuffer_Lock                           XDK_D3DVertexBuffer_Lock
+#define D3D_AllocContiguousMemory                      XDK_D3D_AllocContiguousMemory
+#define D3D_FreeContiguousMemory                       XDK_D3D_FreeContiguousMemory
 #endif

@@ -100,6 +100,7 @@ void KeepBuffers(const D3DPRESENT_PARAMETERS * pp) {
 	Device & d = g_device;
 	D3DSurface * s = NULL;
 	DWORD type = pp->MultiSampleType ? pp->MultiSampleType : 0x11;   // none: 1 x 1
+	d.multiSampleType = type;
 	d.antiAliasX = (float)((type >> 4) & 0xF);
 	d.antiAliasY = (float)(type & 0xF);
 	D3DDevice_GetBackBuffer(-1, 0, &s);

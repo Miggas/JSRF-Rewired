@@ -10,7 +10,9 @@
    - transforms, viewport, material and lights, the render target's bookkeeping (d3d_transform.cpp)
    - the fixed-function vertex state worked out from them (d3d_ff.cpp), drawn since p193
    - the textures per stage, the scissors; what the drawing path reads of the device
-     (port_d3d_view, d3d_texture.cpp) */
+     (port_d3d_view, d3d_texture.cpp), drawn since p195
+   - resources: textures, surfaces, vertex and index buffers, their headers, levels, locks and
+     reference counts, contiguous memory (d3d_resource.cpp) */
 #ifndef PORT_D3D_DEVICE_H
 #define PORT_D3D_DEVICE_H
 #include <xtl.h>
@@ -47,9 +49,15 @@ struct Device {
 	BOOL         scissorExclusive;      // are drawn
 	D3DRECT      scissor[8];
 	D3DBaseTexture * texture[4];
+	DWORD        multiSampleType;       // the presentation's (none: 0x11)
 };
 
 extern Device g_device;
+
+// The step 5 checks on the port's side: a difference with the library, logged the first time for
+// each kind (what) and counted; Checked counts a call compared
+void Differ(const char * what, DWORD library, DWORD port);
+void Checked(const char * group);
 
 // A surface's or texture's top level: its size from the header (Size for a linear one, the
 // powers of two in Format for a swizzled one)
