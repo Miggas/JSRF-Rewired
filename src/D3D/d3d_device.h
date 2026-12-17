@@ -1,0 +1,54 @@
+/* port/src/D3D/d3d_device.h -- the port's own Direct3D 8 (Xbox): the device, as the port keeps it.
+
+   Step 5 of the plan replaces the Xbox's Direct3D library (Jet2's src/XDK/D3D, built as it is) with
+   the port's own, in stages. Each stage takes over a group of the game's calls: the port's function
+   keeps its own state and, until the library is gone, also hands the call to the library (built
+   with its exported names prefixed XDK_, xdk_names.h), which still draws. Each stage is checked at
+   every draw against the library before the drawing path uses it.
+
+   Taken over so far:
+   - transforms, viewport, material and lights, the render target's bookkeeping (d3d_transform.cpp)
+   - the fixed-function vertex state worked out from them (d3d_ff.cpp) */
+#ifndef PORT_D3D_DEVICE_H
+#define PORT_D3D_DEVICE_H
+#include <xtl.h>
+#include "xdk_calls.h"
+
+namespace PortD3D {
+
+struct Light {
+	D3DLIGHT8 light;
+	D3DVECTOR toward;      // the direction toward the light, of unit length (not a point light)
+	BOOL      set;
+	Light *   next;        // the enabled lights, the most recently enabled first
+};
+
+struct Device {
+	BOOL         created;
+	D3DMATRIX    transform[D3DTS_MAX];
+	float        wNear, wFar;           // from the projection: the w range, for w-buffering
+	D3DMATERIAL8 material;
+	Light *      lights;
+	DWORD        lightCount;
+	Light *      enabled;
+	D3DVIEWPORT8 viewport;              // clipped to the render target
+	// the render target and depth buffer
+	D3DSurface * target;
+	D3DSurface * depth;
+	D3DSurface * backBuffer;            // what the game renders to (frame buffer 0)
+	DWORD        frontWidth, frontHeight;   // the shown buffer, after any anti-aliasing filter
+	float        antiAliasX, antiAliasY;    // the back buffer's size over the shown one's
+	float        superSampleX, superSampleY;  // the render target's, as drawn
+	float        depthScale;            // the depth buffer's largest value
+};
+
+extern Device g_device;
+
+// A surface's or texture's top level: its size from the header (Size for a linear one, the
+// powers of two in Format for a swizzled one)
+DWORD Width(const D3DPixelContainer * p);
+DWORD Height(const D3DPixelContainer * p);
+
+} // namespace PortD3D
+
+#endif

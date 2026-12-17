@@ -4,12 +4,101 @@
    for fixed function the matrices, texture coordinates and lights (port_d3d_ff, XDK/D3D/lazy.cpp).
    Checked against the decoded GPU commands at 200,000 draws (p50-p59) before it was used. */
 #include <stdlib.h>
+#include <math.h>
 #include "d3d_native.h"
 
 void *__cdecl port_d3d_streams(void);              /* D3D::g_Stream[16] (draw.cpp) */
 uint8_t *__cdecl port_d3d_slot_mapping(void);      /* g_SlotMapping[32] */
 
 enum { RS_FOGTABLEMODE = 83, RS_FOGSTART, RS_FOGEND, RS_FOGDENSITY };
+
+/* ---- step 5's check: the port's own fixed-function state (src/D3D/d3d_ff.cpp) against the
+   library's, at every fixed-function draw; the library's is still the one drawn ---- */
+void __cdecl port_ff_build(PortFF *o, uint32_t vs_flags, uint32_t vs_dimensions);
+
+static uint32_t g_ffc_draws, g_ffc_differ, g_ffc_logged, g_ffc_next = 1000;
+
+/* the values of one array agree within a part in 500 of the array's largest (the library's square
+   roots and reciprocals are approximations) */
+static int ffc_same(const char *what, int n, const float *lib, const float *own, int count)
+{
+    float big = 1e-6f, tol;
+    int i;
+    for (i = 0; i < count; i++) {
+        if (fabsf(lib[i]) > big) big = fabsf(lib[i]);
+        if (fabsf(own[i]) > big) big = fabsf(own[i]);
+    }
+    tol = big * 2e-3f;
+    for (i = 0; i < count; i++)
+        if (!(fabsf(lib[i] - own[i]) <= tol)) {
+            if (g_ffc_logged < 12) {
+                g_ffc_logged++;
+                port_log("d3d check: fixed function: %s[%d] element %d: library %g, port %g\n", what, n, i,
+                         (double)lib[i], (double)own[i]);
+            }
+            return 0;
+        }
+    return 1;
+}
+
+static int ffc_word(const char *what, int n, uint32_t lib, uint32_t own)
+{
+    if (lib == own) return 1;
+    if (g_ffc_logged < 12) {
+        g_ffc_logged++;
+        port_log("d3d check: fixed function: %s[%d]: library 0x%x, port 0x%x\n", what, n, lib, own);
+    }
+    return 0;
+}
+
+static void ff_check(const PortFF *lib, uint32_t vs_flags, uint32_t vs_dim)
+{
+    static PortFF own;
+    int ok = 1, i, n;
+    memset(&own, 0, sizeof own);
+    port_ff_build(&own, vs_flags, vs_dim);
+    ok &= ffc_word("skin", 0, lib->skin, own.skin);
+    ok &= ffc_word("matrices", 0, lib->matrices, own.matrices);
+    ok &= ffc_word("inverse", 0, lib->inverse, own.inverse);
+    if (lib->matrices && lib->skin == own.skin) {
+        for (i = 0; i < (lib->skin ? 4 : 1); i++) ok &= ffc_same("model-view", i, lib->mv[i], own.mv[i], 16);
+        ok &= ffc_same("composite", 0, lib->composite, own.composite, 16);
+        if (lib->inverse == 1 && own.inverse == 1) ok &= ffc_same("inverse model-view", 0, lib->inv_mv0, own.inv_mv0, 12);
+    }
+    for (i = 0; i < 4; i++) {
+        ok &= ffc_word("texgen", i, lib->texgen[i][0], own.texgen[i][0]);
+        ok &= ffc_word("texture matrix on", i, lib->texmat_on[i], own.texmat_on[i]);
+        if (lib->texmat_on[i] == 1 && own.texmat_on[i] == 1) ok &= ffc_same("texture matrix", i, lib->texmat[i], own.texmat[i], 16);
+    }
+    ok &= ffc_word("lighting", 0, lib->lighting, own.lighting);
+    if (lib->lighting && own.lighting) {
+        ok &= ffc_word("colour material", 0, lib->color_material, own.color_material);
+        ok &= ffc_word("lights", 0, lib->nlights, own.nlights);
+        ok &= ffc_word("light kinds", 0, lib->enable_mask, own.enable_mask);
+        ok &= ffc_same("scene ambient", 0, lib->scene_ambient, own.scene_ambient, 3);
+        ok &= ffc_same("emission", 0, lib->emission, own.emission, 3);
+        ok &= ffc_same("material alpha", 0, &lib->mat_alpha, &own.mat_alpha, 1);
+        for (n = 0; n < (int)lib->nlights && n < (int)own.nlights; n++) {
+            ok &= ffc_same("light ambient", n, lib->l_amb[n], own.l_amb[n], 3);
+            ok &= ffc_same("light diffuse", n, lib->l_dif[n], own.l_dif[n], 3);
+            ok &= ffc_same("light specular", n, lib->l_spc[n], own.l_spc[n], 3);
+            if (((lib->enable_mask >> (n * 2)) & 3) == 1) {
+                ok &= ffc_same("light direction", n, lib->l_dir[n], own.l_dir[n], 3);
+                ok &= ffc_same("light half vector", n, lib->l_half[n], own.l_half[n], 3);
+            } else {
+                ok &= ffc_same("light position", n, lib->l_pos[n], own.l_pos[n], 3);
+                ok &= ffc_same("light range", n, &lib->l_range[n], &own.l_range[n], 1);
+                ok &= ffc_same("light attenuation", n, lib->l_att[n], own.l_att[n], 3);
+            }
+        }
+    }
+    g_ffc_draws++;
+    if (!ok) g_ffc_differ++;
+    if (g_ffc_draws == g_ffc_next) {
+        port_log("d3d check: fixed function: %u draws compared, %u differ\n", g_ffc_draws, g_ffc_differ);
+        g_ffc_next = g_ffc_next < 1000000 ? g_ffc_next * 10 : g_ffc_next + 1000000;
+    }
+}
 
 /* The programs, packed as the renderer takes them, by content: a draw names its entry. The game
    uses a few dozen; an entry is only ever replaced by a program not seen before. */
@@ -117,8 +206,10 @@ void d3dn_vertex(void *dev, NativeDraw *d)
     if (d->mode == RD_VS_PROGRAM)
         d->prog = program_entry((const uint32_t (*)[4])((uint8_t *)dev + DEV_VSSLOTS),
                                 DEV_U32(dev, DEV_VSSTART), d);
-    else if (d->mode == RD_VS_FF)
+    else if (d->mode == RD_VS_FF) {
         port_d3d_ff(&d->ff);
+        ff_check(&d->ff, flags, vsh ? *(const uint32_t *)((const uint8_t *)vsh + 16) : 0);
+    }
 
     /* the vertex arrays: attribute i is the shader's slot g_SlotMapping[i] */
     d->layout = 0;

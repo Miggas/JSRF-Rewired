@@ -1226,3 +1226,28 @@ Changes inside `port/jet2/` (all marked `// port:`):
   existing stand-ins (render_tex_standin / _bgra). `readMarkTex`: the graffiti select's .grf at 2-8
   times made its slot's size in place, the big picture a stand-in for the menu's texture
   (render_tex_standin_rgba, both row orders). Part 4 done.
+- (2026-12-17) Step 5, the port's own Direct3D (Xbox), `src/D3D/`. The game takes 111 functions
+  and 7 arrays/tables from the library (all through MUSASHI, one from CRI), and the drawing path
+  reads the library's device by offsets, its streams, slot mapping and fixed-function math. In
+  stages, each taking over a group of calls: the port's function keeps its own state and hands the
+  call on to the library, built with those exported names prefixed XDK_ (`src/D3D/xdk_names.h`,
+  `-include`d into its build; `xdk_calls.h`), which still draws; each stage is checked at every draw
+  against the library before the drawing path uses it, as p45-p59 were. Then the library goes:
+  5.1 transforms, viewport, material, lights, the render target's scales; the fixed function.
+  5.2 render and texture states, textures, the render target and depth buffer, scissors.
+  5.3 resources: creation, headers (XGSet*Header), locks, Register, contiguous memory.
+  5.4 vertex shaders (declarations, programs, slots, passthrough, fog), pixel shaders, constants,
+      streams and indices.
+  5.5 the device: creation, modes, caps, swap and present, the vertical blank, gamma, tiles; the
+      draws and clears; the library out of the build and `xdk.patch` down to what is left (XAPI and
+      the rest of src/XDK are not built already).
+- (2026-12-17) p192, 5.1: `src/D3D/d3d_device.h` (the device as the port keeps it),
+  `d3d_transform.cpp` (Direct3D_CreateDevice, Reset, SetRenderTarget, the two multisample modes,
+  SetViewport, SetTransform / GetTransform (answered by the port), SetMaterial, SetLight,
+  LightEnable), `d3d_ff.cpp` (`port_ff_build`: model-view, composite to the screen with the
+  viewport, anti-aliasing scale and depth range, the inverse for normals, texture generation and
+  matrices, lights in eye space with the material). `host/d3d_vertex.c` builds it beside the
+  library's `port_d3d_ff` at every fixed-function draw and logs "d3d check: fixed function: N draws
+  compared, M differ" (at 1000, 10000, ... draws) and the first 12 differences; the library's is
+  still drawn. The vertex shader's flags and dimensions still come from the library (5.4).
+  build_port.sh rebuilds every object when the flags change (`flags.txt`).

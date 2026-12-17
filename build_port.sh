@@ -34,8 +34,9 @@ CC="-x c -std=gnu89 -Wno-error=implicit-function-declaration -Wno-error=int-conv
 # config/project.json, flags_game). MUSASHI, CRI and the XDK keep the default of 8.
 GAME="-fpack-struct=4"
 # The Xbox's Direct3D library (src/XDK/D3D, XGraphics) was built with /Gz: functions are __stdcall unless
-# they say otherwise
-XDK="-mrtd -Wno-c++11-narrowing"
+# they say otherwise. While step 5 replaces it, the functions the port has taken over are built
+# under other names (src/D3D/xdk_names.h)
+XDK="-mrtd -Wno-c++11-narrowing -include $HERE/src/D3D/xdk_names.h"
 # The renderer (C, render/): its own headers, glad and SDL2 (32-bit MinGW build: SDL_I686)
 SDL=${SDL_I686:-/tmp/sdlm/SDL2-2.30.9/i686-w64-mingw32}
 RCC="-target x86-windows-gnu -DRECOMP_NO_SUN -fno-auto-import -w $OPT -msse2 -mfpmath=sse -fno-omit-frame-pointer -I$HERE/render -I$HERE/third_party/glad/include -I$SDL/include/SDL2"
@@ -52,6 +53,10 @@ export ZIG COMMON CXX CC XDK RCC B HERE
 	ls "$HERE"/render/*.c
 	echo "$HERE/third_party/glad/src/gl.c"
 } | sort > "$B/sources.txt"
+
+# objects built with other flags than these are stale (the file times can't tell)
+echo "$COMMON $CXX $CC $GAME $XDK $RCC" > "$B/flags.new"
+if ! cmp -s "$B/flags.new" "$B/flags.txt"; then rm -f "$B"/o/*.o; mv "$B/flags.new" "$B/flags.txt"; else rm -f "$B/flags.new"; fi
 
 FAIL=0
 xargs -P "$(nproc)" -I{} bash -c '
