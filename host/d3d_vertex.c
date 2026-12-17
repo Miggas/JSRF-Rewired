@@ -107,7 +107,11 @@ uint32_t d3dn_ff_need(const PortFF *ff)
 
 /* ---- step 5.4's check: what the port's Direct3D gives for a draw's vertices (src/D3D/d3d_shader.cpp,
    port_d3d_vertex_view) against the library's, after its state flush; the library's is still the one
-   drawn ---- */
+   drawn. Only what the draw reads: not the swap's copy (the library's own, with its own shader), a
+   slot's place only when it is used, the passthrough program's c[0]/c[1] only for it, c[58] only
+   for programs and passthrough, the rest of the 192 only for programs (fixed function reads c[59]
+   to c[62] of them); the library refreshes those as the state they depend on changes, the port
+   works them out at the draw that reads them, so in between they differ unread ---- */
 static uint32_t g_vxc_draws, g_vxc_differ, g_vxc_next = 1000;
 
 static int vxc_first(const char *what, uint32_t n)
@@ -142,15 +146,17 @@ void d3dn_vertex_check(void *dev, const NativeDraw *d)
     const uint32_t *lc = (const uint32_t *)d3dn_constants(NULL), *pc;
     uint32_t i, j, flags, ok = 1;
     port_d3d_vertex_view(&v);
-    if (!v.ready || !vsh)
+    if (!v.ready || !vsh || d->kind == 6)
         return;
     flags = VSH_FLAGS(vsh);
     ok &= vxc("shader flags", 0, flags, v.flags, d->kind);
     ok &= vxc("texture coordinate sizes", 0, *(const uint32_t *)((const uint8_t *)vsh + 16), v.dimensionality, d->kind);
-    for (i = 0; i < 16; i++)
-        for (j = 0; j < 3; j++)
-            ok &= vxc(j == 0 ? "slot stream" : j == 1 ? "slot offset" : "slot size and type", i, VSH_SLOT(vsh, i)[j],
-                      v.slot[i][j], d->kind);
+    for (i = 0; i < 16; i++) {
+        ok &= vxc("slot size and type", i, VSH_SLOT(vsh, i)[2], v.slot[i][2], d->kind);
+        if (VSH_SLOT(vsh, i)[2] != SIZEANDTYPE_DISABLED)
+            for (j = 0; j < 2; j++)
+                ok &= vxc(j == 0 ? "slot stream" : "slot offset", i, VSH_SLOT(vsh, i)[j], v.slot[i][j], d->kind);
+    }
     for (i = 0; i < 32; i++)
         ok &= vxc("slot mapping", i, map[i], v.mapping[i], d->kind);
     for (i = 0; i < 16; i++) {
@@ -165,8 +171,16 @@ void d3dn_vertex_check(void *dev, const NativeDraw *d)
             ok &= vxc("program word", i, ls[i], v.program[i / 4][i % 4], d->kind);
     }
     pc = (const uint32_t *)v.constants;
-    for (i = 0; i < 208 * 4; i++)
+    for (i = 0; i < 208 * 4; i++) {
+        uint32_t row = i / 4;
+        if (row < 2 && !(flags & VSHF_PASSTHROUGH))
+            continue;
+        if (row == 58 && !(flags & (VSHF_PASSTHROUGH | VSHF_PROGRAM)))
+            continue;
+        if (row >= 2 && row < 192 && row != 58 && !(flags & VSHF_PROGRAM) && (row < 59 || row > 62))
+            continue;
         ok &= vxc(i < 192 * 4 ? "constant word" : "attribute word", i < 192 * 4 ? i : i - 192 * 4, lc[i], pc[i], d->kind);
+    }
     g_vxc_draws++;
     if (!ok) g_vxc_differ++;
     if (g_vxc_draws == g_vxc_next) {

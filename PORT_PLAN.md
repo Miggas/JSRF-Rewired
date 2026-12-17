@@ -1314,3 +1314,12 @@ Changes inside `port/jet2/` (all marked `// port:`):
   flush) compares them all with the library's at every draw: "d3d check: vertices: ...". The
   library's still drawn; the pixel shaders, the passthrough programs' choice, the stage program
   and bump environment come next (5.4's second part).
+- (2026-12-17) p198's run: 667305 of 1,000,000 draws differ, every logged kind explained: the swap's
+  copy (draws 1, 12, 306, 1883: the library's own XYZRHW|TEX1 shader, constants and white
+  diffuse, set inside Swap), stale places of unused slots (the library's FVF shader keeps them),
+  and constants refreshed by the library at state changes but read by no draw in between (c[0]/c[1]
+  outside passthrough: c[1].y 28 left from a screen offset; c[58] outside programs).
+- (2026-12-17) p199: the vertex check compares only what the draw reads (see the comment at
+  d3dn_vertex_check): no swap copy; a slot's stream and offset only when it is used; c[0]/c[1]
+  for passthrough, c[58] for programs and passthrough, c[59]-c[62] always, the other constants for
+  programs; the attributes always.
