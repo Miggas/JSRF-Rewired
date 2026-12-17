@@ -19,6 +19,7 @@
 #include "../render/render.h"
 #include "../render/vertex_program.h"
 #include "../include/port_ff.h"
+#include "../include/port_d3d.h"
 
 ptrdiff_t xbox_GetMemoryOffset(void);       /* the Xbox memory's host base */
 

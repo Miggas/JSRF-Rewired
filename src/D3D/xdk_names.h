@@ -16,4 +16,6 @@
 #define D3DDevice_SetRenderTarget                     XDK_D3DDevice_SetRenderTarget
 #define D3DDevice_SetRenderState_MultiSampleMode      XDK_D3DDevice_SetRenderState_MultiSampleMode
 #define D3DDevice_SetRenderState_MultiSampleRenderTargetMode XDK_D3DDevice_SetRenderState_MultiSampleRenderTargetMode
+#define D3DDevice_SetTexture                          XDK_D3DDevice_SetTexture
+#define D3DDevice_GetTexture2                         XDK_D3DDevice_GetTexture2
 #endif

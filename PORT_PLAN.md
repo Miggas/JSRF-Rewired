@@ -1251,3 +1251,15 @@ Changes inside `port/jet2/` (all marked `// port:`):
   compared, M differ" (at 1000, 10000, ... draws) and the first 12 differences; the library's is
   still drawn. The vertex shader's flags and dimensions still come from the library (5.4).
   build_port.sh rebuilds every object when the flags change (`flags.txt`).
+- (2026-12-17) p192's run: "d3d check: fixed function: 100000 draws compared, 0 differ" (title, menus,
+  a stage, a cutscene).
+- (2026-12-17) p193: the fixed function is the port's: `port_ff_build` is what the drawing path draws
+  with, and the library's `port_d3d_ff` is gone from lazy.cpp (`xdk.patch`). 5.2's first part: the
+  port keeps the textures per stage (SetTexture handed on, GetTexture2 answered), the scissors (a
+  new viewport puts them around it, as the game sets no others), the mip bias of the render
+  target's scale, and `port_d3d_view` gives what the drawing path reads of the device
+  (`include/port_d3d.h`: textures, palettes, render target, depth buffer, back buffer, the shown
+  size, the anti-aliasing and supersampling scales, the mip bias, the scissors; the pixel shader
+  fields stay the library's until 5.4). `host/d3d_state.c` now reads that view instead of the
+  device's offsets; it is filled from the library and checked against the port's at every draw:
+  "d3d check: device: N draws compared, M differ", the first 12 differences.

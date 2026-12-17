@@ -15,5 +15,6 @@ HRESULT WINAPI XDK_D3DDevice_LightEnable(DWORD Index, BOOL Enable);
 void    WINAPI XDK_D3DDevice_SetRenderTarget(struct D3DSurface *pRenderTarget, struct D3DSurface *pZBuffer);
 void    WINAPI XDK_D3DDevice_SetRenderState_MultiSampleMode(DWORD Value);
 void    WINAPI XDK_D3DDevice_SetRenderState_MultiSampleRenderTargetMode(DWORD Value);
+void    WINAPI XDK_D3DDevice_SetTexture(DWORD Stage, struct D3DBaseTexture *pTexture);
 }
 #endif

@@ -63,12 +63,12 @@ static int size_from_format(uint32_t fmt)
 /* One stage's texture, as SetTexture and the library's lazy texture state set the registers: the
    texture's own Data, Format (and a linear one's pitch and size), the address modes and the filter
    from the stage states, enabled when the stage has a texture */
-static void build_texture(void *dev, int stage, RdTexture *g)
+static void build_texture(const PortD3DView *v, int stage, RdTexture *g)
 {
     static const uint32_t min_filter[2][3] = {
         { 0x00010000, 0x00030000, 0x00050000 }, { 0x00020000, 0x00040000, 0x00060000 } };
-    const Surface *t = ((const Surface **)((uint8_t *)dev + DEV_TEXTURES))[stage];
-    const Surface *pal = ((const Surface **)((uint8_t *)dev + DEV_PALETTES))[stage];
+    const Surface *t = (const Surface *)v->texture[stage];
+    const Surface *pal = (const Surface *)v->palette[stage];
     const uint32_t *ts = D3D__TextureState[stage];
     uint32_t address, minf, magf, kernel = 0x2000, color_sign, block, lv, levels;
     int lod;
@@ -110,7 +110,7 @@ static void build_texture(void *dev, int stage, RdTexture *g)
             minf = magf = 2;
     }
     /* the library's Round: + 0.5, then the fraction dropped (towards zero) */
-    lod = (int)(256.0f * (F(ts[TS_MIPMAPLODBIAS]) + DEV_F32(dev, DEV_SSLODBIAS)) + 0.5f);
+    lod = (int)(256.0f * (F(ts[TS_MIPMAPLODBIAS]) + v->lod_bias) + 0.5f);
     if (lod < -0x1000) lod = -0x1000;
     if (lod > 0xfff) lod = 0xfff;
     color_sign = ts[TS_COLOROP] >= 25 ? 0xc0000000u : ts[TS_COLORSIGN];
@@ -159,7 +159,7 @@ enum { IN_A = 24, IN_B = 16, IN_C = 8, IN_D = 0 };
 #define M_EXPAND 0x40      /* expand normal: 2x - 1 */
 #define M_ALPHA  0x10
 
-typedef struct { int stage, first, alpha, missing; uint32_t needs_specular; void *dev; } FfCtx;
+typedef struct { int stage, first, alpha, missing; uint32_t needs_specular; const PortD3DView *view; } FfCtx;
 
 /* one input: a D3DTA argument (with its COMPLEMENT 0x10 and ALPHAREPLICATE 0x20 bits), or a
    constant one (arg -1: 1, arg -2: -1); inv / rep / expand as the operation asks */
@@ -171,7 +171,7 @@ static uint32_t ff_in(FfCtx *c, int slot, int arg, int inv, int rep, int expand)
     else {
         switch (arg & 0xF) {
         case 2: {                             /* TEXTURE */
-            const void *t = ((void **)((uint8_t *)c->dev + DEV_TEXTURES))[c->stage];
+            const void *t = c->view->texture[c->stage];
             if (!t) { c->missing = 1; v = 0; } else v = 8 + (uint32_t)c->stage;
             break;
         }
@@ -244,7 +244,7 @@ static uint32_t ff_half(FfCtx *c, uint32_t op, int a0, int a1, int a2, uint32_t 
     }
 }
 
-static void build_ff_combiners(void *dev, Combiner *rc)
+static void build_ff_combiners(const PortD3DView *v, Combiner *rc)
 {
     const uint32_t *rs = D3D__RenderState;
     int start = rs[RS_POINTSPRITEENABLE] ? 3 : 0, stage, used = 0;
@@ -252,7 +252,7 @@ static void build_ff_combiners(void *dev, Combiner *rc)
     uint32_t i;
 
     memset(&c, 0, sizeof c);
-    c.dev = dev;
+    c.view = v;
     for (stage = start; stage < 4; stage++) {
         const uint32_t *ts = D3D__TextureState[stage];
         uint32_t res = ts[TS_RESULTARG] == 5 ? 0x0d00u : 0x0c00u;
@@ -314,12 +314,99 @@ static int additive_depth_kept(void)
     return keep;
 }
 
+/* ---- what the drawing path reads of the device: the library's, checked against the port's own
+   (step 5.2: src/D3D, port_d3d_view) at every draw; the library's is still the one used ---- */
+static void view_library(void *dev, PortD3DView *v)
+{
+    int i;
+    memset(v, 0, sizeof *v);
+    for (i = 0; i < 4; i++) {
+        v->texture[i] = ((void **)((uint8_t *)dev + DEV_TEXTURES))[i];
+        v->palette[i] = ((void **)((uint8_t *)dev + DEV_PALETTES))[i];
+    }
+    v->target = DEV_PTR(dev, DEV_RENDERTARGET);
+    v->depth = DEV_PTR(dev, DEV_ZBUFFER);
+    v->back = DEV_PTR(dev, DEV_FRAMEBUFFER0);
+    {
+        const Surface *fb1 = (const Surface *)DEV_PTR(dev, DEV_FRAMEBUFFER1);
+        if (fb1) surface_size(fb1, &v->front_width, &v->front_height);
+    }
+    v->antialias_x = DEV_F32(dev, DEV_AASCALEX);
+    v->antialias_y = DEV_F32(dev, DEV_AASCALEY);
+    v->supersample_x = DEV_F32(dev, DEV_SSSCALEX);
+    v->supersample_y = DEV_F32(dev, DEV_SSSCALEY);
+    v->lod_bias = DEV_F32(dev, DEV_SSLODBIAS);
+    v->scissor_count = DEV_U32(dev, DEV_SCISSORCOUNT);
+    v->scissor_exclusive = DEV_U32(dev, DEV_SCISSOREXCL);
+    memcpy(v->scissor, (uint8_t *)dev + DEV_SCISSORRECTS, sizeof v->scissor);
+    v->pixel_shader = DEV_PTR(dev, DEV_PIXELSHADER);
+    v->shader_spec_fog = DEV_U32(dev, DEV_SHADERSPECFOG);
+}
+
+static uint32_t g_vc_seen, g_vc_differ, g_vc_logged, g_vc_next = 1000;
+
+static int vc_word(const char *what, int n, uint32_t lib, uint32_t own)
+{
+    if (lib == own) return 1;
+    if (g_vc_logged < 12) {
+        g_vc_logged++;
+        port_log("d3d check: device: %s[%d]: library 0x%x, port 0x%x\n", what, n, lib, own);
+    }
+    return 0;
+}
+
+static int vc_float(const char *what, float lib, float own)
+{
+    if (fabsf(lib - own) <= 1e-5f * (fabsf(lib) > 1.0f ? fabsf(lib) : 1.0f)) return 1;
+    if (g_vc_logged < 12) {
+        g_vc_logged++;
+        port_log("d3d check: device: %s: library %g, port %g\n", what, (double)lib, (double)own);
+    }
+    return 0;
+}
+
+static void view_check(const PortD3DView *lib)
+{
+    PortD3DView own;
+    int ok = 1, i, j;
+    port_d3d_view(&own);
+    for (i = 0; i < 4; i++) {
+        ok &= vc_word("texture", i, (uint32_t)(uintptr_t)lib->texture[i], (uint32_t)(uintptr_t)own.texture[i]);
+        ok &= vc_word("palette", i, (uint32_t)(uintptr_t)lib->palette[i], (uint32_t)(uintptr_t)own.palette[i]);
+    }
+    ok &= vc_word("render target", 0, (uint32_t)(uintptr_t)lib->target, (uint32_t)(uintptr_t)own.target);
+    ok &= vc_word("depth buffer", 0, (uint32_t)(uintptr_t)lib->depth, (uint32_t)(uintptr_t)own.depth);
+    ok &= vc_word("back buffer", 0, (uint32_t)(uintptr_t)lib->back, (uint32_t)(uintptr_t)own.back);
+    ok &= vc_word("shown width", 0, lib->front_width, own.front_width);
+    ok &= vc_word("shown height", 0, lib->front_height, own.front_height);
+    ok &= vc_float("anti-alias x", lib->antialias_x, own.antialias_x);
+    ok &= vc_float("anti-alias y", lib->antialias_y, own.antialias_y);
+    ok &= vc_float("supersample x", lib->supersample_x, own.supersample_x);
+    ok &= vc_float("supersample y", lib->supersample_y, own.supersample_y);
+    ok &= vc_float("mip bias", lib->lod_bias, own.lod_bias);
+    ok &= vc_word("scissors", 0, lib->scissor_count, own.scissor_count);
+    ok &= vc_word("scissors outside", 0, lib->scissor_exclusive, own.scissor_exclusive);
+    for (i = 0; i < (int)lib->scissor_count && i < 8; i++)
+        for (j = 0; j < 4; j++) ok &= vc_word("scissor", i * 4 + j, (uint32_t)lib->scissor[i][j], (uint32_t)own.scissor[i][j]);
+    g_vc_seen++;
+    if (!ok) g_vc_differ++;
+    if (g_vc_seen == g_vc_next) {
+        port_log("d3d check: device: %u draws compared, %u differ\n", g_vc_seen, g_vc_differ);
+        g_vc_next = g_vc_next < 1000000 ? g_vc_next * 10 : g_vc_next + 1000000;
+    }
+}
+
 int d3dn_state(void *dev, RdState *st)
 {
     const uint32_t *rs = D3D__RenderState;
-    const Surface *rt = (const Surface *)DEV_PTR(dev, DEV_RENDERTARGET);
-    const Surface *zb = (const Surface *)DEV_PTR(dev, DEV_ZBUFFER);
+    PortD3DView view, *v = &view;
+    const Surface *rt, *zb;
     uint32_t fmt, bpp, w, h, pitch, i;
+
+    view_library(dev, v);
+    view_check(v);
+    rt = (const Surface *)v->target;
+    zb = (const Surface *)v->depth;
 
     memset(st, 0, sizeof *st);
     if (!rt)
@@ -341,14 +428,10 @@ int d3dn_state(void *dev, RdState *st)
            anti-aliasing filter times its scale (no bigger than the buffer); multisampling halves
            it, in x (2x) or both (4x) */
         uint32_t cw = w, ch = h, ms;
-        const Surface *fb0 = (const Surface *)DEV_PTR(dev, DEV_FRAMEBUFFER0);
-        const Surface *fb1 = (const Surface *)DEV_PTR(dev, DEV_FRAMEBUFFER1);
-        if (rt == fb0 && fb1) {
-            uint32_t w1, h1;
-            surface_size(fb1, &w1, &h1);
+        if (rt == v->back && v->front_width) {
             ms = rs[RS_MULTISAMPLEMODE];
-            cw = round_f(DEV_F32(dev, DEV_AASCALEX) * (float)w1);
-            ch = round_f(DEV_F32(dev, DEV_AASCALEY) * (float)h1);
+            cw = round_f(v->antialias_x * (float)v->front_width);
+            ch = round_f(v->antialias_y * (float)v->front_height);
             if (cw > w) cw = w;
             if (ch > h) ch = h;
         } else
@@ -365,9 +448,9 @@ int d3dn_state(void *dev, RdState *st)
         st->sclip_x = 0; st->sclip_w = cw ? cw : st->width;
         /* narrowed to the first scissor rectangle (inclusive scissors only), as the executor does
            with window clip 0 (gl_state) */
-        if (DEV_U32(dev, DEV_SCISSORCOUNT) && !DEV_U32(dev, DEV_SCISSOREXCL)) {
-            const int32_t *r = (const int32_t *)((uint8_t *)dev + DEV_SCISSORRECTS);
-            float xs = DEV_F32(dev, DEV_SSSCALEX), ys = DEV_F32(dev, DEV_SSSCALEY);
+        if (v->scissor_count && !v->scissor_exclusive) {
+            const int32_t *r = v->scissor[0];
+            float xs = v->supersample_x, ys = v->supersample_y;
             uint32_t wx0 = round_f(xs * (float)r[0]), wx1 = round_f(xs * (float)r[2]) - 1;
             uint32_t wy0 = round_f(ys * (float)r[1]), wy1 = round_f(ys * (float)r[3]) - 1;
             uint32_t cx1 = cw ? cw - 1 : st->width - 1, cy1 = ch ? ch - 1 : st->height - 1;
@@ -425,11 +508,11 @@ int d3dn_state(void *dev, RdState *st)
         st->fog_color[2] = f[0]; st->fog_color[3] = f[3];
     }
     for (i = 0; i < 4; i++)
-        build_texture(dev, (int)i, &st->tex[i]);
+        build_texture(v, (int)i, &st->tex[i]);
     /* A pixel shader's combiner registers are render states 0-56, pushed as they are; without
        one the library builds them from the texture stages */
     st->rc_seen = 1;
-    if (DEV_PTR(dev, DEV_PIXELSHADER) != NULL) {
+    if (v->pixel_shader != NULL) {
         for (i = 0; i < 8; i++) {
             st->rc.alpha_icw[i] = rs[0 + i];
             st->rc.factor0[i] = rs[10 + i];
@@ -444,10 +527,10 @@ int d3dn_state(void *dev, RdState *st)
         st->rc.other_input = rs[56];
         st->clip_plane_mode = rs[42];
     } else
-        build_ff_combiners(dev, &st->rc);
+        build_ff_combiners(v, &st->rc);
     /* the final combiner is the shader's only when it uses the specular/fog stage; otherwise
        the library sets its own (fog, or diffuse plus specular) */
-    if (DEV_PTR(dev, DEV_PIXELSHADER) != NULL && DEV_U32(dev, DEV_SHADERSPECFOG)) {
+    if (v->pixel_shader != NULL && v->shader_spec_fog) {
         st->rc.final0 = rs[8];
         st->rc.final1 = rs[9];
     } else {

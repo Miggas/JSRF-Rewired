@@ -55,6 +55,13 @@ void KeepViewport(const D3DVIEWPORT8 * v) {
 	d.viewport.Height = (DWORD)(bottom - top);
 	d.viewport.MinZ = v->MinZ;
 	d.viewport.MaxZ = v->MaxZ;
+	// a new viewport puts the scissors around it
+	d.scissorCount = 1;
+	d.scissorExclusive = FALSE;
+	d.scissor[0].x1 = left;
+	d.scissor[0].y1 = top;
+	d.scissor[0].x2 = right;
+	d.scissor[0].y2 = bottom;
 }
 
 // A new render target: its anti-aliasing scale, its depth buffer's range, and a viewport over all of
@@ -75,6 +82,12 @@ void KeepTarget(D3DSurface * target, D3DSurface * depth) {
 		d.superSampleX *= 0.5f;
 		if (mode == MULTISAMPLEMODE_4X) d.superSampleY *= 0.5f;
 	}
+	// textures are sampled with a mip level bias for the supersampling (log2 of the smaller scale,
+	// in half steps)
+	static const float bias[5] = { 0.000f, 0.585f, 1.000f, 1.322f, 1.585f };
+	float smaller = d.superSampleX < d.superSampleY ? d.superSampleX : d.superSampleY;
+	int i = (int)(2.0f * smaller + 0.5f) - 2;
+	d.lodBias = i >= 0 && i < 5 ? bias[i] : 0.0f;
 	d.target = target;
 	d.depth = depth;
 	if (depth != NULL) d.depthScale = DepthScale(depth);

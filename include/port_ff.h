@@ -1,8 +1,7 @@
 /* port/include/port_ff.h -- the fixed-function vertex state as Direct3D derives it at a draw, for the
-   native drawing path. Filled by port_d3d_ff (XDK/D3D/lazy.cpp, from the library's own state and
-   math) and read by port/host/d3d_native.c. Matrices are as the GPU takes them (transposed from
-   D3D's), and every value is the one the library's Lazy* functions would send. Plain C types:
-   both a C and the library's C++ build include it. */
+   native drawing path. Filled by the port's Direct3D (port_ff_build, src/D3D/d3d_ff.cpp) and read by
+   host/d3d_vertex.c. Matrices are as the GPU takes them (transposed from D3D's). Plain C types:
+   both C and C++ include it. */
 #ifndef PORT_FF_H
 #define PORT_FF_H
 typedef struct PortFF {
@@ -21,5 +20,5 @@ typedef struct PortFF {
 #ifdef __cplusplus
 extern "C"
 #endif
-void __cdecl port_d3d_ff(PortFF *o);
+void __cdecl port_ff_build(PortFF *o, unsigned int vs_flags, unsigned int vs_dimensions);
 #endif

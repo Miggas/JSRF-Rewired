@@ -149,7 +149,7 @@ DWORD TextureMatrix(float * o, const D3DMATRIX * m, DWORD in, DWORD outCount, BO
 
 // The fixed-function vertex state for the next draw. vsFlags and vsDimensions: the current vertex
 // shader's (its colours, its texture coordinates' sizes).
-extern "C" void __cdecl port_ff_build(PortFF * o, DWORD vsFlags, DWORD vsDimensions) {
+extern "C" void __cdecl port_ff_build(PortFF * o, unsigned int vsFlags, unsigned int vsDimensions) {
 	const Device & d = g_device;
 	D3DMATRIX modelView, m;
 

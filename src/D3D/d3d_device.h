@@ -8,7 +8,9 @@
 
    Taken over so far:
    - transforms, viewport, material and lights, the render target's bookkeeping (d3d_transform.cpp)
-   - the fixed-function vertex state worked out from them (d3d_ff.cpp) */
+   - the fixed-function vertex state worked out from them (d3d_ff.cpp), drawn since p193
+   - the textures per stage, the scissors; what the drawing path reads of the device
+     (port_d3d_view, d3d_texture.cpp) */
 #ifndef PORT_D3D_DEVICE_H
 #define PORT_D3D_DEVICE_H
 #include <xtl.h>
@@ -40,6 +42,11 @@ struct Device {
 	float        antiAliasX, antiAliasY;    // the back buffer's size over the shown one's
 	float        superSampleX, superSampleY;  // the render target's, as drawn
 	float        depthScale;            // the depth buffer's largest value
+	float        lodBias;               // the mip level bias the render target's scale adds
+	DWORD        scissorCount;          // the scissors: a rectangle inside or outside of which pixels
+	BOOL         scissorExclusive;      // are drawn
+	D3DRECT      scissor[8];
+	D3DBaseTexture * texture[4];
 };
 
 extern Device g_device;
