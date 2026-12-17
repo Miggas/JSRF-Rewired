@@ -1400,3 +1400,18 @@ Changes inside `port/jet2/` (all marked `// port:`):
   and so whole for 90 frames, split while asked: the blink, coming and going with the view.
 - (2026-12-17) p207: a kind found to be glass stays glass, never asked again (render.c, state 4).
   Until a window has once been seen well enough to be judged glass it can still be judged solid.
+- (2026-12-17) p207's run: the shop window (23EBF7E8) counted exactly 0 see-through pixels at every
+  question while standing in front of it, yet showed the people behind it while split. The learning
+  could not judge it, so the guessing was set aside and the game's own order read instead.
+- (2026-12-17) How the game draws glass (`CActMan::drawMany`, `drawFuncArgs`): pass 0 the stage's
+  static objects, pass 1 its transparent objects (type 3: windows, glass; `StageBin::DrawTransparent`),
+  the first shadow volumes, pass 5 the characters, ..., passes 7/8 the sorted objects (type 1). The
+  glass is blended with depth writes on (nothing turns them off; the game's own translucent states
+  enable them), so whatever is drawn behind a window afterwards, the characters and the crowd, fails
+  the depth test: hidden, on the console too. The recomp's see-through fix undid that per draw by
+  guessing which draws were glass from pixel counts (the blinking).
+- (2026-12-17) p208: the stage's transparent objects are drawn in pass 8, after the characters and the
+  crowd and before the sorted objects (`CStage::DrawListDefault`, JSRF_PORT), as a modern renderer
+  draws what can be seen through last; the widened regions (pop-in fix) apply to it there too. The
+  renderer's see-through fix is off (`RECOMP_SEETHRU=1` turns it on); the p205/p206 diagnostics are
+  removed.

@@ -116,19 +116,28 @@ struct PortWideRegions {
 void CStage::DrawListDefault(unsigned phase) {
 #ifdef JSRF_PORT
 	port_native_map_pass(1);
-	PortWideRegions wide(phase == 0 || phase == 1 || phase == 7);
+	PortWideRegions wide(phase == 0 || phase == 1 || phase == 7 || phase == 8);
 #endif
 	switch (phase) {
 	case 0:
 		this->stageFile->DrawStatic();
 		break;
 	case 1:
+#ifndef JSRF_PORT
 		this->stageFile->DrawTransparent();
+#endif
 		break;
 	case 7:
 		this->m_fZ = this->stageFile->ListSorted();
 		break;
 	case 8:
+#ifdef JSRF_PORT
+		// port: the transparent objects (windows, glass) after the characters and the crowd, as
+		// a modern renderer draws what can be seen through last. In pass 1 they were drawn
+		// before everything (drawFuncArgs: the characters are pass 5), blended with depth
+		// writes on, so whatever stood behind a window was hidden by it
+		this->stageFile->DrawTransparent();
+#endif
 		this->stageFile->DrawSorted();
 		break;
 	case 17:
