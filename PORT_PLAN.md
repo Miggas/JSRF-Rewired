@@ -1415,3 +1415,8 @@ Changes inside `port/jet2/` (all marked `// port:`):
   draws what can be seen through last; the widened regions (pop-in fix) apply to it there too. The
   renderer's see-through fix is off (`RECOMP_SEETHRU=1` turns it on); the p205/p206 diagnostics are
   removed.
+- (2026-12-17) p208's run: the crowd and some other things still hidden behind glass. Pass 8 is shared
+  with the actors flagged 0x100 (the crowd's CEffectList, the walkers, CPathEnemy, CBounceMachine...),
+  some drawn after the stage, and thrown objects are pass 12/13 (0x1000).
+- (2026-12-17) p209: the transparent objects in the world's last pass, 14 (flag 0x2000, added to
+  CStage under JSRF_PORT; the only other user is CRibbonTrail), pass 8 back to the sorted objects alone.
