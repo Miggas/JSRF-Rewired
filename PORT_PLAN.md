@@ -1385,3 +1385,11 @@ Changes inside `port/jet2/` (all marked `// port:`):
 - (2026-12-17) p205, diagnostic (to be removed): each learning answer for a draw of at least 1/256
   of the screen is logged ("[SEEDBG] frame, kind: see-through and solid pixel counts -> decision"),
   the first 400.
+- (2026-12-17) p205's run, at the shop front (stage 1): two large kinds (9526A5ED, 7-10 million
+  samples; 49056FF9, 2.6 million) are asked again every ~102 frames, answer see-through 0 three
+  times and go back to solid for 90: about 1.7 s whole, 0.2 s split, the blink's rhythm. Why
+  splitting a draw with no see-through pixels changes the picture is not known yet.
+- (2026-12-17) p206, diagnostic (to be removed): each answer also logs the draw (texture, size,
+  format, other stages, index count, blend, alpha test, stencil, depth writes, band, surface);
+  `RECOMP_SEEDBG_SPLIT=kind,kind` (hex) always splits those kinds, to test which one shows the
+  glass right.

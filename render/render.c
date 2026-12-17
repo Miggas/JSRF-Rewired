@@ -5476,6 +5476,10 @@ static uint32_t s_seeq_id[SEEQ_N], s_seeq_id2[SEEQ_N], s_seeq_slot[SEEQ_N], s_se
 static uint32_t s_seeq_head, s_seeq_tail, s_seeq_asked;
 static uint32_t s_see_q;                  /* the query for the see-through half being made, or 0 */
 static uint32_t s_see_q2;                 /* v314a: and for its solid half */
+/* p205-p206, diagnostic (to be removed): what each question's draw is */
+typedef struct { uint32_t tex, w, h, fmt, n, sf, df, af, ar, sten, dmask, bgf, surf, nst; } SeeDbg;
+static SeeDbg s_seeq_dbg[SEEQ_N];
+static uint32_t s_see_force[16], s_see_force_n = 0xFFFFFFFFu;
 
 static uint32_t seel_sig(const RdState *st, uint32_t n_idx)
 {
@@ -5511,6 +5515,21 @@ static int see_learn_use(const RdState *st, uint32_t n_idx)
     }
     if (!s_seel_on || !(e = seel_find(seel_sig(st, n_idx))))
         return 1;
+    if (s_see_force_n == 0xFFFFFFFFu) {    /* p206, diagnostic: RECOMP_SEEDBG_SPLIT=kind,kind: always split */
+        const char *v = getenv("RECOMP_SEEDBG_SPLIT");
+        s_see_force_n = 0;
+        while (v && *v && s_see_force_n < 16) {
+            char *end;
+            s_see_force[s_see_force_n++] = (uint32_t)strtoul(v, &end, 16);
+            v = *end ? end + 1 : end;
+        }
+        if (s_see_force_n) fprintf(stderr, "[SEEDBG] %u kind(s) always split (RECOMP_SEEDBG_SPLIT)\n", s_see_force_n);
+    }
+    {
+        uint32_t f;
+        for (f = 0; f < s_see_force_n; f++)
+            if (s_see_force[f] == e->sig) return 1;
+    }
     if ((e->state == 1 || e->state == 2) && (int32_t)(s_see_fr - e->until) >= 0)
         e->state = 0;                      /* time to ask again */
     if (e->state == 2) { s_seel_c_whole++; return 0; }
@@ -5519,6 +5538,14 @@ static int see_learn_use(const RdState *st, uint32_t n_idx)
         uint32_t k = s_seeq_head++ % SEEQ_N;
         s_seeq_slot[k] = (uint32_t)(e - s_seel);
         s_seeq_fr[k] = s_see_fr;
+        {
+            SeeDbg *g = &s_seeq_dbg[k];
+            g->tex = st->tex[0].valid ? st->tex[0].offset : 0; g->w = st->tex[0].width; g->h = st->tex[0].height;
+            g->fmt = st->tex[0].color; g->n = n_idx; g->sf = st->blend_sfactor; g->df = st->blend_dfactor;
+            g->af = st->alpha_func; g->ar = st->alpha_ref & 0xFF; g->sten = st->stencil_test;
+            g->dmask = st->depth_mask; g->bgf = st->bg_far; g->surf = st->surf_va;
+            g->nst = (st->tex[1].valid ? 1 : 0) + (st->tex[2].valid ? 1 : 0) + (st->tex[3].valid ? 1 : 0);
+        }
         s_see_q = s_seeq_id[k];
         s_see_q2 = s_seeq_id2[k];
         e->state = 3;
@@ -5574,9 +5601,12 @@ static void see_learn_frame(void)
             rb_query_result(s_seeq_id[k], &raw);
             if (raw + v2 >= big && said < 400) {
                 said++;
+                const SeeDbg *g = &s_seeq_dbg[k];
                 fprintf(stderr, "[SEEDBG] frame %u kind %08X: see-through %u, solid %u -> %s\n",
                         s_see_fr, e->sig, raw, v2,
                         e->state == 1 ? "glass" : e->state == 2 ? "solid (whole for 90 frames)" : "asked again");
+                fprintf(stderr, "[SEEDBG]   tex %08X %ux%u fmt %02X (+%u more), %u indices, blend %04X/%04X, alpha %04X ref %u, stencil %u, depth writes %u, band %u, surface %08X\n",
+                        g->tex, g->w, g->h, g->fmt, g->nst, g->n, g->sf, g->df, g->af, g->ar, g->sten, g->dmask, g->bgf, g->surf);
             }
         }
         s_seeq_tail++;
