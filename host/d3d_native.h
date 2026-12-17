@@ -111,7 +111,7 @@ typedef struct {
 } NativeDraw;
 
 /* d3d_state.c */
-int  d3dn_state(void *dev, RdState *st, const char *why);   /* why: draw, clear, swap (the checks' log) */
+int  d3dn_state(void *dev, RdState *st, const char *why);   /* why: draw, swap copy, clear, swap */
 int  d3dn_menu_screen(void);                        /* a menu screen is shown (d3d_native.c) */
 int  d3dn_title_z(void);                            /* draws keep the title's z (d3d_native.c) */
 int  d3dn_backdrop_far(void);                       /* the map's backdrop at the far plane (d3d_native.c) */

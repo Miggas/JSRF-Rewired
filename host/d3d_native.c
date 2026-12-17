@@ -229,7 +229,7 @@ static NativeDraw *record(void *dev, uint32_t kind, uint32_t prim, uint32_t coun
     d->kind = kind;
     d->data = NULL;
     d->index = NULL;
-    d->ok = d3dn_state(dev, &d->st, "draw");
+    d->ok = d3dn_state(dev, &d->st, kind == 6 ? "swap copy" : "draw");
     d->has_ps = DEV_PTR(dev, DEV_PIXELSHADER) != NULL;
     d3dn_vertex(dev, d);
     d->prim = prim;

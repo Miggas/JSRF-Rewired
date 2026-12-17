@@ -1270,3 +1270,13 @@ Changes inside `port/jet2/` (all marked `// port:`):
 - (2026-12-17) p194: the device check waits until the port's device is made (`ready` in the view),
   logs each value's first difference (up to 40) with the kind of call (draw, clear, swap: a
   `why` argument to `d3dn_state`) and its number, and counts calls, not draws.
+- (2026-12-17) p194's run: after the device is made only three values ever differ, all first at the
+  same call: texture 0 (the library's: the back buffer), the render target (the library's: the
+  shown buffer) and the depth buffer (the library's: none). That is the swap's copy, which the
+  library draws inside Swap with its own state (SetRenderTarget(frame buffer 1, NULL),
+  SetTexture(0, frame buffer 0), restored afterwards); 3823 of 2,000,000 calls.
+- (2026-12-17) p195: the drawing path reads the port's device view (textures, render target, depth
+  buffer, scales, mip bias, scissors) for every draw, clear and swap, except the swap's copy (`why`
+  "swap copy", draw kind 6), which keeps the library's until the port's Swap (5.5). The library's
+  view is still read and checked against the port's at every other call; the pixel shader fields
+  stay the library's (5.4).

@@ -314,8 +314,10 @@ static int additive_depth_kept(void)
     return keep;
 }
 
-/* ---- what the drawing path reads of the device: the library's, checked against the port's own
-   (step 5.2: src/D3D, port_d3d_view) at every draw; the library's is still the one used ---- */
+/* ---- what the drawing path reads of the device: the port's own (step 5.2: src/D3D, port_d3d_view),
+   since p195. The library's is still read, and checked against it at every call, except for the
+   swap's copy: the library draws that inside Swap, with its own render target (the shown buffer,
+   no depth) and the back buffer as texture 0, and keeps that state until the port's Swap (5.5) ---- */
 static void view_library(void *dev, PortD3DView *v)
 {
     int i;
@@ -418,7 +420,17 @@ int d3dn_state(void *dev, RdState *st, const char *why)
     uint32_t fmt, bpp, w, h, pitch, i;
 
     view_library(dev, v);
-    view_check(v, why);
+    if (strcmp(why, "swap copy") != 0) {   /* not the swap's copy: the port's */
+        PortD3DView lib = view;
+        port_d3d_view(v);
+        if (!v->ready)
+            *v = lib;
+        else {
+            v->pixel_shader = lib.pixel_shader;          /* still the library's (5.4) */
+            v->shader_spec_fog = lib.shader_spec_fog;
+            view_check(&lib, why);
+        }
+    }
     rt = (const Surface *)v->target;
     zb = (const Surface *)v->depth;
 
