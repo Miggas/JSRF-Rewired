@@ -5,12 +5,12 @@
      d3d_state.c      the render target, raster state, textures and combiners (RdState)
      d3d_vertex.c     the vertex shader: program, vertex arrays, fog, fixed function
      d3d_constants.c  the vertex constants and the attributes' current values, in call order
-     d3d_native.c     the draws, clears and swaps the library hands over, to the renderer at once
+     d3d_native.c     the draws, clears and swaps Direct3D hands over, to the renderer at once
      d3d_draw.c       a draw, to the renderer
      d3d_present.c    a finished frame, shown
      d3d_texels.c     texels the GPU cannot read as stored, decoded for the renderer
-   The library calls in through port_native_* (XDK/D3D: draw.cpp, clear.cpp, present.cpp,
-   vshader.cpp, state.cpp, via jet2.patch). */
+   The port's Direct3D (src/D3D) calls in through port_native_*, and the files read it through
+   port_d3d_view and port_d3d_vertex_view (include/port_d3d.h). */
 #ifndef PORT_D3D_NATIVE_H
 #define PORT_D3D_NATIVE_H
 #include <stddef.h>
@@ -44,36 +44,7 @@ enum {
 
 enum { RS_FOGENABLE = 82, RS_SPECULARENABLE = 93, RS_MULTISAMPLEMODE = 135, RS_MULTISAMPLERENDERTARGETMODE = 136 };
 
-/* The device (XDK/D3D/device.h): the fields read here, by offset */
-#define DEV_PIXELSHADER   0x370
-#define DEV_SHADERSPECFOG 0x374
-#define DEV_SSSCALEX      0x454     /* m_SuperSampleScaleX, Y */
-#define DEV_SSLODBIAS     0x460     /* m_SuperSampleLODBias */
-#define DEV_TEXTURES      0xa78     /* m_Textures[4] */
-#define DEV_PALETTES      0xa88     /* m_Palettes[4] */
-#define DEV_SSSCALEY      0x458
-#define DEV_AASCALEX      0x464     /* m_AntiAliasScaleX, Y */
-#define DEV_AASCALEY      0x468
-#define DEV_RENDERTARGET  0x2070
-#define DEV_ZBUFFER       0x2074
-#define DEV_FRAMEBUFFER0  0x207c    /* m_pFrameBuffer[0], [1] */
-#define DEV_FRAMEBUFFER1  0x2080
-#define DEV_SCISSORRECTS  0x21dc    /* D3DRECT[8]: x1, y1, x2, y2 */
-#define DEV_SCISSORCOUNT  0x225c
-#define DEV_SCISSOREXCL   0x2260
-#define DEV_INDEXBASE     0x01c     /* m_IndexBase */
-#define DEV_VSHADER       0x380     /* m_pVertexShader */
-#define DEV_VSSTART       0x388     /* m_VertexShaderStart */
-#define DEV_VSCONSTS      0xb98     /* m_VertexShaderConstants[192][4] */
-#define DEV_VSSLOTS       0x1798    /* m_VertexShaderProgramSlots[136][4] */
-#define DEV_PTR(d, off)   (*(void **)((uint8_t *)(d) + (off)))
-#define DEV_U32(d, off)   (*(uint32_t *)((uint8_t *)(d) + (off)))
-#define DEV_F32(d, off)   (*(float *)((uint8_t *)(d) + (off)))
-
-/* A vertex shader (XDK/D3D/device.h): RefCount, Flags, ProgramSize, ProgramAndConstantsDwords,
-   Dimensionality, then Slot[16] of { StreamIndex, Offset, SizeAndType, Flags, Source } (16 bytes) */
-#define VSH_FLAGS(v)      (*(const uint32_t *)((const uint8_t *)(v) + 4))
-#define VSH_SLOT(v, i)    ((const uint32_t *)((const uint8_t *)(v) + 20 + (i) * 16))
+/* A vertex shader's flags and slot sizes (port_d3d_vertex_view) */
 #define VSHF_PASSTHROUGH  0x2
 #define VSHF_PROGRAM      0x10
 #define VSHF_WRITE        0x1
@@ -111,7 +82,7 @@ typedef struct {
 } NativeDraw;
 
 /* d3d_state.c */
-int  d3dn_state(void *dev, RdState *st, const char *why);   /* why: draw, swap copy, clear, swap */
+int  d3dn_state(RdState *st, int *has_ps);
 int  d3dn_menu_screen(void);                        /* a menu screen is shown (d3d_native.c) */
 int  d3dn_title_z(void);                            /* draws keep the title's z (d3d_native.c) */
 int  d3dn_backdrop_far(void);                       /* the map's backdrop at the far plane (d3d_native.c) */
@@ -119,8 +90,7 @@ uint32_t d3dn_gpu_va(uint32_t data);
 
 /* d3d_vertex.c */
 int  d3dn_vertex_init(void);
-void d3dn_vertex(void *dev, NativeDraw *d);
-void d3dn_vertex_check(void *dev, const NativeDraw *d);   /* step 5.4: the port's against the library's */
+void d3dn_vertex(NativeDraw *d);
 const uint32_t (*d3dn_program(const NativeDraw *d, uint32_t *gen))[4];
 uint32_t d3dn_ff_need(const PortFF *ff);
 void d3dn_passthrough(NativeDraw *d);              /* the game's thread, after SetStateVB */

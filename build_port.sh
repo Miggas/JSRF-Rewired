@@ -14,9 +14,8 @@ OPT=${OPT:--O2}
 [ "$CLEAN" = 1 ] && rm -rf "$B"
 mkdir -p "$B/o"
 
-# Jet2 is kept in jet2/, except Microsoft's libraries (jet2/src/XDK): those are fetched from upstream at
-# the same commit, with the port's changes to them (xdk.patch) applied
-"$HERE/tools/jet2.sh" fetch
+# Jet2 is kept in jet2/ (the game, MUSASHI, CRI); Microsoft's libraries are neither kept nor built:
+# the port's own Direct3D (src/D3D) and Xbox layer (host/) take their place
 python3 "$HERE/tools/stubs.py" "$HERE" > /dev/null
 
 # The game's code sees our headers only (port/include: the Xbox SDK's, port/include/vc7: a C++ library
@@ -31,23 +30,16 @@ COMMON="-target x86-windows-gnu -DJSRF_PORT -fms-extensions -fno-auto-import -w 
 CXX="-nostdinc++ -I$HERE/include/vc7 -Xclang -fno-wchar -include $HERE/include/port_prelude.h"
 CC="-x c -std=gnu89 -Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=incompatible-pointer-types"
 # The game's own units (src/JSRF) were built with /Zp4: structures packed to 4 bytes (Jet2's
-# config/project.json, flags_game). MUSASHI, CRI and the XDK keep the default of 8.
+# config/project.json, flags_game). MUSASHI and CRI keep the default of 8.
 GAME="-fpack-struct=4"
-# The Xbox's Direct3D library (src/XDK/D3D, XGraphics) was built with /Gz: functions are __stdcall unless
-# they say otherwise. While step 5 replaces it, the functions the port has taken over are built
-# under other names (src/D3D/xdk_names.h)
-XDK="-mrtd -Wno-c++11-narrowing -include $HERE/src/D3D/xdk_names.h"
 # The renderer (C, render/): its own headers, glad and SDL2 (32-bit MinGW build: SDL_I686)
 SDL=${SDL_I686:-/tmp/sdlm/SDL2-2.30.9/i686-w64-mingw32}
 RCC="-target x86-windows-gnu -DRECOMP_NO_SUN -fno-auto-import -w $OPT -msse2 -mfpmath=sse -fno-omit-frame-pointer -I$HERE/render -I$HERE/third_party/glad/include -I$SDL/include/SDL2"
-export ZIG COMMON CXX CC XDK RCC B HERE
+export ZIG COMMON CXX CC RCC B HERE
 
 {
 	cd "$HERE/jet2"
 	find src/JSRF src/MUSASHI src/CRI \( -name "*.c" -o -name "*.cpp" \) | sed "s|^|$HERE/jet2/|"
-	# the Xbox's Direct3D library and XGraphics' resource headers, built as they are
-	ls "$HERE"/jet2/src/XDK/D3D/*.cpp
-	echo "$HERE/jet2/src/XDK/XGraphics/header.cpp"
 	find "$HERE/src" "$HERE/host" \( -name "*.c" -o -name "*.cpp" \)
 	# the renderer (OpenGL) and the window, and glad
 	ls "$HERE"/render/*.c
@@ -55,7 +47,7 @@ export ZIG COMMON CXX CC XDK RCC B HERE
 } | sort > "$B/sources.txt"
 
 # objects built with other flags than these are stale (the file times can't tell)
-echo "$COMMON $CXX $CC $GAME $XDK $RCC" > "$B/flags.new"
+echo "$COMMON $CXX $CC $GAME $RCC" > "$B/flags.new"
 if ! cmp -s "$B/flags.new" "$B/flags.txt"; then rm -f "$B"/o/*.o; mv "$B/flags.new" "$B/flags.txt"; else rm -f "$B/flags.new"; fi
 
 FAIL=0
@@ -70,7 +62,6 @@ xargs -P "$(nproc)" -I{} bash -c '
 	fi
 	case "$f" in
 	*/render/*|*/third_party/*|*/host/*.c) cmd="$ZIG cc $RCC";;
-	*/XDK/*) cmd="$ZIG c++ $COMMON $CXX $XDK";;
 	*/jet2/src/JSRF/*) cmd="$ZIG c++ $COMMON $CXX $GAME";;
 	*.c) cmd="$ZIG c++ $COMMON $CC";;
 	*) cmd="$ZIG c++ $COMMON $CXX";;

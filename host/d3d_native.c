@@ -1,13 +1,12 @@
-/* port/host/d3d_native.c -- the draws, clears and swaps, from the library straight to the renderer.
+/* port/host/d3d_native.c -- the draws, clears and swaps, from the port's Direct3D straight to the
+   renderer.
 
-   At each of the game's draws, clears and swaps the library calls in here (XDK/D3D: draw.cpp,
-   clear.cpp, present.cpp). The draw's state is taken from Direct3D (d3d_state.c, d3d_vertex.c)
-   at the start of the call (port_native_draw), and the draw goes to the renderer (d3d_draw.c)
-   once the library has flushed its state, before the call returns: a draw is never kept past
-   its call, so there is one at a time. A clear goes at Clear, and the frame is shown at Swap
-   (d3d_present.c). Nothing reads the push buffer: the library runs in its null-hardware mode
-   (src/XDK/nv2a_bridge.cpp), so every command counts as done when given. A draw the renderer
-   cannot take is not drawn; the counts say why (report).
+   At each of the game's draws, clears and swaps the port's Direct3D (src/D3D: d3d_draw.cpp,
+   d3d_device.cpp) calls in here. The draw's state is taken from it (d3d_state.c, d3d_vertex.c) at
+   the start of the call (port_native_draw), and the draw goes to the renderer (d3d_draw.c) before
+   the call returns: a draw is never kept past its call, so there is one at a time. A clear goes
+   at Clear, and the frame is shown at Swap (d3d_present.c). A draw the renderer cannot take is
+   not drawn; the counts say why (report).
 
    F9 logs the next draws, each with its state (RECOMP_GL_DRAWLOG_N of them, 1500 by default). */
 #include <stddef.h>
@@ -204,37 +203,16 @@ int d3dn_on(void)
 
 /* ---- the game's side ---- */
 
-/* What the library computes while it flushes its state (SetStateVB), after port_native_draw: the
-   shader stage program (LazySetShaderStageProgram) and the bump environment it sent, kept here
-   as sent and given to the draw when it is drawn */
-static uint32_t g_stage_program, g_bump[4][6];
-
-void __cdecl port_native_stage_program(uint32_t program)
-{
-    g_stage_program = program;
-}
-
-void __cdecl port_native_bump_env(uint32_t unit, uint32_t first, const uint32_t *v, uint32_t n)
-{
-    uint32_t i;
-    for (i = 0; i < n && unit < 4 && first + i < 6; i++)
-        g_bump[unit][first + i] = v[i];
-}
-
 /* The call's draw, with the device's state as it is now */
-static void *g_draw_dev;   /* the device of the draw being made (the step 5.4 check) */
-
-static NativeDraw *record(void *dev, uint32_t kind, uint32_t prim, uint32_t count, uint32_t start)
+static NativeDraw *record(uint32_t kind, uint32_t prim, uint32_t count, uint32_t start)
 {
     NativeDraw *d = &g_draw;
-    g_draw_dev = dev;
     g_draws++;
     d->kind = kind;
     d->data = NULL;
     d->index = NULL;
-    d->ok = d3dn_state(dev, &d->st, kind == 6 ? "swap copy" : "draw");
-    d->has_ps = DEV_PTR(dev, DEV_PIXELSHADER) != NULL;
-    d3dn_vertex(dev, d);
+    d->ok = d3dn_state(&d->st, &d->has_ps);
+    d3dn_vertex(d);
     d->prim = prim;
     d->count = count;
     d->first = start;
@@ -245,9 +223,10 @@ static NativeDraw *record(void *dev, uint32_t kind, uint32_t prim, uint32_t coun
 void __cdecl port_native_draw(void *dev, uint32_t kind, uint32_t prim, uint32_t count, uint32_t start,
                               const void *pindex)
 {
+    (void)dev;
     (void)pindex;
     if (d3dn_on())
-        record(dev, kind, prim, count, start);
+        record(kind, prim, count, start);
 }
 
 /* The call's draw, if it is one of this kind (else none: its record was not made) */
@@ -256,32 +235,22 @@ static NativeDraw *drawing(uint32_t kind)
     return g_on > 0 && g_drawing && g_draw.kind == kind ? &g_draw : NULL;
 }
 
-/* The stage program and bump environment: the port's (src/D3D/d3d_pixel.cpp) since p201 (checked
-   against the library's in p201: 0 of 1,000,000); the swap's copy keeps the library's (its own
-   state, from its own state flush) */
-/* What the draw takes before it is drawn */
+/* What the draw takes before it is drawn: the passthrough program, the stage program and the bump
+   environment (src/D3D/d3d_pixel.cpp) */
 static void after_state(NativeDraw *d)
 {
     uint32_t i;
-    const uint32_t *program = &g_stage_program, (*bump)[6] = g_bump;
     PortD3DView v;
     d3dn_passthrough(d);
-    d3dn_vertex_check(g_draw_dev, d);
-    if (d->kind != 6) {
-        port_d3d_view(&v);
-        if (v.ready) {
-            program = &v.stage_program;
-            bump = v.bump;
-        }
-    }
-    d->st.rc.stage_program = *program;
+    port_d3d_view(&v);
+    d->st.rc.stage_program = v.stage_program;
     for (i = 0; i < 4; i++) {
-        memcpy(d->st.rc.bump_mat[i], bump[i], 16);
-        memcpy(d->st.rc.bump_ls[i], &bump[i][4], 8);
+        memcpy(d->st.rc.bump_mat[i], v.bump[i], 16);
+        memcpy(d->st.rc.bump_ls[i], &v.bump[i][4], 8);
     }
 }
 
-/* After SetStateVB: DrawVertices (3) and DrawIndexedVertices (4, the call's 16-bit indices) */
+/* DrawVertices (3) and DrawIndexedVertices (4, the call's 16-bit indices) */
 uint32_t __cdecl port_native_draw_vertices(uint32_t kind, uint32_t count, uint32_t start, const void *pindex)
 {
     NativeDraw *d = drawing(kind);
@@ -294,7 +263,7 @@ uint32_t __cdecl port_native_draw_vertices(uint32_t kind, uint32_t count, uint32
     return draw_now(d);
 }
 
-/* After SetStateUP: DrawVerticesUP (1) and DrawIndexedVerticesUP (2), their vertices the call's
+/* DrawVerticesUP (1) and DrawIndexedVerticesUP (2), their vertices the call's
    own, `stride` bytes apart, read where they are */
 uint32_t __cdecl port_native_draw_up(uint32_t kind, uint32_t count, const void *pindex, const void *data,
                                      uint32_t stride)
@@ -314,8 +283,7 @@ uint32_t __cdecl port_native_draw_up(uint32_t kind, uint32_t count, const void *
     return draw_now(d);
 }
 
-/* Begin/End: after Begin's SetState the native path takes the bracket (1), and the library pushes
-   nothing until End. Each position given (SetVertexData*, register -1) is a vertex of every input
+/* Begin/End: after Begin the native path takes the bracket (1). Each position given (SetVertexData*, register -1) is a vertex of every input
    the draw reads, at its current value, kept here as interleaved float4s; at End they are drawn
    (port_native_end) */
 #define BRACKET_MAX 4096                     /* vertices */
@@ -342,8 +310,8 @@ uint32_t __cdecl port_native_begin(void)
     return 1;
 }
 
-/* A value given inside a bracket the native path holds (in the constants already): 1, the library
-   pushes nothing; a position adds the vertex */
+/* A value given inside a bracket the native path holds (in the constants already): 1; a position
+   adds the vertex */
 uint32_t __cdecl port_native_vertex_data(int32_t reg)
 {
     const float (*now)[4];
@@ -390,35 +358,14 @@ uint32_t __cdecl port_native_end(void)
     return draw_now(d);
 }
 
-/* Swap's copy of the frame (present.cpp, SwapCopyBlt), after its SetState: one triangle of three
-   vertices, each a position and a texture coordinate (inputs 0 and 9, two floats), drawn with
-   the passthrough program; 1 drawn */
-uint32_t __cdecl port_native_swap_copy(void *dev, const float *v)
-{
-    NativeDraw *d;
-    uint32_t i;
-    if (!d3dn_on())
-        return 0;
-    d = record(dev, 6, 5, 3, 0);
-    after_state(d);
-    d->has_off = (1u << 0) | (1u << 9);
-    for (i = 0; i < 16; i++)
-        d->fmt[i] = SIZEANDTYPE_DISABLED;
-    d->fmt[0] = d->fmt[9] = 0x22 | (16u << 8);    /* float, 2 */
-    d->off[0] = 0;
-    d->off[9] = 8;
-    d->layout = 2;
-    d->data = (const uint8_t *)v;
-    return draw_now(d);
-}
-
-/* Clear: each rectangle cleared now (clear.cpp); 1 done, 0 not (no GPU) */
+/* Clear: each rectangle cleared now (src/D3D/d3d_device.cpp); 1 done, 0 not (no GPU) */
 uint32_t __cdecl port_native_clear(void *dev, uint32_t flags, uint32_t color, uint32_t zs, uint32_t rh,
                                    uint32_t rv)
 {
+    (void)dev;
     static RdState st;
     uint32_t argb = color;
-    if (!d3dn_on() || !render_active() || !d3dn_state(dev, &st, "clear"))
+    if (!d3dn_on() || !render_active() || !d3dn_state(&st, NULL))
         return 0;
     g_clears++;
     if (st.bpp == 2 && !(color & 0xFFFF0000u)) {   /* a 5:6:5 colour, widened */
@@ -438,6 +385,7 @@ uint32_t __cdecl port_native_clear(void *dev, uint32_t flags, uint32_t color, ui
 /* Swap, when it shows a frame: the render target it is called with, shown now (d3d_present.c) */
 void __cdecl port_native_present(void *dev)
 {
+    (void)dev;
     static RdState st;
     if (!d3dn_on())
         return;
@@ -455,7 +403,7 @@ void __cdecl port_native_present(void *dev)
         if (g_menu > 0)
             g_menu--;
     }
-    if (!d3dn_state(dev, &st, "swap"))
+    if (!d3dn_state(&st, NULL))
         st.surf_va = st.pitch = 0;
     d3dn_present(st.pitch ? st.surf_va : 0, st.pitch, g_frame_draws);
     g_frame_draws = 0;

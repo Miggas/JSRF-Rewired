@@ -23,8 +23,7 @@ typedef struct PortD3DView {
     uint32_t bump[4][6];               /* per texture unit: bump matrix, luminance scale, offset */
 } PortD3DView;
 
-/* A stream (SetStreamSource): as the library's, which the drawing path still reads until 5.4 is
-   switched over */
+/* A stream (SetStreamSource) */
 typedef struct PortD3DStream { uint32_t stride, offset; const void *vb; } PortD3DStream;
 
 /* What the drawing path reads for a draw's vertices (src/D3D/d3d_shader.cpp) */

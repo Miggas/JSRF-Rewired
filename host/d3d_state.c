@@ -1,8 +1,8 @@
 /* port/host/d3d_state.c -- a draw's state from Direct3D (Xbox): the render target and depth buffer
    with their clip and scissors, the raster state, the fog colour, the four texture stages, and the
    register combiners (a pixel shader's, or the fixed-function texture stages built into combiner
-   stages), as the renderer's RdState. Read from the library's render and texture state arrays
-   and its device. Each value was checked against the decoded GPU commands at 200,000 draws
+   stages), as the renderer's RdState. Read from the render and texture state arrays and the
+   port's Direct3D (port_d3d_view). Each value was checked against the decoded GPU commands at 200,000 draws
    (p45-p51) before the native path used it. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -314,123 +314,20 @@ static int additive_depth_kept(void)
     return keep;
 }
 
-/* ---- what the drawing path reads of the device: the port's own (step 5.2: src/D3D, port_d3d_view),
-   since p195. The library's is still read, and checked against it at every call, except for the
-   swap's copy: the library draws that inside Swap, with its own render target (the shown buffer,
-   no depth) and the back buffer as texture 0, and keeps that state until the port's Swap (5.5) ---- */
-static void view_library(void *dev, PortD3DView *v)
-{
-    int i;
-    memset(v, 0, sizeof *v);
-    for (i = 0; i < 4; i++) {
-        v->texture[i] = ((void **)((uint8_t *)dev + DEV_TEXTURES))[i];
-        v->palette[i] = ((void **)((uint8_t *)dev + DEV_PALETTES))[i];
-    }
-    v->target = DEV_PTR(dev, DEV_RENDERTARGET);
-    v->depth = DEV_PTR(dev, DEV_ZBUFFER);
-    v->back = DEV_PTR(dev, DEV_FRAMEBUFFER0);
-    {
-        const Surface *fb1 = (const Surface *)DEV_PTR(dev, DEV_FRAMEBUFFER1);
-        if (fb1) surface_size(fb1, &v->front_width, &v->front_height);
-    }
-    v->antialias_x = DEV_F32(dev, DEV_AASCALEX);
-    v->antialias_y = DEV_F32(dev, DEV_AASCALEY);
-    v->supersample_x = DEV_F32(dev, DEV_SSSCALEX);
-    v->supersample_y = DEV_F32(dev, DEV_SSSCALEY);
-    v->lod_bias = DEV_F32(dev, DEV_SSLODBIAS);
-    v->scissor_count = DEV_U32(dev, DEV_SCISSORCOUNT);
-    v->scissor_exclusive = DEV_U32(dev, DEV_SCISSOREXCL);
-    memcpy(v->scissor, (uint8_t *)dev + DEV_SCISSORRECTS, sizeof v->scissor);
-    v->pixel_shader = DEV_PTR(dev, DEV_PIXELSHADER);
-    v->shader_spec_fog = DEV_U32(dev, DEV_SHADERSPECFOG);
-}
-
-static uint32_t g_vc_seen, g_vc_differ, g_vc_next = 1000;
-static const char *g_vc_why;
-
-/* each value's first difference is logged (up to 40 lines), with the kind of call and its number */
-static int vc_first(const char *what, int n)
-{
-    static const char *seen[48];
-    static int seen_n[48], count;
-    int i;
-    for (i = 0; i < count; i++)
-        if (seen[i] == what && seen_n[i] == n) return 0;
-    if (count >= 40) return 0;
-    seen[count] = what;
-    seen_n[count++] = n;
-    return 1;
-}
-
-static int vc_word(const char *what, int n, uint32_t lib, uint32_t own)
-{
-    if (lib == own) return 1;
-    if (vc_first(what, n))
-        port_log("d3d check: device: %s[%d]: library 0x%x, port 0x%x (%s, call %u)\n", what, n, lib, own, g_vc_why, g_vc_seen + 1);
-    return 0;
-}
-
-static int vc_float(const char *what, float lib, float own)
-{
-    if (fabsf(lib - own) <= 1e-5f * (fabsf(lib) > 1.0f ? fabsf(lib) : 1.0f)) return 1;
-    if (vc_first(what, 0))
-        port_log("d3d check: device: %s: library %g, port %g (%s, call %u)\n", what, (double)lib, (double)own, g_vc_why, g_vc_seen + 1);
-    return 0;
-}
-
-static void view_check(const PortD3DView *lib, const char *why)
-{
-    PortD3DView own;
-    int ok = 1, i, j;
-    port_d3d_view(&own);
-    if (!own.ready)   /* the device being made: the library clears before the port has its buffers */
-        return;
-    g_vc_why = why;
-    for (i = 0; i < 4; i++) {
-        ok &= vc_word("texture", i, (uint32_t)(uintptr_t)lib->texture[i], (uint32_t)(uintptr_t)own.texture[i]);
-        ok &= vc_word("palette", i, (uint32_t)(uintptr_t)lib->palette[i], (uint32_t)(uintptr_t)own.palette[i]);
-    }
-    ok &= vc_word("render target", 0, (uint32_t)(uintptr_t)lib->target, (uint32_t)(uintptr_t)own.target);
-    ok &= vc_word("depth buffer", 0, (uint32_t)(uintptr_t)lib->depth, (uint32_t)(uintptr_t)own.depth);
-    ok &= vc_word("back buffer", 0, (uint32_t)(uintptr_t)lib->back, (uint32_t)(uintptr_t)own.back);
-    ok &= vc_word("shown width", 0, lib->front_width, own.front_width);
-    ok &= vc_word("shown height", 0, lib->front_height, own.front_height);
-    ok &= vc_float("anti-alias x", lib->antialias_x, own.antialias_x);
-    ok &= vc_float("anti-alias y", lib->antialias_y, own.antialias_y);
-    ok &= vc_float("supersample x", lib->supersample_x, own.supersample_x);
-    ok &= vc_float("supersample y", lib->supersample_y, own.supersample_y);
-    ok &= vc_float("mip bias", lib->lod_bias, own.lod_bias);
-    ok &= vc_word("pixel shader set", 0, lib->pixel_shader != NULL, own.pixel_shader != NULL);
-    ok &= vc_word("pixel shader specular/fog", 0, lib->pixel_shader && lib->shader_spec_fog != 0,
-                  own.pixel_shader && own.shader_spec_fog != 0);
-    ok &= vc_word("scissors", 0, lib->scissor_count, own.scissor_count);
-    ok &= vc_word("scissors outside", 0, lib->scissor_exclusive, own.scissor_exclusive);
-    for (i = 0; i < (int)lib->scissor_count && i < 8; i++)
-        for (j = 0; j < 4; j++) ok &= vc_word("scissor", i * 4 + j, (uint32_t)lib->scissor[i][j], (uint32_t)own.scissor[i][j]);
-    g_vc_seen++;
-    if (!ok) g_vc_differ++;
-    if (g_vc_seen == g_vc_next) {
-        port_log("d3d check: device: %u calls compared (draws, clears, swaps), %u differ\n", g_vc_seen, g_vc_differ);
-        g_vc_next = g_vc_next < 1000000 ? g_vc_next * 10 : g_vc_next + 1000000;
-    }
-}
-
-int d3dn_state(void *dev, RdState *st, const char *why)
+/* The draw's state: the render and texture stage states (the arrays) and what the port's Direct3D
+   gives of the device (port_d3d_view, src/D3D). *has_ps: a pixel shader is set */
+int d3dn_state(RdState *st, int *has_ps)
 {
     const uint32_t *rs = D3D__RenderState;
     PortD3DView view, *v = &view;
     const Surface *rt, *zb;
     uint32_t fmt, bpp, w, h, pitch, i;
 
-    view_library(dev, v);
-    if (strcmp(why, "swap copy") != 0) {   /* not the swap's copy: the port's */
-        PortD3DView lib = view;
-        port_d3d_view(v);
-        if (!v->ready)
-            *v = lib;
-        else
-            view_check(&lib, why);
-    }
+    port_d3d_view(v);
+    if (has_ps)
+        *has_ps = v->pixel_shader != NULL;
+    if (!v->ready)
+        return 0;
     rt = (const Surface *)v->target;
     zb = (const Surface *)v->depth;
 

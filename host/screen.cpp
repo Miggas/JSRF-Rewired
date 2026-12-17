@@ -162,12 +162,11 @@ extern "C" double ws_fill_latch(void) {
 	return k;
 }
 
-extern "C" void __cdecl port_d3d_2d_refresh(void);   // XDK/D3D/vshader.cpp
+// (the passthrough program's constants take it at the next draw: src/D3D/d3d_shader.cpp)
 extern "C" void __cdecl port_screen_2d_full(int on) {
 	if (s_width == 640) return;
 	if (on) InterlockedIncrement(&s_full);
 	else if (s_full > 0) InterlockedDecrement(&s_full);
-	port_d3d_2d_refresh();
 }
 
 // The cutscenes' and conversations' black bars (CScreenBars) drawn (1) or not (Settings' Black Bars,

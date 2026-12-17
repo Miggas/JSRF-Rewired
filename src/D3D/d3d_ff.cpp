@@ -4,10 +4,7 @@
    the composite one to the screen, the inverse for normals, the texture coordinate generation and
    matrices, and the lights in eye space with the material folded in. Direct3D's fixed-function
    pipeline as the Xbox's GPU runs it: positions go to screen coordinates (x and y in pixels, z
-   scaled to the depth buffer's range), not clip space.
-
-   The vertex shader's inputs (which colours it has, the texture coordinates' sizes) are still the
-   library's (the drawing path passes them) until the port makes its own vertex shaders. */
+   scaled to the depth buffer's range), not clip space. */
 #include "d3d_device.h"
 #include "port_ff.h"
 #include <math.h>

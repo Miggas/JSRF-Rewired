@@ -8,9 +8,8 @@ Kept here: the game (`src/JSRF`), MUSASHI (`src/MUSASHI`), CRI's ADX (`src/CRI`)
 headers (`src/fold.h`, `src/foldend.h`), with the port's changes applied (each marked `port:`).
 
 Left out:
-- `src/XDK`, Microsoft's libraries as decompiled. The port builds 29 of their files (Direct3D and
-  one XGraphics file); `tools/jet2.sh fetch` takes them from upstream at the same commit and
-  applies the port's changes to them from `xdk.patch`.
+- `src/XDK`, Microsoft's libraries as decompiled. The port builds none of them: its own Direct3D
+  (`src/D3D`) and Xbox layer (`host/`) take their place.
 - The files the port does not build: the stand-in units of the original's link (`fold_*.cpp`,
   `unwind_*`), the game's own `main` (`JSRF/Jet2.cpp`, which `host/main.cpp` replaces) and MUSASHI's
   two assembly units (`src/MUSASHI/MatrixStack.cpp` replaces them). `JSRF/aliases.asm` and

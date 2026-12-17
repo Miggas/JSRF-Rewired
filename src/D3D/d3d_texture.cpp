@@ -1,6 +1,5 @@
 /* port/src/D3D/d3d_texture.cpp -- the port's Direct3D (Xbox): the textures set per stage, and what the
-   drawing path reads of the device at a draw (port_d3d_view, include/port_d3d.h). Until the library
-   is gone, SetTexture is handed on to it too. */
+   drawing path reads of the device at a draw (port_d3d_view, include/port_d3d.h). */
 #include "d3d_device.h"
 #include "port_d3d.h"
 #include <string.h>
@@ -8,8 +7,14 @@
 using namespace PortD3D;
 
 extern "C" void WINAPI D3DDevice_SetTexture(DWORD Stage, D3DBaseTexture * pTexture) {
-	XDK_D3DDevice_SetTexture(Stage, pTexture);   // keeps its own reference
-	if (Stage < 4) g_device.texture[Stage] = pTexture;
+	// the device holds a reference of its own while a texture is set (Common bits 19-22), so a
+	// texture released by the game while still set is let go only when it is replaced
+	if (Stage >= 4) return;
+	D3DBaseTexture * old = g_device.texture[Stage];
+	if (pTexture == old) return;
+	if (pTexture != NULL) DeviceAddRef(pTexture);
+	g_device.texture[Stage] = pTexture;
+	if (old != NULL) DeviceRelease(old);
 }
 
 extern "C" void WINAPI D3DDevice_GetTexture2(DWORD Stage, D3DBaseTexture ** ppTexture) {

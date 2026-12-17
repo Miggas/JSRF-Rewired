@@ -9,9 +9,9 @@ usage: stubs.py <port dir>"""
 import os, re, sys
 
 port = sys.argv[1]
-# Direct3D is the decompilation's library (src/XDK/D3D), built as it is: no stubs for it
+# Direct3D is the port's own (src/D3D): no stubs for it
 headers = ['include/xbox/xdsound.h', 'include/xbox/xapi.h', 'include/xgraphics.h']
-# ...and XGraphics' resource headers (src/XDK/XGraphics/header.cpp)
+# ...and XGraphics' resource headers (src/D3D/d3d_resource.cpp)
 library = {'XGSetVertexBufferHeader', 'XGSetIndexBufferHeader', 'XGSetSurfaceHeader', 'XGSetTextureHeader'}
 decl = re.compile(r'^\s*([A-Za-z_][\w \*]*?)\s+(WINAPI|D3DFASTCALL)\s+(\w+)\(([^;{}]*)\);', re.M)
 

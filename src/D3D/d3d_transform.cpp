@@ -1,7 +1,6 @@
 /* port/src/D3D/d3d_transform.cpp -- the port's Direct3D (Xbox): transforms, the viewport, the material
    and lights, and the render target's bookkeeping that the transforms depend on (its size, its
-   anti-aliasing scale, its depth buffer's range). Until the library is gone, every call is handed on
-   to it too (xdk_calls.h). */
+   anti-aliasing scale, its depth buffer's range); the device's creation and reset. */
 #include "d3d_device.h"
 #include <string.h>
 #include <stdlib.h>
@@ -89,6 +88,14 @@ void KeepTarget(D3DSurface * target, D3DSurface * depth) {
 	float smaller = d.superSampleX < d.superSampleY ? d.superSampleX : d.superSampleY;
 	int i = (int)(2.0f * smaller + 0.5f) - 2;
 	d.lodBias = i >= 0 && i < 5 ? bias[i] : 0.0f;
+	if (target != d.target) {   // the device's own references (d3d_resource.cpp)
+		if (target != NULL) DeviceAddRef(target);
+		if (d.target != NULL) DeviceRelease(d.target);
+	}
+	if (depth != d.depth) {
+		if (depth != NULL) DeviceAddRef(depth);
+		if (d.depth != NULL) DeviceRelease(d.depth);
+	}
 	d.target = target;
 	d.depth = depth;
 	if (depth != NULL) d.depthScale = DepthScale(depth);
@@ -96,24 +103,17 @@ void KeepTarget(D3DSurface * target, D3DSurface * depth) {
 	KeepViewport(&all);
 }
 
-// After the device is made or reset: its buffers, as the game sees them
+// After the device is made or reset: its buffers (d3d_device.cpp), the back buffer the target
 void KeepBuffers(const D3DPRESENT_PARAMETERS * pp) {
 	Device & d = g_device;
-	D3DSurface * s = NULL;
-	DWORD type = pp->MultiSampleType ? pp->MultiSampleType : 0x11;   // none: 1 x 1
-	d.multiSampleType = type;
+	DWORD type = d.multiSampleType;
 	d.antiAliasX = (float)((type >> 4) & 0xF);
 	d.antiAliasY = (float)(type & 0xF);
-	D3DDevice_GetBackBuffer(-1, 0, &s);
-	d.frontWidth = Width(s);
-	d.frontHeight = Height(s);
-	D3DResource_Release(s);
-	D3DDevice_GetBackBuffer(0, 0, &d.backBuffer);
-	D3DResource_Release(d.backBuffer);   // the device keeps it
-	s = NULL;
-	if (D3DDevice_GetDepthStencilSurface(&s) == S_OK && s != NULL) D3DResource_Release(s);
-	else s = NULL;
-	KeepTarget(d.backBuffer, s);
+	d.backBuffer = d.frame[0];
+	const D3DSurface * shown = d.frame[1] != NULL ? d.frame[1] : d.frame[0];
+	d.frontWidth = pp->BackBufferWidth ? pp->BackBufferWidth : Width(shown);
+	d.frontHeight = pp->BackBufferHeight ? pp->BackBufferHeight : Height(shown);
+	KeepTarget(d.backBuffer, d.depthBuffer);
 }
 
 } // namespace
@@ -123,51 +123,52 @@ using namespace PortD3D;
 
 extern "C" HRESULT WINAPI Direct3D_CreateDevice(UINT Adapter, DWORD DeviceType, void * pUnused, DWORD Flags,
                                                 D3DPRESENT_PARAMETERS * pp, struct D3DDevice ** ppDevice) {
-	HRESULT hr = XDK_Direct3D_CreateDevice(Adapter, DeviceType, pUnused, Flags, pp, ppDevice);
-	if (hr != S_OK) return hr;
+	(void)Adapter; (void)DeviceType; (void)pUnused; (void)Flags;
 	Device & d = g_device;
 	free(d.lights);
 	memset(&d, 0, sizeof d);
+	HRESULT hr = DeviceBuffers(pp);
+	if (hr != S_OK) return hr;
 	for (int i = 0; i < D3DTS_MAX; i++)
 		for (int j = 0; j < 4; j++) d.transform[i].m[j][j] = 1.0f;
 	d.wNear = 0.0f;
 	d.wFar = 1.0f;
 	d.depthScale = 16777215.0f;
-	KeepBuffers(pp);
 	ShaderReset();
 	PixelReset();
+	StateReset(d.depthBuffer != NULL);
+	KeepBuffers(pp);
 	d.created = TRUE;
-	return hr;
+	static DWORD device = 1;
+	*ppDevice = (struct D3DDevice *)&device;
+	return S_OK;
 }
 
 extern "C" HRESULT WINAPI D3DDevice_Reset(D3DPRESENT_PARAMETERS * pp) {
-	HRESULT hr = XDK_D3DDevice_Reset(pp);
+	HRESULT hr = DeviceBuffers(pp);
 	if (hr == S_OK) KeepBuffers(pp);
 	return hr;
 }
 
 extern "C" void WINAPI D3DDevice_SetRenderTarget(D3DSurface * pRenderTarget, D3DSurface * pZBuffer) {
-	XDK_D3DDevice_SetRenderTarget(pRenderTarget, pZBuffer);
 	KeepTarget(pRenderTarget, pZBuffer);
 }
 
 extern "C" void WINAPI D3DDevice_SetRenderState_MultiSampleMode(DWORD Value) {
-	XDK_D3DDevice_SetRenderState_MultiSampleMode(Value);   // sets the state
+	D3D__RenderState[D3DRS_MULTISAMPLEMODE] = Value;
 	if (g_device.target == g_device.backBuffer) KeepTarget(g_device.target, g_device.depth);
 }
 
 extern "C" void WINAPI D3DDevice_SetRenderState_MultiSampleRenderTargetMode(DWORD Value) {
-	XDK_D3DDevice_SetRenderState_MultiSampleRenderTargetMode(Value);
+	D3D__RenderState[D3DRS_MULTISAMPLERENDERTARGETMODE] = Value;
 	if (g_device.target != g_device.backBuffer) KeepTarget(g_device.target, g_device.depth);
 }
 
 extern "C" void WINAPI D3DDevice_SetViewport(const D3DVIEWPORT8 * pViewport) {
-	XDK_D3DDevice_SetViewport(pViewport);
 	KeepViewport(pViewport);
 }
 
 extern "C" void WINAPI D3DDevice_SetTransform(DWORD State, const D3DMATRIX * m) {
-	XDK_D3DDevice_SetTransform(State, m);
 	Device & d = g_device;
 	if (State >= D3DTS_MAX) return;
 	d.transform[State] = *m;
@@ -188,13 +189,10 @@ extern "C" void WINAPI D3DDevice_GetTransform(DWORD State, D3DMATRIX * m) {
 }
 
 extern "C" void WINAPI D3DDevice_SetMaterial(const D3DMATERIAL8 * m) {
-	XDK_D3DDevice_SetMaterial(m);
 	g_device.material = *m;
 }
 
 extern "C" HRESULT WINAPI D3DDevice_SetLight(DWORD Index, const D3DLIGHT8 * l) {
-	HRESULT hr = XDK_D3DDevice_SetLight(Index, l);
-	if (hr != S_OK) return hr;
 	Device & d = g_device;
 	if (Index >= d.lightCount) {   // more room, the enabled list moved with it
 		DWORD n = (Index + 16) & ~15u;
@@ -232,8 +230,6 @@ extern "C" HRESULT WINAPI D3DDevice_LightEnable(DWORD Index, BOOL Enable) {
 		HRESULT hr = D3DDevice_SetLight(Index, &l);
 		if (hr != S_OK) return hr;
 	}
-	HRESULT hr = XDK_D3DDevice_LightEnable(Index, Enable);
-	if (hr != S_OK) return hr;
 	Light * L = &d.lights[Index];
 	for (Light ** p = &d.enabled; *p != NULL; p = &(*p)->next)
 		if (*p == L) {

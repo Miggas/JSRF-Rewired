@@ -33,10 +33,9 @@ can go straight to our renderer.
   from what the code uses.
 - No game files in the repo; players use their own copy, as with the recomp.
 - Jet2 is CC0 and kept in `jet2/` (what the port builds: the game, MUSASHI, CRI; `jet2/README.md`),
-  except its Microsoft libraries as decompiled (`src/XDK`), which this repository does not carry:
-  `tools/jet2.sh fetch` (run by the build) takes them at the pinned commit and applies
-  `xdk.patch`, which has no context lines so it quotes as little of them as it can; `jet2.sh
-  patch` writes the patch back after editing. Jet2 is kept apart in `jet2/` so it can be updated
+  except its Microsoft libraries as decompiled (`src/XDK`), which this repository neither carries
+  nor builds since p203 (the port's own Direct3D, `src/D3D`, took their place; until then
+  `tools/jet2.sh` fetched them and applied `xdk.patch`). Jet2 is kept apart in `jet2/` so it can be updated
   from upstream (a three-way merge of the port's changes, as for p114). New code goes in `port/include/`, `port/src/` and
   `port/host/`; changes inside `port/jet2/` are kept few and small, each marked
   `// port:` (or under `#ifdef JSRF_PORT` where VC7's version should stay readable),
@@ -1356,3 +1355,18 @@ Changes inside `port/jet2/` (all marked `// port:`):
   environment are left stale between swaps, so the stages check is gone (p201: 0 differences); the
   swap's copy still flushes and draws with the library's own. `D3D__DirtyFlags`' direct-input bit
   is no longer read (nothing clears the flags now; the game sets no direct input).
+- (2026-12-17) p203, 5.5's second part: Microsoft's Direct3D library is out of the build, and with it
+  every comparison. The port's Direct3D is the whole of it: `src/D3D/d3d_device.cpp` (the device:
+  frame and depth buffers as the console's library lays them out, display modes, format checks,
+  capabilities, Swap with the console's swap count, Clear, CopyRects, tiles, gamma, the vertical
+  blank at 59.94 Hz with BlockUntilVerticalBlank, the title's callback and the raster status; the
+  first Swap opens the window, as the first flip did) and `src/D3D/d3d_state.cpp` (the render and
+  texture state arrays the game writes itself, the complex setters, ZBias' polygon offsets, a new
+  device's states). Pixel shaders copy their combiners into render states 0-56 and pack their
+  constants into the registers their mappings name; the device holds its own reference on a
+  texture, stream, index buffer, render target and depth buffer while set. The drawing path reads
+  only the port's views (the library's device offsets, the swap copy and the stage/bump hooks are
+  gone); the GPU register block, the null-hardware bridge (`src/XDK/nv2a_bridge.cpp`) and the kernel
+  calls only the library made (events, HAL, AV pack, instance memory) are removed, as are
+  `src/D3D/xdk_names.h`, `xdk_calls.h`, `d3d_check.cpp`, `tools/jet2.sh` and `xdk.patch`: no
+  Microsoft code is fetched or built.

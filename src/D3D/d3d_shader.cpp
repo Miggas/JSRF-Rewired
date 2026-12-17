@@ -11,9 +11,7 @@
    own, Direct3D keeps some for itself, worked out here at the draw from the state they depend on:
    the viewport's scale and offset (c[58], c[59]) and the passthrough program's c[0] and c[1].
 
-   Until the library is gone, every call is handed on to it too (a shader holds the library's
-   handle); what the drawing path would read is checked against the library's at every draw
-   (port_d3d_vertex_view, host/d3d_vertex.c). */
+   What the drawing path reads for a draw: port_d3d_vertex_view. */
 #include "d3d_device.h"
 #include "port_d3d.h"
 #include <string.h>
@@ -47,7 +45,6 @@ struct Slot { DWORD stream, offset, sizeAndType; BYTE flags, source, pad[2]; };
 struct Shader {
 	DWORD    refCount, flags, dimensionality;
 	Slot     slot[16];
-	DWORD    libHandle;           // the library's, while it is built
 	DWORD    instructions;        // the program's, 4 dwords each
 	DWORD    constantWords;       // the declaration's constants: address, count of 4, the floats
 	DWORD    data[1];             // the program, then the constants
@@ -60,6 +57,7 @@ DWORD    s_programStart;
 BYTE     s_mapping[32];               // input i reads slot s_mapping[i] (fixed function, then programs)
 PortD3DStream s_stream[16];
 DWORD    s_indexBase;
+D3DIndexBuffer * s_indices;
 float    s_const[208][4];
 BOOL     s_noReserved;
 float    s_screenOffsetX, s_screenOffsetY;
@@ -208,9 +206,6 @@ Shader * FromHandle(DWORD h) { return (Shader *)(size_t)(h - 1); }
 } // namespace
 
 extern "C" HRESULT WINAPI D3DDevice_CreateVertexShader(const DWORD * pDeclaration, const DWORD * pFunction, DWORD * pHandle, DWORD Usage) {
-	DWORD lib = 0;
-	HRESULT hr = XDK_D3DDevice_CreateVertexShader(pDeclaration, pFunction, &lib, Usage);
-	if (hr != S_OK) return hr;
 	DWORD kind = 0, instructions = 0;
 	if (pFunction != NULL) {
 		kind = pFunction[0] & 0xFFFF;
@@ -218,10 +213,7 @@ extern "C" HRESULT WINAPI D3DDevice_CreateVertexShader(const DWORD * pDeclaratio
 	}
 	DWORD constantWords = pDeclaration != NULL ? DeclaredConstants(pDeclaration, NULL) : 0;
 	Shader * s = (Shader *)GlobalAlloc(0x40, sizeof(Shader) + (instructions * 4 + constantWords) * 4);
-	if (s == NULL) {
-		XDK_D3DDevice_DeleteVertexShader(lib);
-		return E_OUTOFMEMORY;
-	}
+	if (s == NULL) return E_OUTOFMEMORY;
 	s->refCount = 1;
 	s->flags = Usage;
 	for (int i = 0; i < 16; i++) s->slot[i].sizeAndType = SAT_DISABLED;
@@ -235,14 +227,12 @@ extern "C" HRESULT WINAPI D3DDevice_CreateVertexShader(const DWORD * pDeclaratio
 	}
 	if (constantWords) DeclaredConstants(pDeclaration, s->data + instructions * 4);
 	s->constantWords = constantWords;
-	s->libHandle = lib;
 	*pHandle = (DWORD)(size_t)s | 1;
 	return S_OK;
 }
 
 extern "C" void WINAPI D3DDevice_DeleteVertexShader(DWORD Handle) {
 	Shader * s = FromHandle(Handle);
-	XDK_D3DDevice_DeleteVertexShader(s->libHandle);
 	if (--s->refCount == 0) {
 		if (s_shader == s) s_shader = &s_fvf;
 		LocalFree(s);
@@ -253,9 +243,7 @@ extern "C" void WINAPI D3DDevice_SetVertexShader(DWORD Handle) {
 	Shader * s;
 	if (Handle & 1) {
 		s = FromHandle(Handle);
-		XDK_D3DDevice_SetVertexShader(s->libHandle);
 	} else {
-		XDK_D3DDevice_SetVertexShader(Handle);
 		s = &s_fvf;
 		FromFvf(s, Handle);
 	}
@@ -280,12 +268,10 @@ extern "C" void WINAPI D3DDevice_SetVertexShader(DWORD Handle) {
 }
 
 extern "C" void WINAPI D3DDevice_SetVertexShaderConstant(INT Register, const void * pConstantData, DWORD ConstantCount) {
-	XDK_D3DDevice_SetVertexShaderConstant(Register, pConstantData, ConstantCount);
 	SetConstants((DWORD)(Register + 96), pConstantData, ConstantCount);
 }
 
 extern "C" void WINAPI D3DDevice_SetShaderConstantMode(DWORD Mode) {
-	XDK_D3DDevice_SetShaderConstantMode(Mode);
 	s_noReserved = (Mode & CM_NORESERVED) != 0;
 	if ((Mode & ~CM_NORESERVED) == 0) {   // 96 constants: fixed function's own at c[60] to c[62]
 		SetConstants(60, kFixedFunctionConstants, 3);
@@ -293,15 +279,23 @@ extern "C" void WINAPI D3DDevice_SetShaderConstantMode(DWORD Mode) {
 }
 
 extern "C" void WINAPI D3DDevice_SetStreamSource(UINT StreamNumber, D3DResource * pVertexBuffer, UINT Stride) {
-	XDK_D3DDevice_SetStreamSource(StreamNumber, pVertexBuffer, Stride);   // keeps the device's reference
-	if (StreamNumber < 16) {
+	if (StreamNumber >= 16) return;
+	D3DResource * old = (D3DResource *)s_stream[StreamNumber].vb;   // the device's reference, as SetTexture
+	if (pVertexBuffer != old) {
+		if (pVertexBuffer != NULL) DeviceAddRef(pVertexBuffer);
 		s_stream[StreamNumber].vb = pVertexBuffer;
-		s_stream[StreamNumber].stride = Stride;
+		if (old != NULL) DeviceRelease(old);
 	}
+	s_stream[StreamNumber].stride = Stride;
 }
 
 extern "C" void WINAPI D3DDevice_SetIndices(D3DIndexBuffer * pIndexBuffer, UINT BaseVertexIndex) {
-	XDK_D3DDevice_SetIndices(pIndexBuffer, BaseVertexIndex);
+	if (pIndexBuffer != s_indices) {
+		if (pIndexBuffer != NULL) DeviceAddRef(pIndexBuffer);
+		if (s_indices != NULL) DeviceRelease(s_indices);
+		s_indices = pIndexBuffer;
+	}
+	D3D__IndexData = pIndexBuffer != NULL ? (WORD *)(size_t)pIndexBuffer->Data : NULL;   // the game reads it
 	s_indexBase = BaseVertexIndex;
 }
 
@@ -320,7 +314,8 @@ extern "C" void WINAPI D3DDevice_SetVertexData4f(INT Register, FLOAT a, FLOAT b,
 // A stage's texture coordinates: a vertex's own set, or generated (then the stage's own input, whose
 // value the GPU resets to (0, 0, 0, 1))
 extern "C" void WINAPI D3DDevice_SetTextureState_TexCoordIndex(DWORD Stage, DWORD Value) {
-	XDK_D3DDevice_SetTextureState_TexCoordIndex(Stage, Value);   // the state, the generation
+	if (Stage >= 4) return;
+	D3D__TextureState[Stage][D3DTSS_TEXCOORDINDEX] = Value;
 	DWORD from = Value;
 	if (Value & 0xFFFF0000) {
 		from = Stage;
@@ -329,25 +324,21 @@ extern "C" void WINAPI D3DDevice_SetTextureState_TexCoordIndex(DWORD Stage, DWOR
 	s_mapping[SLOT_TEXTURE0 + Stage] = (BYTE)(SLOT_TEXTURE0 + from);
 }
 
-// The swap's copy draws with an XYZRHW shader without colours, which resets what a vertex lacking
-// them reads (Direct3D sets the game's shader back after, which leaves them so for fixed function
-// and programs alike)
-extern "C" DWORD WINAPI D3DDevice_Swap(DWORD Flags) {
-	DWORD r = XDK_D3DDevice_Swap(Flags);
-	Attribute(SLOT_DIFFUSE, 1, 1, 1, 1);
-	Attribute(SLOT_SPECULAR, 0, 0, 0, 0);
-	Attribute(SLOT_BACKDIFFUSE, 1, 1, 1, 1);
-	Attribute(SLOT_BACKSPECULAR, 0, 0, 0, 0);
-	return r;
-}
-
 extern "C" void WINAPI D3DDevice_SetScreenSpaceOffset(float x, float y) {
-	XDK_D3DDevice_SetScreenSpaceOffset(x, y);
 	s_screenOffsetX = x;
 	s_screenOffsetY = y;
 }
 
 namespace PortD3D {
+
+// At a swap, what a vertex lacking colours reads is reset, as the console's Direct3D leaves it
+// (its copy of the frame drew with an XYZRHW shader without colours)
+void ShaderSwap() {
+	Attribute(SLOT_DIFFUSE, 1, 1, 1, 1);
+	Attribute(SLOT_SPECULAR, 0, 0, 0, 0);
+	Attribute(SLOT_BACKDIFFUSE, 1, 1, 1, 1);
+	Attribute(SLOT_BACKSPECULAR, 0, 0, 0, 0);
+}
 
 // A new device: as Direct3D sets it up (an XYZ vertex, 96 constants, each stage its own
 // coordinates, no screen offset)
@@ -366,6 +357,7 @@ void ShaderReset() {
 	SetConstants(60, kFixedFunctionConstants, 3);
 	for (int i = 0; i < 32; i++) s_mapping[i] = (BYTE)(i & 15);
 	s_indexBase = 0;
+	s_indices = NULL;
 	s_noReserved = FALSE;
 	s_screenOffsetX = s_screenOffsetY = 0.0f;
 }

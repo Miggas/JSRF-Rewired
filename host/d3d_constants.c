@@ -3,7 +3,7 @@
 
    The port's Direct3D hands each write here (port_d3d_constants_write, src/D3D/d3d_shader.cpp):
    the game's constants and attribute values, and Direct3D's own, worked out at the draw that reads
-   them. The library's writes (port_native_constants, its hooks) are let go since p202. Dwords
+   them. Dwords
    0-767 are the 192 constants, 768-831 the 16 attributes.
 
    A draw is made within its call (d3d_native.c), so each write goes straight into the image the
@@ -25,11 +25,6 @@ int d3dn_constants_init(void)
     for (a = 0; a < 16; a++)
         g_img[192 + a][3] = 1.0f;           /* as the GPU resets them */
     return 1;
-}
-
-void __cdecl port_native_constants(uint32_t first, const void *data, uint32_t n)
-{
-    (void)first; (void)data; (void)n;        /* the library's: the port's are used (below) */
 }
 
 void __cdecl port_d3d_constants_write(uint32_t first, const void *data, uint32_t n)

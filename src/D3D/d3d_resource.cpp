@@ -15,7 +15,7 @@
      swizzled or compressed texture
    - Size: a linear one's width - 1 (bits 0-11), height - 1 (12-23), pitch / 64 - 1 (24-31)
 
-   Checked against the library's at every call in p196 (0 differences), the port's alone since. */
+   Checked against the library's at every call in p196 (0 differences). */
 #include "d3d_device.h"
 #include <string.h>
 
@@ -205,6 +205,21 @@ HRESULT MakeTexture(DWORD width, DWORD height, DWORD depth, DWORD levels, DWORD 
 }
 
 } // namespace
+
+namespace PortD3D {
+
+DWORD FormatBits(DWORD f) { return Bits(f); }
+BOOL FormatRenderTarget(DWORD f) { return (Kind(f) & RT) != 0; }
+BOOL FormatDepth(DWORD f) { return (Kind(f) & DEPTH) != 0; }
+
+void DeviceAddRef(D3DResource * r) { r->Common += 0x80000; }
+
+void DeviceRelease(D3DResource * r) {
+	r->Common -= 0x80000;
+	if ((r->Common & (REFCOUNT_MASK | INTREF_MASK)) == 0) Destroy(r);
+}
+
+} // namespace PortD3D
 
 // ---- memory ----
 

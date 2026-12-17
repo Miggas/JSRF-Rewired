@@ -12,9 +12,7 @@
    The passthrough program draws pre-transformed (XYZRHW) vertices: the position scaled to the
    render target (c[0]) and offset (c[1]), w made 1 / w, colours and texture coordinates passed on,
    fog from the specular's alpha (no fog table), from z (an orthographic projection) or 1 / w. The
-   port's own three, written here in the GPU's encoding (render/vertex_program.c has the fields).
-
-   Until the library is gone, the pixel shader calls are handed on to it too. */
+   port's own three, written here in the GPU's encoding (render/vertex_program.c has the fields). */
 #include "d3d_device.h"
 #include "port_d3d.h"
 #include <string.h>
@@ -30,11 +28,11 @@ namespace {
 
 struct PixelShader {
 	DWORD             refCount;
-	DWORD             libHandle;
 	D3DPIXELSHADERDEF def;
 };
 
 PixelShader * s_pixel;
+DWORD s_textureModes;   // the stage program a shader sets (its own, or SetRenderState_PSTextureModes')
 
 // the stage program's modes (5 bits a stage)
 enum { MODE_NONE, MODE_2D, MODE_3D, MODE_CUBE, MODE_PASSTHRU, MODE_CLIPPLANE, MODE_BUMP, MODE_BUMP_LUMINANCE,
@@ -112,16 +110,9 @@ void BuildPassthrough(int fog) {
 // ---- pixel shaders ----
 
 extern "C" HRESULT WINAPI D3DDevice_CreatePixelShader(const D3DPIXELSHADERDEF * pPSDef, DWORD * pHandle) {
-	DWORD lib;
-	HRESULT hr = XDK_D3DDevice_CreatePixelShader(pPSDef, &lib);
-	if (hr != S_OK) return hr;
 	PixelShader * p = (PixelShader *)GlobalAlloc(0, sizeof(PixelShader));
-	if (p == NULL) {
-		XDK_D3DDevice_DeletePixelShader(lib);
-		return E_OUTOFMEMORY;
-	}
+	if (p == NULL) return E_OUTOFMEMORY;
 	p->refCount = 1;
-	p->libHandle = lib;
 	p->def = *pPSDef;
 	*pHandle = (DWORD)(size_t)p;
 	return S_OK;
@@ -129,7 +120,6 @@ extern "C" HRESULT WINAPI D3DDevice_CreatePixelShader(const D3DPIXELSHADERDEF * 
 
 extern "C" void WINAPI D3DDevice_DeletePixelShader(DWORD Handle) {
 	PixelShader * p = (PixelShader *)(size_t)Handle;
-	XDK_D3DDevice_DeletePixelShader(p->libHandle);
 	if (--p->refCount == 0) {
 		if (s_pixel == p) s_pixel = NULL;
 		LocalFree(p);
@@ -138,18 +128,47 @@ extern "C" void WINAPI D3DDevice_DeletePixelShader(DWORD Handle) {
 
 extern "C" void WINAPI D3DDevice_SetPixelShader(DWORD Handle) {
 	PixelShader * p = (PixelShader *)(size_t)Handle;
-	XDK_D3DDevice_SetPixelShader(p != NULL ? p->libHandle : 0);   // the combiners to render states 0-56
 	s_pixel = p;
+	if (p == NULL) return;
+	// the combiners' settings are render states 0-56, the definition's words in order up to its
+	// last three (the texture modes, kept apart, and what follows)
+	memcpy(D3D__RenderState, &p->def, (sizeof p->def / 4 - 3) * 4);
+	D3D__RenderState[D3DRS_PSTEXTUREMODES] = p->def.PSTextureModes;
+	s_textureModes = p->def.PSTextureModes;
 }
 
+namespace {
+BYTE Unit(float f) {   // 0 to 1 as a byte, rounded
+	if (f > 1.0f) f = 1.0f;
+	else if (f < 0.0f) f = 0.0f;
+	return (BYTE)(f * 255.0f + 0.5f);
+}
+}
+
+// A constant (four floats) as the combiners take it, an ARGB colour, into every register of the
+// shader's that names it: its c0 and c1 per combiner stage, the final combiner's two
 extern "C" void WINAPI D3DDevice_SetPixelShaderConstant(DWORD Register, const void * pConstantData, DWORD ConstantCount) {
-	XDK_D3DDevice_SetPixelShaderConstant(Register, pConstantData, ConstantCount);   // to its render states
+	const PixelShader * p = s_pixel;
+	const float * f = (const float *)pConstantData;
+	if (p == NULL) return;
+	for (DWORD i = 0; i < ConstantCount; i++, Register++, f += 4) {
+		DWORD c = (DWORD)Unit(f[3]) << 24 | (DWORD)Unit(f[0]) << 16 | (DWORD)Unit(f[1]) << 8 | Unit(f[2]);
+		for (DWORD r = 0; r < 8; r++) {
+			if (((p->def.PSC0Mapping >> (4 * r)) & 0xF) == Register) D3D__RenderState[D3DRS_PSCONSTANT0_0 + r] = c;
+			if (((p->def.PSC1Mapping >> (4 * r)) & 0xF) == Register) D3D__RenderState[D3DRS_PSCONSTANT1_0 + r] = c;
+		}
+		for (DWORD r = 0; r < 2; r++)
+			if (((p->def.PSFinalCombinerConstants >> (4 * r)) & 0xF) == Register) D3D__RenderState[D3DRS_PSFINALCOMBINERCONSTANT0 + r] = c;
+	}
 }
 
 namespace PortD3D {
 
+void PixelTextureModes(DWORD modes) { s_textureModes = modes; }
+
 void PixelReset() {
 	s_pixel = NULL;
+	s_textureModes = 0;
 	BuildPassthrough(FOG_SPECULAR);
 	BuildPassthrough(FOG_Z);
 	BuildPassthrough(FOG_W);
@@ -172,7 +191,7 @@ DWORD StageProgram() {
 		}
 		return program;
 	}
-	DWORD modes = s_pixel->def.PSTextureModes;
+	DWORD modes = s_textureModes;
 	if (!(s_pixel->def.PSFinalCombinerConstants & TEXMODE_ADJUST)) return modes;
 	// the shader's modes fitted to the textures set
 	for (int stage = 3; stage >= 0; stage--) {
