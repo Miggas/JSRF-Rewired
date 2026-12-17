@@ -27,5 +27,6 @@ void    WINAPI XDK_D3DDevice_SetVertexData2f(INT Register, FLOAT a, FLOAT b);
 void    WINAPI XDK_D3DDevice_SetVertexData4f(INT Register, FLOAT a, FLOAT b, FLOAT c, FLOAT d);
 void    WINAPI XDK_D3DDevice_SetTextureState_TexCoordIndex(DWORD Stage, DWORD Value);
 void    WINAPI XDK_D3DDevice_SetScreenSpaceOffset(float x, float y);
+DWORD   WINAPI XDK_D3DDevice_Swap(DWORD Flags);
 }
 #endif

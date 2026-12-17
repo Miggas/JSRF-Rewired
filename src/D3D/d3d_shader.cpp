@@ -321,6 +321,18 @@ extern "C" void WINAPI D3DDevice_SetTextureState_TexCoordIndex(DWORD Stage, DWOR
 	s_mapping[SLOT_TEXTURE0 + Stage] = (BYTE)(SLOT_TEXTURE0 + from);
 }
 
+// The swap's copy draws with an XYZRHW shader without colours, which resets what a vertex lacking
+// them reads (Direct3D sets the game's shader back after, which leaves them so for fixed function
+// and programs alike)
+extern "C" DWORD WINAPI D3DDevice_Swap(DWORD Flags) {
+	DWORD r = XDK_D3DDevice_Swap(Flags);
+	Attribute(SLOT_DIFFUSE, 1, 1, 1, 1);
+	Attribute(SLOT_SPECULAR, 0, 0, 0, 0);
+	Attribute(SLOT_BACKDIFFUSE, 1, 1, 1, 1);
+	Attribute(SLOT_BACKSPECULAR, 0, 0, 0, 0);
+	return r;
+}
+
 extern "C" void WINAPI D3DDevice_SetScreenSpaceOffset(float x, float y) {
 	XDK_D3DDevice_SetScreenSpaceOffset(x, y);
 	s_screenOffsetX = x;

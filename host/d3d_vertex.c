@@ -137,38 +137,69 @@ static int vxc(const char *what, uint32_t n, uint32_t lib, uint32_t own, uint32_
     return 0;
 }
 
+/* The library's, as a view: for the swap's copy (its own shader) and for the check */
+static int vertex_view_library(void *dev, PortD3DVertexView *v)
+{
+    const void *vsh = DEV_PTR(dev, DEV_VSHADER);
+    uint32_t i, j;
+    if (!vsh)
+        return 0;
+    v->ready = 1;
+    v->flags = VSH_FLAGS(vsh);
+    v->dimensionality = *(const uint32_t *)((const uint8_t *)vsh + 16);
+    for (i = 0; i < 16; i++)
+        for (j = 0; j < 3; j++)
+            v->slot[i][j] = VSH_SLOT(vsh, i)[j];
+    memcpy(v->mapping, port_d3d_slot_mapping(), 32);
+    memcpy(v->stream, port_d3d_streams(), sizeof v->stream);
+    v->index_base = DEV_U32(dev, DEV_INDEXBASE);
+    v->program = (const uint32_t (*)[4])((uint8_t *)dev + DEV_VSSLOTS);
+    v->program_start = DEV_U32(dev, DEV_VSSTART);
+    v->constants = (const float (*)[4])d3dn_constants(NULL);
+    return 1;
+}
+
+/* What a draw reads for its vertices: the port's (src/D3D/d3d_shader.cpp) since p200, but for the
+   swap's copy; the constants still the library's (with the swap, 5.5) */
+static int vertex_view(void *dev, const NativeDraw *d, PortD3DVertexView *v)
+{
+    if (d->kind != 6) {
+        port_d3d_vertex_view(v);
+        if (v->ready)
+            return 1;
+    }
+    return vertex_view_library(dev, v);
+}
+
 void d3dn_vertex_check(void *dev, const NativeDraw *d)
 {
-    PortD3DVertexView v;
-    const void *vsh = DEV_PTR(dev, DEV_VSHADER);
-    const uint8_t *map = port_d3d_slot_mapping();
-    const Stream *strm = (const Stream *)port_d3d_streams();
-    const uint32_t *lc = (const uint32_t *)d3dn_constants(NULL), *pc;
+    PortD3DVertexView v, lib;
+    const uint32_t *lc, *pc;
     uint32_t i, j, flags, ok = 1;
     port_d3d_vertex_view(&v);
-    if (!v.ready || !vsh || d->kind == 6)
+    if (!v.ready || d->kind == 6 || !vertex_view_library(dev, &lib))
         return;
-    flags = VSH_FLAGS(vsh);
+    lc = (const uint32_t *)lib.constants;
+    flags = lib.flags;
     ok &= vxc("shader flags", 0, flags, v.flags, d->kind);
-    ok &= vxc("texture coordinate sizes", 0, *(const uint32_t *)((const uint8_t *)vsh + 16), v.dimensionality, d->kind);
+    ok &= vxc("texture coordinate sizes", 0, lib.dimensionality, v.dimensionality, d->kind);
     for (i = 0; i < 16; i++) {
-        ok &= vxc("slot size and type", i, VSH_SLOT(vsh, i)[2], v.slot[i][2], d->kind);
-        if (VSH_SLOT(vsh, i)[2] != SIZEANDTYPE_DISABLED)
+        ok &= vxc("slot size and type", i, lib.slot[i][2], v.slot[i][2], d->kind);
+        if (lib.slot[i][2] != SIZEANDTYPE_DISABLED)
             for (j = 0; j < 2; j++)
-                ok &= vxc(j == 0 ? "slot stream" : "slot offset", i, VSH_SLOT(vsh, i)[j], v.slot[i][j], d->kind);
+                ok &= vxc(j == 0 ? "slot stream" : "slot offset", i, lib.slot[i][j], v.slot[i][j], d->kind);
     }
     for (i = 0; i < 32; i++)
-        ok &= vxc("slot mapping", i, map[i], v.mapping[i], d->kind);
+        ok &= vxc("slot mapping", i, lib.mapping[i], v.mapping[i], d->kind);
     for (i = 0; i < 16; i++) {
-        ok &= vxc("stream stride", i, strm[i].stride, v.stream[i].stride, d->kind);
-        ok &= vxc("stream buffer", i, (uint32_t)(uintptr_t)strm[i].vb, (uint32_t)(uintptr_t)v.stream[i].vb, d->kind);
+        ok &= vxc("stream stride", i, lib.stream[i].stride, v.stream[i].stride, d->kind);
+        ok &= vxc("stream buffer", i, (uint32_t)(uintptr_t)lib.stream[i].vb, (uint32_t)(uintptr_t)v.stream[i].vb, d->kind);
     }
-    ok &= vxc("index base", 0, DEV_U32(dev, DEV_INDEXBASE), v.index_base, d->kind);
+    ok &= vxc("index base", 0, lib.index_base, v.index_base, d->kind);
     if (flags & VSHF_PROGRAM) {
-        const uint32_t *ls = (const uint32_t *)((uint8_t *)dev + DEV_VSSLOTS);
-        ok &= vxc("program start", 0, DEV_U32(dev, DEV_VSSTART), v.program_start, d->kind);
+        ok &= vxc("program start", 0, lib.program_start, v.program_start, d->kind);
         for (i = 0; i < VSH_SLOTS * 4; i++)
-            ok &= vxc("program word", i, ls[i], v.program[i / 4][i % 4], d->kind);
+            ok &= vxc("program word", i, lib.program[i / 4][i % 4], v.program[i / 4][i % 4], d->kind);
     }
     pc = (const uint32_t *)v.constants;
     for (i = 0; i < 208 * 4; i++) {
@@ -192,36 +223,33 @@ void d3dn_vertex_check(void *dev, const NativeDraw *d)
 void d3dn_vertex(void *dev, NativeDraw *d)
 {
     const uint32_t *rs = D3D__RenderState;
-    const void *vsh = DEV_PTR(dev, DEV_VSHADER);
-    uint32_t flags = vsh ? VSH_FLAGS(vsh) : 0, i, kind = d->kind;
+    PortD3DVertexView view, *v = &view;
+    int have = vertex_view(dev, d, v);
+    uint32_t flags = have ? v->flags : 0, i, kind = d->kind;
 
     d->mode = (flags & VSHF_PROGRAM) ? RD_VS_PROGRAM : (flags & VSHF_PASSTHROUGH) ? 3 : RD_VS_FF;
     d->prog = 0xFFFF;
     d->nins = d->need = 0;
     d->cxt_write = (flags & VSHF_WRITE) != 0;
     if (d->mode == RD_VS_PROGRAM)
-        d->prog = program_entry((const uint32_t (*)[4])((uint8_t *)dev + DEV_VSSLOTS),
-                                DEV_U32(dev, DEV_VSSTART), d);
-    else if (d->mode == RD_VS_FF) {
-        /* the port's own (src/D3D/d3d_ff.cpp); the shader's flags and dimensions still the library's */
-        port_ff_build(&d->ff, flags, vsh ? *(const uint32_t *)((const uint8_t *)vsh + 16) : 0);
-    }
+        d->prog = program_entry(v->program, v->program_start, d);
+    else if (d->mode == RD_VS_FF)
+        port_ff_build(&d->ff, flags, have ? v->dimensionality : 0);   /* src/D3D/d3d_ff.cpp */
 
     /* the vertex arrays: attribute i is the shader's slot g_SlotMapping[i] */
     d->layout = 0;
     d->has_off = 0;
-    if (vsh && kind >= 1 && kind <= 4 && !(D3D__DirtyFlags & DIRTY_DIRECT_INPUT)) {
-        const uint8_t *map = port_d3d_slot_mapping() + (flags & VSHF_PROGRAM);
-        const Stream *strm = (const Stream *)port_d3d_streams();
-        uint32_t ib = kind == 4 ? DEV_U32(dev, DEV_INDEXBASE) : 0;
+    if (have && kind >= 1 && kind <= 4 && !(D3D__DirtyFlags & DIRTY_DIRECT_INPUT)) {
+        const uint8_t *map = v->mapping + (flags & VSHF_PROGRAM);
+        uint32_t ib = kind == 4 ? v->index_base : 0;
         d->layout = kind >= 3 ? 2 : 1;
         for (i = 0; i < 16; i++) {
-            const uint32_t *sl = VSH_SLOT(vsh, map[i] & 15);
-            const Stream *st = &strm[sl[0] & 15];
+            const uint32_t *sl = v->slot[map[i] & 15];
+            const PortD3DStream *st = &v->stream[sl[0] & 15];
             uint32_t sat = sl[2];
             d->fmt[i] = kind >= 3 ? sat + (st->stride << 8) : sat;
             if (kind >= 3 && sat != SIZEANDTYPE_DISABLED && st->vb) {
-                d->off[i] = d3dn_gpu_va(st->vb[1] + sl[1] + st->offset + ib * st->stride);
+                d->off[i] = d3dn_gpu_va(((const uint32_t *)st->vb)[1] + sl[1] + st->offset + ib * st->stride);
                 d->has_off |= 1u << i;
             } else if (kind <= 2 && sat != SIZEANDTYPE_DISABLED) {
                 /* an UP draw's vertices are the call's own, stream 0: the offset in a vertex;

@@ -1323,3 +1323,13 @@ Changes inside `port/jet2/` (all marked `// port:`):
   d3dn_vertex_check): no swap copy; a slot's stream and offset only when it is used; c[0]/c[1]
   for passthrough, c[58] for programs and passthrough, c[59]-c[62] always, the other constants for
   programs; the attributes always.
+- (2026-12-17) p199's run: 1426 of 1,000,000 draws differ, all one thing: diffuse (attribute 3)
+  white in the library's, the game's last value in the port's. The swap's copy sets an XYZRHW|TEX1
+  shader without colours (SwapSetState), which resets the four colour attributes; setting the
+  game's shader back after (SwapRestoreState) leaves them so.
+- (2026-12-17) p200: D3DDevice_Swap is wrapped (handed on) and resets them as the copy does.
+  The drawing path takes the vertex layout from the port: `d3dn_vertex` reads one
+  PortD3DVertexView, the port's (`port_d3d_vertex_view`) for every draw but the swap's copy, the
+  library's (`vertex_view_library`) for that; shader flags, texture coordinate sizes, slots, slot
+  mapping, streams, index base, program memory and start. The constants are still the library's
+  image (they go with the swap, 5.5), checked against the port's as before.

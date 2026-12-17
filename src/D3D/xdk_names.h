@@ -50,4 +50,5 @@
 #define D3DDevice_SetVertexData4f                      XDK_D3DDevice_SetVertexData4f
 #define D3DDevice_SetTextureState_TexCoordIndex        XDK_D3DDevice_SetTextureState_TexCoordIndex
 #define D3DDevice_SetScreenSpaceOffset                 XDK_D3DDevice_SetScreenSpaceOffset
+#define D3DDevice_Swap                                 XDK_D3DDevice_Swap
 #endif
