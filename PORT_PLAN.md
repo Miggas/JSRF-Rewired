@@ -1370,3 +1370,13 @@ Changes inside `port/jet2/` (all marked `// port:`):
   calls only the library made (events, HAL, AV pack, instance memory) are removed, as are
   `src/D3D/xdk_names.h`, `xdk_calls.h`, `d3d_check.cpp`, `tools/jet2.sh` and `xdk.patch`: no
   Microsoft code is fetched or built.
+- (2026-12-17) p203's run: everything works without the library (title, menus, stages, cutscenes,
+  music, pause and quit). Seen at one shop front: its glass blinked, hiding the people and the
+  shadows behind it for about 2 s, then showing them for about half a second, over and over (gone
+  once the glass is broken). The see-through fix's learning: a draw is glass when at least a quarter
+  of what it draws is see-through (v314a); this window is drawn in one draw with its solid frame, so
+  it came out under a quarter, was drawn whole for 90 frames, then asked again (split while asked,
+  shown right) and judged solid again. Not from p203.
+- (2026-12-17) p204: a draw is also glass when its see-through part is a pane's size, 1/64 of the
+  640x480 screen at the render scale, whatever the rest (render.c, `see_learn_frame`; the first 16
+  such draws logged "kept as glass for its area"). Cut-outs' soft edges stay far below it.

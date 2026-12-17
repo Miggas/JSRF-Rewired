@@ -5464,6 +5464,8 @@ static void see_learn(const RdState *st, uint32_t n_idx)
  * frames later (done by then, no wait); one that drew pixels is split from
  * then on (asked again after 30 s), one that drew none 3 times running is
  * drawn whole for 1.5 s, then asked again (a pane can come into sight).
+ * v314a: glass when at least a quarter of it is see-through, or (p204) when
+ * its see-through part is a pane's size whatever the rest.
  * RECOMP_SEETHRU_LEARN=0 splits them all, as v313v. */
 #define SEEL_N    4096
 #define SEEQ_N    256
@@ -5543,8 +5545,24 @@ static void see_learn_frame(void)
          * alpha-tested texture has some: bilinear filtering softens a
          * cut-out's edges. the v314 run drew more than ever (975k draws
          * in 10 s against v313t's 86-201k). */
-        if (v && v2 && v * 4u < v + v2)
-            v = 0;
+        /* p204: ...unless the see-through part is large in itself, a pane's
+         * worth (1/64 of the 640x480 screen, at the render scale): a window
+         * drawn in one draw with its solid frame and walls is under a quarter
+         * see-through, so it was taken for solid, drawn whole for 1.5 s, asked
+         * again (split while asked) and taken for solid again: the glass
+         * blinked between hiding and showing what is behind it. A cut-out's
+         * soft edges are thin lines, far below this. */
+        if (v && v2 && v * 4u < v + v2) {
+            uint32_t pane = 640u * 480u / 64u * (uint32_t)(s_scale * s_scale);
+            static int said;
+            if (v < pane)
+                v = 0;
+            else if (said < 16) {
+                said++;
+                fprintf(stderr, "[GL] see-through fix: a draw %u%% see-through (%u of %u pixels) kept as glass for its area\n",
+                        (unsigned)((uint64_t)v * 100u / (v + v2)), v, v + v2);
+            }
+        }
         if (e->state == 3) {
             if (v) { e->state = 1; e->zeros = 0; e->until = s_see_fr + 1800u; }
             else if (++e->zeros >= 3) { e->state = 2; e->zeros = 0; e->until = s_see_fr + 90u; }
