@@ -400,6 +400,9 @@ static void view_check(const PortD3DView *lib, const char *why)
     ok &= vc_float("supersample x", lib->supersample_x, own.supersample_x);
     ok &= vc_float("supersample y", lib->supersample_y, own.supersample_y);
     ok &= vc_float("mip bias", lib->lod_bias, own.lod_bias);
+    ok &= vc_word("pixel shader set", 0, lib->pixel_shader != NULL, own.pixel_shader != NULL);
+    ok &= vc_word("pixel shader specular/fog", 0, lib->pixel_shader && lib->shader_spec_fog != 0,
+                  own.pixel_shader && own.shader_spec_fog != 0);
     ok &= vc_word("scissors", 0, lib->scissor_count, own.scissor_count);
     ok &= vc_word("scissors outside", 0, lib->scissor_exclusive, own.scissor_exclusive);
     for (i = 0; i < (int)lib->scissor_count && i < 8; i++)
@@ -425,11 +428,8 @@ int d3dn_state(void *dev, RdState *st, const char *why)
         port_d3d_view(v);
         if (!v->ready)
             *v = lib;
-        else {
-            v->pixel_shader = lib.pixel_shader;          /* still the library's (5.4) */
-            v->shader_spec_fog = lib.shader_spec_fog;
+        else
             view_check(&lib, why);
-        }
     }
     rt = (const Surface *)v->target;
     zb = (const Surface *)v->depth;

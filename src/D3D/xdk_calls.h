@@ -28,5 +28,9 @@ void    WINAPI XDK_D3DDevice_SetVertexData4f(INT Register, FLOAT a, FLOAT b, FLO
 void    WINAPI XDK_D3DDevice_SetTextureState_TexCoordIndex(DWORD Stage, DWORD Value);
 void    WINAPI XDK_D3DDevice_SetScreenSpaceOffset(float x, float y);
 DWORD   WINAPI XDK_D3DDevice_Swap(DWORD Flags);
+HRESULT WINAPI XDK_D3DDevice_CreatePixelShader(const D3DPIXELSHADERDEF *pPSDef, DWORD *pHandle);
+void    WINAPI XDK_D3DDevice_DeletePixelShader(DWORD Handle);
+void    WINAPI XDK_D3DDevice_SetPixelShader(DWORD Handle);
+void    WINAPI XDK_D3DDevice_SetPixelShaderConstant(DWORD Register, const void *pConstantData, DWORD ConstantCount);
 }
 #endif

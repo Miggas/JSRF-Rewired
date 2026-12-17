@@ -13,7 +13,10 @@
      (port_d3d_view, d3d_texture.cpp), drawn since p195
    - resources: textures, surfaces, vertex and index buffers, their headers, levels, locks and
      reference counts, contiguous memory (d3d_resource.cpp), alone since p197
-   - vertex shaders, streams, indices, vertex constants and attributes (d3d_shader.cpp) */
+   - vertex shaders, streams, indices, vertex constants and attributes (d3d_shader.cpp), the
+     layout drawn since p200
+   - pixel shaders, the stage program, the bump environment, the passthrough programs
+     (d3d_pixel.cpp) */
 #ifndef PORT_D3D_DEVICE_H
 #define PORT_D3D_DEVICE_H
 #include <xtl.h>
@@ -55,6 +58,7 @@ struct Device {
 };
 
 void ShaderReset();   // d3d_shader.cpp: a new device's shader state
+void PixelReset();    // d3d_pixel.cpp
 
 extern Device g_device;
 

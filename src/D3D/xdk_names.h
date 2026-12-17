@@ -51,4 +51,8 @@
 #define D3DDevice_SetTextureState_TexCoordIndex        XDK_D3DDevice_SetTextureState_TexCoordIndex
 #define D3DDevice_SetScreenSpaceOffset                 XDK_D3DDevice_SetScreenSpaceOffset
 #define D3DDevice_Swap                                 XDK_D3DDevice_Swap
+#define D3DDevice_CreatePixelShader                    XDK_D3DDevice_CreatePixelShader
+#define D3DDevice_DeletePixelShader                    XDK_D3DDevice_DeletePixelShader
+#define D3DDevice_SetPixelShader                       XDK_D3DDevice_SetPixelShader
+#define D3DDevice_SetPixelShaderConstant               XDK_D3DDevice_SetPixelShaderConstant
 #endif

@@ -1333,3 +1333,15 @@ Changes inside `port/jet2/` (all marked `// port:`):
   library's (`vertex_view_library`) for that; shader flags, texture coordinate sizes, slots, slot
   mapping, streams, index base, program memory and start. The constants are still the library's
   image (they go with the swap, 5.5), checked against the port's as before.
+- (2026-12-17) p200's run: device and vertex checks 0 of 1,000,000; looks as before.
+- (2026-12-17) p201, 5.4's second part, `src/D3D/d3d_pixel.cpp`: pixel shaders are the port's
+  objects (holding the library's handle while it is built; their combiners still reach render
+  states 0-56 through the library's SetPixelShader / SetPixelShaderConstant); the stage program
+  (from the textures and the stage before's bump op, or the shader's texture modes, fitted to the
+  textures with TEXMODE_ADJUST) and the bump environment (unit = stage + 1, = stage with a pixel
+  shader) are worked out at the draw, in the device view; the passthrough programs are the port's
+  own three (specular-alpha, z and 1/w fog), written in the GPU's encoding (`Encode`) and checked
+  here by decoding them against the library's: the same operations, fewer paired. The drawing path
+  uses all of them for every draw but the swap's copy; the pixel shader's presence and spec/fog are
+  checked in the device check, the stage program and bump environment against the library's after
+  its flush ("d3d check: stages: ...").

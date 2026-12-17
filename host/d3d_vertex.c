@@ -72,9 +72,20 @@ void __cdecl port_native_passthrough(const uint32_t *slots, uint32_t count)
     g_pass_n = count;
 }
 
+/* the port's own passthrough programs (src/D3D/d3d_pixel.cpp) since p201; the swap's copy keeps
+   the library's */
 void d3dn_passthrough(NativeDraw *d)
 {
-    if (d->mode == 3 && g_pass_n)
+    uint32_t n = 0;
+    const uint32_t (*own)[4];
+    if (d->mode != 3)
+        return;
+    if (d->kind != 6 && (own = port_d3d_passthrough(&n)) != NULL && n) {
+        static uint32_t prog[VSH_SLOTS][4];
+        memcpy(prog, own, n * 16);
+        memset(prog[n], 0, 16);
+        d->prog = program_entry((const uint32_t (*)[4])prog, 0, d);
+    } else if (g_pass_n)
         d->prog = program_entry((const uint32_t (*)[4])g_pass, 0, d);
 }
 

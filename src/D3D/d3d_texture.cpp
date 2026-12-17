@@ -36,4 +36,5 @@ extern "C" void __cdecl port_d3d_view(PortD3DView * v) {
 	v->scissor_count = d.scissorCount;
 	v->scissor_exclusive = d.scissorExclusive;
 	memcpy(v->scissor, d.scissor, sizeof v->scissor);
+	port_d3d_pixel_view(v);
 }

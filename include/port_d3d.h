@@ -17,9 +17,10 @@ typedef struct PortD3DView {
     float    lod_bias;                 /* the mip level bias that scale adds */
     uint32_t scissor_count, scissor_exclusive;
     int32_t  scissor[8][4];            /* x1, y1, x2, y2 */
-    /* still the library's (step 5.4) */
-    const void *pixel_shader;
+    const void *pixel_shader;          /* set or not (its combiners are in render states 0-56) */
     uint32_t shader_spec_fog;          /* the pixel shader uses the specular/fog stage */
+    uint32_t stage_program;            /* the texture stages' modes, 5 bits each */
+    uint32_t bump[4][6];               /* per texture unit: bump matrix, luminance scale, offset */
 } PortD3DView;
 
 /* A stream (SetStreamSource): as the library's, which the drawing path still reads until 5.4 is
@@ -45,6 +46,9 @@ extern "C" {
 #endif
 void __cdecl port_d3d_view(PortD3DView *v);               /* src/D3D/d3d_texture.cpp */
 void __cdecl port_d3d_vertex_view(PortD3DVertexView *v);  /* src/D3D/d3d_shader.cpp */
+void __cdecl port_d3d_pixel_view(PortD3DView *v);         /* src/D3D/d3d_pixel.cpp (in port_d3d_view) */
+/* the passthrough program for the next draw, by the fog in use: count instructions */
+const uint32_t (*__cdecl port_d3d_passthrough(uint32_t *count))[4];
 #ifdef __cplusplus
 }
 #endif

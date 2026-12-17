@@ -135,6 +135,7 @@ extern "C" HRESULT WINAPI Direct3D_CreateDevice(UINT Adapter, DWORD DeviceType, 
 	d.depthScale = 16777215.0f;
 	KeepBuffers(pp);
 	ShaderReset();
+	PixelReset();
 	d.created = TRUE;
 	return hr;
 }
