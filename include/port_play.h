@@ -41,6 +41,10 @@ float __cdecl port_obj_dist(void);
 void __cdecl port_stage_made(unsigned index);
 int __cdecl port_stage_hops(void);
 void __cdecl port_depth_backdrop(int on);   /* the map's backdrop at the far plane (host/d3d_native.c) */
+/* p210, diagnostic (to be removed): where the draws being made come from, for the F9 draw log: the
+   actor (its ActID and object) and the draw pass, and which of the stage's lists */
+void __cdecl port_draw_source(unsigned act, const void * obj, unsigned phase);
+void __cdecl port_draw_sub(const char * what);
 #ifdef __cplusplus
 }
 #endif

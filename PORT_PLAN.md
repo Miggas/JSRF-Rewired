@@ -1420,3 +1420,9 @@ Changes inside `port/jet2/` (all marked `// port:`):
   some drawn after the stage, and thrown objects are pass 12/13 (0x1000).
 - (2026-12-17) p209: the transparent objects in the world's last pass, 14 (flag 0x2000, added to
   CStage under JSRF_PORT; the only other user is CRibbonTrail), pass 8 back to the sorted objects alone.
+- (2026-12-17) p209's run: nothing changed, the window still drawn and still hiding the crowd: so it is
+  not one of the stage's type 3 objects.
+- (2026-12-17) p210, diagnostic (to be removed): each F9 draw log line starts with its source: the
+  draw pass (phase), the actor's ActID and object (`port_draw_source`, from CActBase::drawManyDefault)
+  and which of the stage's lists (`port_draw_sub` in StageBin: backdrop, static type 0, transparent
+  type 3, sorted type 1, own matrix type 2). p209's move kept.
