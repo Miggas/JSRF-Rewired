@@ -1263,3 +1263,10 @@ Changes inside `port/jet2/` (all marked `// port:`):
   fields stay the library's until 5.4). `host/d3d_state.c` now reads that view instead of the
   device's offsets; it is filled from the library and checked against the port's at every draw:
   "d3d check: device: N draws compared, M differ", the first 12 differences.
+- (2026-12-17) p193's run: looks as before (the port's fixed function drawn). The device check:
+  209 of 983865 calls differ; the 12 lines logged were all one call, a clear the library makes
+  while the device is being made (Direct3D_CreateDevice clears before it returns, so before the
+  port has its buffers), which hid the rest.
+- (2026-12-17) p194: the device check waits until the port's device is made (`ready` in the view),
+  logs each value's first difference (up to 40) with the kind of call (draw, clear, swap: a
+  `why` argument to `d3dn_state`) and its number, and counts calls, not draws.

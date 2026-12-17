@@ -229,7 +229,7 @@ static NativeDraw *record(void *dev, uint32_t kind, uint32_t prim, uint32_t coun
     d->kind = kind;
     d->data = NULL;
     d->index = NULL;
-    d->ok = d3dn_state(dev, &d->st);
+    d->ok = d3dn_state(dev, &d->st, "draw");
     d->has_ps = DEV_PTR(dev, DEV_PIXELSHADER) != NULL;
     d3dn_vertex(dev, d);
     d->prim = prim;
@@ -402,7 +402,7 @@ uint32_t __cdecl port_native_clear(void *dev, uint32_t flags, uint32_t color, ui
 {
     static RdState st;
     uint32_t argb = color;
-    if (!d3dn_on() || !render_active() || !d3dn_state(dev, &st))
+    if (!d3dn_on() || !render_active() || !d3dn_state(dev, &st, "clear"))
         return 0;
     g_clears++;
     if (st.bpp == 2 && !(color & 0xFFFF0000u)) {   /* a 5:6:5 colour, widened */
@@ -439,7 +439,7 @@ void __cdecl port_native_present(void *dev)
         if (g_menu > 0)
             g_menu--;
     }
-    if (!d3dn_state(dev, &st))
+    if (!d3dn_state(dev, &st, "swap"))
         st.surf_va = st.pitch = 0;
     d3dn_present(st.pitch ? st.surf_va : 0, st.pitch, g_frame_draws);
     g_frame_draws = 0;

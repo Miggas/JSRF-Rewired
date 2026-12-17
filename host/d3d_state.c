@@ -343,33 +343,47 @@ static void view_library(void *dev, PortD3DView *v)
     v->shader_spec_fog = DEV_U32(dev, DEV_SHADERSPECFOG);
 }
 
-static uint32_t g_vc_seen, g_vc_differ, g_vc_logged, g_vc_next = 1000;
+static uint32_t g_vc_seen, g_vc_differ, g_vc_next = 1000;
+static const char *g_vc_why;
+
+/* each value's first difference is logged (up to 40 lines), with the kind of call and its number */
+static int vc_first(const char *what, int n)
+{
+    static const char *seen[48];
+    static int seen_n[48], count;
+    int i;
+    for (i = 0; i < count; i++)
+        if (seen[i] == what && seen_n[i] == n) return 0;
+    if (count >= 40) return 0;
+    seen[count] = what;
+    seen_n[count++] = n;
+    return 1;
+}
 
 static int vc_word(const char *what, int n, uint32_t lib, uint32_t own)
 {
     if (lib == own) return 1;
-    if (g_vc_logged < 12) {
-        g_vc_logged++;
-        port_log("d3d check: device: %s[%d]: library 0x%x, port 0x%x\n", what, n, lib, own);
-    }
+    if (vc_first(what, n))
+        port_log("d3d check: device: %s[%d]: library 0x%x, port 0x%x (%s, call %u)\n", what, n, lib, own, g_vc_why, g_vc_seen + 1);
     return 0;
 }
 
 static int vc_float(const char *what, float lib, float own)
 {
     if (fabsf(lib - own) <= 1e-5f * (fabsf(lib) > 1.0f ? fabsf(lib) : 1.0f)) return 1;
-    if (g_vc_logged < 12) {
-        g_vc_logged++;
-        port_log("d3d check: device: %s: library %g, port %g\n", what, (double)lib, (double)own);
-    }
+    if (vc_first(what, 0))
+        port_log("d3d check: device: %s: library %g, port %g (%s, call %u)\n", what, (double)lib, (double)own, g_vc_why, g_vc_seen + 1);
     return 0;
 }
 
-static void view_check(const PortD3DView *lib)
+static void view_check(const PortD3DView *lib, const char *why)
 {
     PortD3DView own;
     int ok = 1, i, j;
     port_d3d_view(&own);
+    if (!own.ready)   /* the device being made: the library clears before the port has its buffers */
+        return;
+    g_vc_why = why;
     for (i = 0; i < 4; i++) {
         ok &= vc_word("texture", i, (uint32_t)(uintptr_t)lib->texture[i], (uint32_t)(uintptr_t)own.texture[i]);
         ok &= vc_word("palette", i, (uint32_t)(uintptr_t)lib->palette[i], (uint32_t)(uintptr_t)own.palette[i]);
@@ -391,12 +405,12 @@ static void view_check(const PortD3DView *lib)
     g_vc_seen++;
     if (!ok) g_vc_differ++;
     if (g_vc_seen == g_vc_next) {
-        port_log("d3d check: device: %u draws compared, %u differ\n", g_vc_seen, g_vc_differ);
+        port_log("d3d check: device: %u calls compared (draws, clears, swaps), %u differ\n", g_vc_seen, g_vc_differ);
         g_vc_next = g_vc_next < 1000000 ? g_vc_next * 10 : g_vc_next + 1000000;
     }
 }
 
-int d3dn_state(void *dev, RdState *st)
+int d3dn_state(void *dev, RdState *st, const char *why)
 {
     const uint32_t *rs = D3D__RenderState;
     PortD3DView view, *v = &view;
@@ -404,7 +418,7 @@ int d3dn_state(void *dev, RdState *st)
     uint32_t fmt, bpp, w, h, pitch, i;
 
     view_library(dev, v);
-    view_check(v);
+    view_check(v, why);
     rt = (const Surface *)v->target;
     zb = (const Surface *)v->depth;
 

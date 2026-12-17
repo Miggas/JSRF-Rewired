@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 typedef struct PortD3DView {
+    uint32_t ready;                    /* the device is made */
     const void *texture[4];            /* SetTexture's, per stage (D3DPixelContainer) */
     const void *palette[4];            /* SetPalette's (the game sets none) */
     const void *target, *depth;        /* the render target and depth buffer */

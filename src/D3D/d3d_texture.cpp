@@ -21,6 +21,7 @@ extern "C" void WINAPI D3DDevice_GetTexture2(DWORD Stage, D3DBaseTexture ** ppTe
 extern "C" void __cdecl port_d3d_view(PortD3DView * v) {
 	const Device & d = g_device;
 	memset(v, 0, sizeof *v);
+	v->ready = d.created;
 	for (int i = 0; i < 4; i++) v->texture[i] = d.texture[i];
 	v->target = d.target;
 	v->depth = d.depth;
