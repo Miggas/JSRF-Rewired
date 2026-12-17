@@ -1294,3 +1294,7 @@ Changes inside `port/jet2/` (all marked `// port:`):
   the port (one allocation at a time: memory is short); locks and descriptions are compared with the
   library's on the same resource; on a difference the library's result is used and logged ("d3d
   check: resources: ..."), with "N calls compared, M differ".
+- (2026-12-17) p196's run: "d3d check: resources: 1000 calls compared, 0 differ" (every texture,
+  surface and lock of the title, menus, a stage and a cutscene), no difference logged.
+- (2026-12-17) p197: resources are the port's alone (the library's calls in d3d_resource.cpp gone;
+  its functions still built under XDK_ names until the library goes, for its own internal use).

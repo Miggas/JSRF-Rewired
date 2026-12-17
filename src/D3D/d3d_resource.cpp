@@ -15,8 +15,7 @@
      swizzled or compressed texture
    - Size: a linear one's width - 1 (bits 0-11), height - 1 (12-23), pitch / 64 - 1 (24-31)
 
-   While the library is still built, every result is compared with the library's for the same call
-   (d3d_check.cpp) and the library's is used if they differ. */
+   Checked against the library's at every call in p196 (0 differences), the port's alone since. */
 #include "d3d_device.h"
 #include <string.h>
 
@@ -183,38 +182,12 @@ void Destroy(D3DResource * r) {
 	LocalFree(r);
 }
 
-// The checks against the library (d3d_check.cpp)
-BOOL Same(const char * what, DWORD library, DWORD port) {
-	if (library == port) return TRUE;
-	Differ(what, library, port);
-	return FALSE;
-}
-
-BOOL SameHeader(const char * kind, const D3DPixelContainer * lib, DWORD common, DWORD format, DWORD size) {
-	BOOL ok = TRUE;
-	ok &= Same(kind[0] == 't' ? "texture Common" : kind[0] == 's' ? "surface Common" : "volume Common", lib->Common, common);
-	ok &= Same(kind[0] == 't' ? "texture Format" : kind[0] == 's' ? "surface Format" : "volume Format", lib->Format, format);
-	ok &= Same(kind[0] == 't' ? "texture Size" : kind[0] == 's' ? "surface Size" : "volume Size", lib->Size, size);
-	return ok;
-}
-
 HRESULT MakeTexture(DWORD width, DWORD height, DWORD depth, DWORD levels, DWORD usage, D3DFORMAT f, BOOL volume,
                     D3DBaseTexture ** out) {
 	*out = NULL;
 	DWORD format, size, bytes = Encode(width, height, depth, levels, f, 0, FALSE, FALSE, volume, &format, &size);
 	if (usage & 0x10000) format &= ~FORMAT_BORDER_COLOR;   // the border from the texture
 	const DWORD common = 1 | TYPE_TEXTURE | D3DCREATED;
-	// the library's, compared and let go of first (memory is short): used instead if it differs
-	D3DBaseTexture * lib = NULL;
-	HRESULT hr = volume ? XDK_D3DDevice_CreateVolumeTexture(width, height, depth, levels, usage, f, D3DPOOL_DEFAULT, (D3DVolumeTexture **)&lib)
-	                    : XDK_D3DDevice_CreateTexture(width, height, levels, usage, f, D3DPOOL_DEFAULT, (D3DTexture **)&lib);
-	BOOL same = hr == S_OK && SameHeader(volume ? "volume" : "texture", lib, common, format, size);
-	Checked("resources");
-	if (!same) {
-		*out = lib;
-		return hr;
-	}
-	XDK_D3DResource_Release(lib);
 	D3DBaseTexture * t = (D3DBaseTexture *)GlobalAlloc(0x40, sizeof(D3DBaseTexture));
 	if (t == NULL) return E_OUTOFMEMORY;
 	void * data = Contiguous(bytes, 128);
@@ -261,15 +234,6 @@ extern "C" HRESULT WINAPI D3DDevice_CreateImageSurface(UINT Width, UINT Height, 
 	*ppSurface = NULL;
 	DWORD format, size, bytes = Encode(Width, Height, 1, 1, f, 0, FALSE, FALSE, FALSE, &format, &size);
 	const DWORD common = 1 | OWNSMEMORY | TYPE_SURFACE | D3DCREATED;
-	D3DSurface * lib = NULL;
-	HRESULT hr = XDK_D3DDevice_CreateImageSurface(Width, Height, f, &lib);
-	BOOL same = hr == S_OK && SameHeader("surface", lib, common, format, size) && Same("surface Parent", (DWORD)(size_t)lib->Parent, 0);
-	Checked("resources");
-	if (!same) {
-		*ppSurface = lib;
-		return hr;
-	}
-	XDK_D3DResource_Release(lib);
 	D3DSurface * s = (D3DSurface *)GlobalAlloc(0x40, sizeof(D3DSurface));
 	if (s == NULL) return E_OUTOFMEMORY;
 	void * data = Contiguous(bytes, 64);
@@ -322,16 +286,6 @@ extern "C" HRESULT WINAPI D3DTexture_GetSurfaceLevel(D3DTexture * t, UINT Level,
 	*ppSurface = NULL;
 	FindLevel(t, Level, &data, &rowPitch, &slicePitch, &format);
 	const DWORD common = 1 | TYPE_SURFACE | D3DCREATED;
-	D3DSurface * lib = NULL;
-	HRESULT hr = XDK_D3DTexture_GetSurfaceLevel(t, Level, &lib);
-	BOOL same = hr == S_OK && SameHeader("surface", lib, common, format, t->Size) && Same("surface Data", lib->Data, GpuAddress(data))
-	         && Same("surface Parent", (DWORD)(size_t)lib->Parent, (DWORD)(size_t)t);
-	Checked("resources");
-	if (!same) {
-		*ppSurface = lib;
-		return hr;
-	}
-	XDK_D3DResource_Release(lib);   // and its reference to the texture
 	D3DSurface * s = (D3DSurface *)GlobalAlloc(0x40, sizeof(D3DSurface));
 	if (s == NULL) return E_OUTOFMEMORY;
 	s->Common = common;
@@ -350,15 +304,6 @@ extern "C" HRESULT WINAPI D3DTexture_GetSurfaceLevel(D3DTexture * t, UINT Level,
 extern "C" VOID WINAPI XGSetSurfaceHeader(UINT Width, UINT Height, D3DFORMAT f, D3DSurface * s, UINT Data, UINT Pitch) {
 	DWORD format, size;
 	Encode(Width, Height, 1, 1, f, Pitch, TRUE, FALSE, FALSE, &format, &size);
-	D3DSurface lib;
-	memset(&lib, 0, sizeof lib);
-	XDK_XGSetSurfaceHeader(Width, Height, f, &lib, Data, Pitch);
-	BOOL same = SameHeader("surface", &lib, 1 | TYPE_SURFACE, format, size);
-	Checked("resources");
-	if (!same) {
-		*s = lib;
-		return;
-	}
 	s->Common = 1 | TYPE_SURFACE;
 	s->Lock = 0;
 	s->Data = Data;
@@ -434,34 +379,11 @@ extern "C" ULONG WINAPI D3DResource_Release(D3DResource * r) {
 // ---- descriptions and locks ----
 
 extern "C" void WINAPI D3DSurface_GetDesc(D3DSurface * s, D3DSURFACE_DESC * d) {
-	D3DSURFACE_DESC lib;
 	Describe(s, 0, d);
-	XDK_D3DSurface_GetDesc(s, &lib);
-	if (memcmp(&lib, d, sizeof lib)) {
-		Same("surface description width", lib.Width, d->Width);
-		Same("surface description height", lib.Height, d->Height);
-		Same("surface description size", lib.Size, d->Size);
-		Same("surface description usage", lib.Usage, d->Usage);
-		Same("surface description multisampling", (DWORD)lib.MultiSampleType, (DWORD)d->MultiSampleType);
-		Same("surface description", (DWORD)lib.Format | (DWORD)lib.Type << 16, (DWORD)d->Format | (DWORD)d->Type << 16);
-		*d = lib;
-	}
-	Checked("resources");
 }
 
 extern "C" void WINAPI D3DTexture_GetLevelDesc(D3DTexture * t, UINT Level, D3DSURFACE_DESC * d) {
-	D3DSURFACE_DESC lib;
 	Describe(t, Level, d);
-	XDK_D3DTexture_GetLevelDesc(t, Level, &lib);
-	if (memcmp(&lib, d, sizeof lib)) {
-		Same("level description width", lib.Width, d->Width);
-		Same("level description height", lib.Height, d->Height);
-		Same("level description size", lib.Size, d->Size);
-		Same("level description usage", lib.Usage, d->Usage);
-		Same("level description", (DWORD)lib.Format | (DWORD)lib.Type << 16, (DWORD)d->Format | (DWORD)d->Type << 16);
-		*d = lib;
-	}
-	Checked("resources");
 }
 
 static void LockLevel(D3DPixelContainer * p, UINT level, D3DLOCKED_RECT * out, const RECT * rect, DWORD flags) {
@@ -475,21 +397,11 @@ static void LockLevel(D3DPixelContainer * p, UINT level, D3DLOCKED_RECT * out, c
 }
 
 extern "C" void WINAPI D3DTexture_LockRect(D3DTexture * t, UINT Level, D3DLOCKED_RECT * out, const RECT * rect, DWORD flags) {
-	D3DLOCKED_RECT lib;
 	LockLevel(t, Level, out, rect, flags);
-	XDK_D3DTexture_LockRect(t, Level, &lib, rect, flags);
-	if (!Same("texture lock address", (DWORD)(size_t)lib.pBits, (DWORD)(size_t)out->pBits) | !Same("texture lock pitch", (DWORD)lib.Pitch, (DWORD)out->Pitch))
-		*out = lib;
-	Checked("resources");
 }
 
 extern "C" void WINAPI D3DSurface_LockRect(D3DSurface * s, D3DLOCKED_RECT * out, const RECT * rect, DWORD flags) {
-	D3DLOCKED_RECT lib;
 	LockLevel(s, 0, out, rect, flags);
-	XDK_D3DSurface_LockRect(s, &lib, rect, flags);
-	if (!Same("surface lock address", (DWORD)(size_t)lib.pBits, (DWORD)(size_t)out->pBits) | !Same("surface lock pitch", (DWORD)lib.Pitch, (DWORD)out->Pitch))
-		*out = lib;
-	Checked("resources");
 }
 
 extern "C" void WINAPI D3DVolumeTexture_LockBox(D3DVolumeTexture * t, UINT Level, D3DLOCKED_BOX * out, const D3DBOX * box, DWORD flags) {
@@ -501,12 +413,6 @@ extern "C" void WINAPI D3DVolumeTexture_LockBox(D3DVolumeTexture * t, UINT Level
 	out->RowPitch = (INT)rowPitch;
 	out->SlicePitch = (INT)slicePitch;
 	out->pBits = data;
-	D3DLOCKED_BOX lib;
-	XDK_D3DVolumeTexture_LockBox(t, Level, &lib, box, flags);
-	if (!Same("volume lock address", (DWORD)(size_t)lib.pBits, (DWORD)(size_t)out->pBits) | !Same("volume lock pitches",
-	        (DWORD)lib.RowPitch << 16 ^ (DWORD)lib.SlicePitch, (DWORD)out->RowPitch << 16 ^ (DWORD)out->SlicePitch))
-		*out = lib;
-	Checked("resources");
 }
 
 extern "C" void WINAPI D3DVertexBuffer_Lock(D3DVertexBuffer * b, UINT Offset, UINT SizeToLock, BYTE ** ppbData, DWORD Flags) {
