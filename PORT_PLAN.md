@@ -1380,3 +1380,8 @@ Changes inside `port/jet2/` (all marked `// port:`):
 - (2026-12-17) p204: a draw is also glass when its see-through part is a pane's size, 1/64 of the
   640x480 screen at the render scale, whatever the rest (render.c, `see_learn_frame`; the first 16
   such draws logged "kept as glass for its area"). Cut-outs' soft edges stay far below it.
+- (2026-12-17) p204's run: three draws kept as glass by the new rule (16-21% see-through), but the
+  shop window still blinks: it is another draw, whose answers are not known.
+- (2026-12-17) p205, diagnostic (to be removed): each learning answer for a draw of at least 1/256
+  of the screen is logged ("[SEEDBG] frame, kind: see-through and solid pixel counts -> decision"),
+  the first 400.

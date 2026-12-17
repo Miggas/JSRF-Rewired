@@ -5568,6 +5568,17 @@ static void see_learn_frame(void)
             else if (++e->zeros >= 3) { e->state = 2; e->zeros = 0; e->until = s_see_fr + 90u; }
             else e->state = 0;
         }
+        {   /* p205, diagnostic (to be removed): each answer for a large draw */
+            static int said;
+            uint32_t big = 640u * 480u / 256u * (uint32_t)(s_scale * s_scale), raw = 0;
+            rb_query_result(s_seeq_id[k], &raw);
+            if (raw + v2 >= big && said < 400) {
+                said++;
+                fprintf(stderr, "[SEEDBG] frame %u kind %08X: see-through %u, solid %u -> %s\n",
+                        s_see_fr, e->sig, raw, v2,
+                        e->state == 1 ? "glass" : e->state == 2 ? "solid (whole for 90 frames)" : "asked again");
+            }
+        }
         s_seeq_tail++;
     }
 }
