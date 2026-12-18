@@ -1433,3 +1433,11 @@ Changes inside `port/jet2/` (all marked `// port:`):
   something else covers them or the game does not draw them while the glass stands.
 - (2026-12-17) p211, test (to be removed): `RECOMP_GLASS` 0 glass last (default), 1 not drawn, 2 last
   without depth writes, 3 in pass 1 as the game; p210's draw sources kept.
+- (2026-12-18) p211's run (glass not drawn): glass still on screen and the building behind the booth
+  still missing, so neither is the stage's type 3 draw alone. The building behind is most likely the
+  game's region culling (the glass's painted, opaque reflection covers it on the console); the people
+  are not known. Set aside for now.
+- (2026-12-18) p212: the stage's glass back in pass 1 as the game draws it (p208-p211's moves, the draw
+  sources and RECOMP_GLASS removed); the renderer's see-through fix stays off (`RECOMP_SEETHRU=1` on).
+  To take up again: the waterfall on 99th Street shows the crowd behind it (compare how it is drawn),
+  and the regions behind glass (the pop-in fix's widening on Chuo Street).

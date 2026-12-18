@@ -229,9 +229,6 @@ void StageBin::AddTextureAnimations() {
 // Status: matching
 // Draws the sorted objects (type 1) in order.
 void StageBin::DrawSorted() {
-#ifdef JSRF_PORT
-	port_draw_sub("stage sorted (type 1)");   // port: p210 diagnostic
-#endif
 	StageDraw * draw = this->drawList;
 	if (g_lighting != FALSE) {
 		g_lighting = FALSE;
@@ -829,9 +826,6 @@ void StageBin::LoadModelSet(UINT modelSet, UINT * record) {
 // Draws the extra models of the current set, then the static objects
 // (type 0) of the visible regions.
 void StageBin::DrawStatic() {
-#ifdef JSRF_PORT
-	port_draw_sub("stage backdrop");   // port: p210 diagnostic
-#endif
 	BOOL fog = g_fogEnable;
 	if (g_alphaBlendEnabled != TRUE) {
 		g_alphaBlendEnabled = TRUE;
@@ -881,9 +875,6 @@ void StageBin::DrawStatic() {
 		g_specularEnable = TRUE;
 		g_pMGameGLInterface->setSpecularEnable(TRUE);
 	}
-#ifdef JSRF_PORT
-	port_draw_sub("stage static (type 0)");   // port: p210 diagnostic
-#endif
 	for (UINT i = 0; i < this->fileVisuals->count; i++) {
 		if (IsRegionVisible(&g_stageRegions, i)) {
 			for (k = 0; k < ((StageObjectGroup *)this->fileVisuals->groups.p)[i].count; k++) {
@@ -912,9 +903,6 @@ void StageBin::DrawStatic() {
 // Status: matching
 // Draws the transparent objects (type 3) of the visible regions.
 void StageBin::DrawTransparent() {
-#ifdef JSRF_PORT
-	port_draw_sub("stage transparent (type 3)");   // port: p210 diagnostic
-#endif
 	if (g_lighting != FALSE) {
 		g_lighting = FALSE;
 		g_pMGameGLInterface->setLighting(FALSE);
@@ -955,9 +943,6 @@ void StageBin::DrawTransparent() {
 // Status: matching
 // Draws the objects with their own matrix (type 2) of the visible regions.
 void StageBin::DrawOwnMatrix() {
-#ifdef JSRF_PORT
-	port_draw_sub("stage own matrix (type 2)");   // port: p210 diagnostic
-#endif
 	if (g_texIndexPerStage[0] != -1) {
 		g_texIndexPerStage[0] = -1;
 		g_pMGameGLInterface->setTextureByIndex(0, -1);

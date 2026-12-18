@@ -61,37 +61,6 @@ void __cdecl port_depth_backdrop(int on)
     g_backdrop_far = on;
 }
 
-/* p210, diagnostic (to be removed): each draw's source in the F9 log */
-static unsigned g_src_act = 0xFFFFFFFFu, g_src_phase;
-static const void *g_src_obj;
-static const char *g_src_sub = "";
-
-void __cdecl port_draw_source(unsigned act, const void *obj, unsigned phase)
-{
-    g_src_act = act;
-    g_src_obj = obj;
-    g_src_phase = phase;
-    g_src_sub = "";
-}
-
-void __cdecl port_draw_sub(const char *what)
-{
-    g_src_sub = what;
-}
-
-int __cdecl port_glass_mode(void)
-{
-    static int mode = -1;
-    if (mode < 0) {
-        const char *e = getenv("RECOMP_GLASS");
-        mode = e ? atoi(e) : 0;
-        if (mode < 0 || mode > 3) mode = 0;
-        port_log("glass: %s (RECOMP_GLASS=%d)\n", mode == 1 ? "not drawn" : mode == 2 ? "drawn last, no depth writes"
-                 : mode == 3 ? "in pass 1, as the game" : "drawn last", mode);
-    }
-    return mode;
-}
-
 int d3dn_backdrop_far(void)
 {
     return g_backdrop_far;
@@ -120,8 +89,8 @@ static void log_draw(const NativeDraw *d, int why, uint32_t n)
     const RdState *s = &d->st;
     char b[1024];
     int o, t;
-    o = snprintf(b, sizeof b, "[DRAWLOG] %5u: pass %u act %d (%p) %s | kind %u prim %u n %u %s", g_log_n,
-                 g_src_phase, (int)g_src_act, g_src_obj, g_src_sub, d->kind, d->prim, n, mode[d->mode & 3]);
+    o = snprintf(b, sizeof b, "[DRAWLOG] %5u: kind %u prim %u n %u %s", g_log_n, d->kind, d->prim, n,
+                 mode[d->mode & 3]);
     if (d->mode != RD_VS_FF)
         o += snprintf(b + o, sizeof b - (size_t)o, " %u ins", d->nins);
     else if (d->ff.lighting) {               /* lit: where its normal comes from */

@@ -5583,7 +5583,7 @@ static int see_split(const RdState *st, uint32_t n_idx)
     int i;
     if (s_see_fix < 0) {
         const char *e = getenv("RECOMP_SEETHRU");
-        s_see_fix = e && e[0] == '1';          /* p208: off; the port draws the stage's glass last */
+        s_see_fix = e && e[0] == '1';          /* p212: off until glass is handled at source */
         e = getenv("RECOMP_SEETHRU_LOG");
         s_see_log = e && e[0] == '1';
         fprintf(stderr, "[GL] see-through fix: %s\n",

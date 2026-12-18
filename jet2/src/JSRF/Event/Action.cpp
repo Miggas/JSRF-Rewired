@@ -16,12 +16,6 @@ source order is not unique, only its result is checked.
 #include "Action.hpp"
 #include "ActSequence.hpp"
 #include "../../MUSASHI/MMatrix.hpp"
-#ifdef JSRF_PORT
-#include "port_play.h"     // port: p210 diagnostic, the draw log's source of each draw
-#define PORT_SOURCE(act, phase) port_draw_source((unsigned)(act)->m_ActID, (act), (phase))
-#else
-#define PORT_SOURCE(act, phase)
-#endif
 
 // Address: 0x00012100
 // Status: matching
@@ -149,7 +143,6 @@ void CActBase::drawManyDefault(
 				    (lpAct->m_ActFlag & flagFilterAll) == flagFilterAll) {
 					PushMatrix();
 					if ((lpAct->m_ActFlag & flagFilterNone) == 0) {
-						PORT_SOURCE(lpAct, drawArg1);
 						lpAct->DrawListDefault(drawArg1);
 						// The z key is built from the float's bit pattern:
 						// negated for negative z, sign bit set otherwise
@@ -173,11 +166,9 @@ void CActBase::drawManyDefault(
 				if ((lpAct->m_ActFlag & flagFilterAny2) != 0) {
 					PushMatrix();
 					SetTranslateTransformedCoord(lpAct->m_vSomeTranslation);
-					PORT_SOURCE(lpAct, drawArg2);
 					lpAct->DrawListDefault(drawArg2);
 					PopMatrix();
 				}
-				PORT_SOURCE(lpAct, drawArg2);
 				lpAct->DrawListDefault(drawArg2);
 				PopMatrix();
 				lpAct = lpAct->m_lpZSort;
@@ -193,11 +184,9 @@ void CActBase::drawManyDefault(
 					if ((flagFilterAny2 & lpAct->m_ActFlag) != 0) {
 						PushMatrix();
 						SetTranslateTransformedCoord(lpAct->m_vSomeTranslation);
-						PORT_SOURCE(lpAct, drawArg1);
 						lpAct->DrawListDefault(drawArg1);
 						PopMatrix();
 					}
-					PORT_SOURCE(lpAct, drawArg1);
 					lpAct->DrawListDefault(drawArg1);
 				}
 				PopMatrix();

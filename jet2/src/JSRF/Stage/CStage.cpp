@@ -23,10 +23,6 @@ UINT getMissionFlags5Inverted();
 CStage::CStage(CActBase * lpParent, eACTID ActID, eACTFLAG ActFlag, StageBin * stageBin) :
 	CActBase(lpParent, ActID, ActFlag) {
 	this->m_ActFlag = (eACTFLAG)(this->m_ActFlag | 0x20810C);
-#ifdef JSRF_PORT
-	// port: also in the world's last pass (0x2000, phase 14), where the transparent objects are drawn
-	this->m_ActFlag = (eACTFLAG)(this->m_ActFlag | 0x2000);
-#endif
 	this->stageFile = stageBin;
 	g_lpActMan->GetAction(eACTID_FILEMANAGER);
 	g_stageRegions.setFirstMember(this->stageFile->GetVisuals());
@@ -120,18 +116,14 @@ struct PortWideRegions {
 void CStage::DrawListDefault(unsigned phase) {
 #ifdef JSRF_PORT
 	port_native_map_pass(1);
-	PortWideRegions wide(phase == 0 || phase == 1 || phase == 7 || phase == 14);
+	PortWideRegions wide(phase == 0 || phase == 1 || phase == 7);
 #endif
 	switch (phase) {
 	case 0:
 		this->stageFile->DrawStatic();
 		break;
 	case 1:
-#ifndef JSRF_PORT
 		this->stageFile->DrawTransparent();
-#else
-		if (port_glass_mode() == 3) this->stageFile->DrawTransparent();   // p211 test
-#endif
 		break;
 	case 7:
 		this->m_fZ = this->stageFile->ListSorted();
@@ -139,21 +131,6 @@ void CStage::DrawListDefault(unsigned phase) {
 	case 8:
 		this->stageFile->DrawSorted();
 		break;
-#ifdef JSRF_PORT
-	case 14:
-		// port: the transparent objects (windows, glass) last, after everything else in the world
-		// (the characters, the crowd, the walkers, the sorted objects, thrown things), as a modern
-		// renderer draws what can be seen through. In pass 1 they were drawn before all of it,
-		// blended with depth writes on, so whatever stood behind a window was hidden by it
-		if (port_glass_mode() == 0) {
-			this->stageFile->DrawTransparent();
-		} else if (port_glass_mode() == 2) {   // p211 test
-			g_pMGameGLInterface->SetDepthWriteEnable(FALSE);
-			this->stageFile->DrawTransparent();
-			g_pMGameGLInterface->SetDepthWriteEnable(TRUE);
-		}
-		break;
-#endif
 	case 17:
 	case 18:
 		if (getMissionFlags5Inverted() & 0x100) {
