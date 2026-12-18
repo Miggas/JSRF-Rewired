@@ -46,7 +46,6 @@ extern char g_xbox_timer[24];   /* v300 */
 extern int g_xbox_timer_big;    /* v301d: the clear screen's place */
 extern char g_xbox_side_title[32], g_xbox_side_rows[5][48];   /* v301: a panel beside the list menu */
 extern char g_xbox_legend[10][40];   /* v313: photo mode's controls, top-left */
-#include "marks.h"               /* v315b: the sun diagnostic's marks */
 
 typedef RbOvVert QdVert;        /* u < 0: no texture */
 #define QD_MAX (6 * 6000)
@@ -296,22 +295,8 @@ static void present_overlay_f(int cw, int ch, int flip)
 {
     int quit = xbox_QuitDialogOpen(), settings = xbox_SettingsOpen();
     int menu = xbox_ListMenuOpen(), page = menu || settings;   /* a page of the pause menu */
-    int marks = g_xbox_nmarks > 0 && (unsigned)(GetTickCount() - g_xbox_marks_tick) < 300u;   /* v315b */
-    /* v316: the lens flare: while our sun was drawn lately (it isn't when
-     * the sun is off the screen or the game shows no sky), its seen share
-     * eased in and out */
-    static float flare_vis;
-    int flare = 0;
-    if (lensflare_on()) {
-        int fresh = (unsigned)(GetTickCount() - g_xbox_sunspot_tick) < 150u
-                 && (unsigned)(GetTickCount() - g_xbox_sun_vis_tick) < 500u;
-        float want = fresh ? g_xbox_sun_vis : 0.0f;
-        flare_vis += (want - flare_vis) * 0.2f;
-        if (flare_vis < 0.003f && want == 0.0f) flare_vis = 0.0f;
-        flare = flare_vis > 0.0f && fresh && !xbox_QuitDialogOpen() && !xbox_ListMenuOpen() && !xbox_SettingsOpen();
-    }
     if (!quit) s_qd_last_sel = -1;
-    if ((!quit && !page && !marks && !flare && !g_gl_build_msg[0] && !g_xbox_note[0] && !g_xbox_timer[0] && !g_xbox_legend[0][0])
+    if ((!quit && !page && !g_gl_build_msg[0] && !g_xbox_note[0] && !g_xbox_timer[0] && !g_xbox_legend[0][0])
             || cw <= 0 || ch <= 0) return;
     if (!s_qd_state) {
         s_qd_state = qd_setup() ? 1 : -1;
@@ -338,81 +323,6 @@ static void present_overlay_f(int cw, int ch, int flip)
         if (sel != s_qd_last_sel) { s_qd_last_sel = sel; t0 = now; }   /* a new pick starts red */
         float t = (float)((now - t0) % 1000) / 1000.0f;
         s_qd_n = 0;
-        if (flare) {
-            /* v316: a subtle lens flare: a few faint ghosts on the line from
-             * the sun through the middle of the picture, each two stacked
-             * shapes (a softer rim); fainter as the sun is hidden or nears
-             * the picture's edge. RECOMP_LENS_FLARE_STRENGTH scales it. */
-            extern double ws_squeeze_k(void);
-            static const struct { float t, r; int sides; float c[3], a; } fl[] = {
-                { 0.40f,  9.0f, 0, { 1.00f, 0.85f, 0.50f }, 0.20f },
-                { 0.62f, 20.0f, 6, { 0.60f, 0.90f, 0.70f }, 0.12f },
-                { 0.80f,  5.0f, 0, { 1.00f, 0.90f, 0.60f }, 0.24f },
-                { 1.10f, 14.0f, 0, { 0.70f, 0.80f, 1.00f }, 0.10f },
-                { 1.35f, 30.0f, 6, { 0.80f, 0.70f, 1.00f }, 0.09f },
-                { 1.60f,  8.0f, 0, { 1.00f, 0.70f, 0.40f }, 0.18f },
-                { 1.90f, 48.0f, 0, { 0.60f, 0.80f, 1.00f }, 0.07f },
-            };
-            static float strength = -1.0f;
-            double k = ws_squeeze_k();
-            float sx, sy, hw, e, in;
-            int i;
-            if (strength < 0.0f) {
-                const char *v = getenv("RECOMP_LENS_FLARE_STRENGTH");
-                strength = v ? (float)atof(v) : 2.0f;   /* v316b: 2 by default */
-                if (strength < 0.0f) strength = 0.0f;
-            }
-            if (!(k > 0.2 && k <= 1.0)) k = 1.0;
-            sx = (float)(320.0 + ((double)g_xbox_sunspot[0] - 320.0) / k);
-            sy = g_xbox_sunspot[1];
-            hw = 320.0f + s_qx / s_qs;      /* half the window's width, in units */
-            e = fabsf(sx - 320.0f) / hw;
-            if (fabsf(sy - 240.0f) / 240.0f > e) e = fabsf(sy - 240.0f) / 240.0f;
-            e = 1.0f - (e - 0.7f) / 0.5f;   /* full inside 0.7 of the way out, none past 1.2 */
-            if (e > 1.0f) e = 1.0f;
-            in = strength * flare_vis * (e > 0.0f ? e : 0.0f);
-            if (in > 0.003f)
-                for (i = 0; i < (int)(sizeof fl / sizeof fl[0]); i++) {
-                    float x = sx + (320.0f - sx) * fl[i].t, y = sy + (240.0f - sy) * fl[i].t, a = fl[i].a * in;
-                    if (a > 1.0f) a = 1.0f;
-                    qd_poly(x, y, fl[i].r, fl[i].sides, 0.26f, fl[i].c[0], fl[i].c[1], fl[i].c[2], a * 0.5f);
-                    qd_poly(x, y, fl[i].r * 0.8f, fl[i].sides, 0.26f, fl[i].c[0], fl[i].c[1], fl[i].c[2], a * 0.5f);
-                }
-        }
-        if (marks && !page && !quit) {
-            /* v315b: the sun diagnostic: a cross in a square at each mark,
-             * its name beside it; the stage's line at the top right */
-            static const float sh[4] = { 0.0f, 0.0f, 0.0f, 0.8f };
-            int i, n = g_xbox_nmarks > 4 ? 4 : g_xbox_nmarks;
-            for (i = 0; i < n; i++) {
-                const XboxMark *m = &g_xbox_marks[i];
-                float c[4] = { ((m->rgba >> 24) & 255) / 255.0f, ((m->rgba >> 16) & 255) / 255.0f,
-                               ((m->rgba >> 8) & 255) / 255.0f, 1.0f };
-                float x = m->x, y = m->y;
-                char l[32];
-                if (!m->on) continue;
-                qd_rect(x - 14.0f, y - 1.0f, x + 14.0f, y + 1.0f, c[0], c[1], c[2], 1.0f);
-                qd_rect(x - 1.0f, y - 14.0f, x + 1.0f, y + 14.0f, c[0], c[1], c[2], 1.0f);
-                qd_rect(x - 22.0f, y - 22.0f, x + 22.0f, y - 20.0f, c[0], c[1], c[2], 1.0f);
-                qd_rect(x - 22.0f, y + 20.0f, x + 22.0f, y + 22.0f, c[0], c[1], c[2], 1.0f);
-                qd_rect(x - 22.0f, y - 22.0f, x - 20.0f, y + 22.0f, c[0], c[1], c[2], 1.0f);
-                qd_rect(x + 20.0f, y - 22.0f, x + 22.0f, y + 22.0f, c[0], c[1], c[2], 1.0f);
-                memcpy(l, m->label, sizeof l);
-                l[31] = 0;
-                qd_text(x + 27.0f + qd_text_w(l, 1.2f) / 2 + 0.7f, y + 0.7f, 1.2f, 1.6f, 0.4f, 0.0f, l, sh);
-                qd_text(x + 27.0f + qd_text_w(l, 1.2f) / 2, y, 1.2f, 1.6f, 0.4f, 0.0f, l, c);
-            }
-            if (g_xbox_marks_title[0]) {
-                static const float white[4] = { 0.94f, 0.95f, 0.94f, 1 };
-                char t2[96];
-                float w, x1 = 630.0f + s_qx / s_qs, y0 = 10.0f - s_qy / s_qs;
-                memcpy(t2, g_xbox_marks_title, sizeof t2);
-                t2[95] = 0;
-                w = qd_text_w(t2, 1.2f) + 18.0f;
-                qd_frame(x1 - w, y0, x1, y0 + 22.0f, 1.6f, 0.9f, edge, box);
-                qd_text(x1 - w / 2 + 0.5f, y0 + 11.0f, 1.2f, 1.6f, 0.4f, 0.2f, t2, white);
-            }
-        }
         if (g_gl_build_msg[0]) {
             /* v253: "Building Shaders (xx out of yyy built)", bottom middle */
             static const float white[4] = { 0.94f, 0.95f, 0.94f, 1 };

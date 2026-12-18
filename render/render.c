@@ -48,7 +48,7 @@ static int s_state = -1;              /* -1 untried, 0 failed/off, 1 active */
 static int s_scale = 1;               /* v87: internal resolution, see SC() */
 static int s_msaa  = 1;               /* multisampled colour/depth (1 = off) */
 static GLuint s_resolve_fbo;
-static GLuint s_vao, s_vbo, s_ebo, s_white2d, s_whitecube, s_suntex;
+static GLuint s_vao, s_vbo, s_ebo, s_white2d, s_whitecube;
 static uint64_t s_n_draws, s_n_tris, s_n_uploads, s_n_readbacks, s_n_texup;
 static uint64_t s_n_gpucopy, s_n_present_reads, s_n_cpu_taken;
 static uint32_t s_frame = 1;
@@ -68,7 +68,6 @@ static int s_vis_log = -1;
 static int s_see_on;
 static void see_clear(uint32_t surf, uint32_t param);
 static void see_flush(int why);                     /* v313v */
-static int lensflare_on(void);                       /* v316 */
 
 /* Uniform locations, per program (v78: one program per vertex-shader kind).
  * The u_* names below are the current program's. */
@@ -89,11 +88,11 @@ static double s_rf_k;                   /* the latched k for the paths without a
 typedef struct GlProg {
     GLuint id;
     GLint L_bmat, L_bls, L_osi;
-    GLint L_hud, L_zbase, L_zfr, L_scr, L_bgfar, L_wsk, L_wsc, L_ws2d, L_wsedge, L_vp, L_zs, L_zs2, L_zdirect, L_poff, L_rc_on, L_cicw, L_aicw, L_cocw, L_aocw, L_f0, L_f1, L_final0, L_final1, L_fc0, L_fc1, L_control, L_sp, L_clipmode, L_fogc, L_atest, L_afunc, L_aref, L_tscale, L_iscube, L_tvalid, L_vsmode, L_present, L_c, L_prog, L_nins, L_comp, L_mv, L_imv0, L_texm, L_skin, L_light, L_texm_on, L_texgen, L_texpl, L_samb, L_emis, L_malpha, L_cmat, L_lmask, L_spec, L_lamb, L_ldif, L_lspc, L_lhalf, L_ldir, L_lpos, L_latt, L_lrange, L_fog_en, L_fog_mode, L_fogp;
+    GLint L_hud, L_zbase, L_zfr, L_scr, L_bgfar, L_vp, L_zs, L_zs2, L_zdirect, L_poff, L_rc_on, L_cicw, L_aicw, L_cocw, L_aocw, L_f0, L_f1, L_final0, L_final1, L_fc0, L_fc1, L_control, L_sp, L_clipmode, L_fogc, L_atest, L_afunc, L_aref, L_tscale, L_iscube, L_tvalid, L_vsmode, L_present, L_c, L_prog, L_nins, L_comp, L_mv, L_imv0, L_texm, L_skin, L_light, L_texm_on, L_texgen, L_texpl, L_samb, L_emis, L_malpha, L_cmat, L_lmask, L_spec, L_lamb, L_ldif, L_lspc, L_lhalf, L_ldir, L_lpos, L_latt, L_lrange, L_fog_en, L_fog_mode, L_fogp;
     GLint L_s2d[4], L_scube[4];
     /* What this program's uniforms were last set to (apply_state). */
-    int ap_valid, ap_w, ap_h, ap_zdirect, ap_scr, ap_ws2d, ap_wsedge, ap_bgfar;
-    float ap_wsk, ap_wsc, ap_hud[3];
+    int ap_valid, ap_w, ap_h, ap_zdirect, ap_scr, ap_bgfar;
+    float ap_hud[3];
     RdState ap;
     float ap_poff[3];
     GLint ap_isc[4], ap_tv[4];
@@ -120,10 +119,6 @@ typedef struct GlProg {
 static GlProg *P;                    /* the bound program */
 #define u_vp (P->L_vp)
 #define u_scr (P->L_scr)
-#define u_wsk (P->L_wsk)
-#define u_wsc (P->L_wsc)
-#define u_ws2d (P->L_ws2d)
-#define u_wsedge (P->L_wsedge)
 #define u_bmat (P->L_bmat)
 #define u_bls (P->L_bls)
 #define u_osi (P->L_osi)
@@ -213,7 +208,7 @@ static const char *VS_FF =
 "layout(location=10) in vec4 i10; layout(location=11) in vec4 i11;\n"
 "layout(location=12) in vec4 i12; layout(location=13) in vec4 i13;\n"
 "layout(location=14) in vec4 i14; layout(location=15) in vec4 i15;\n"
-"uniform vec2 u_vp; uniform int u_scr; uniform float u_wsk; uniform float u_wsc; uniform int u_ws2d; uniform int u_wsedge;\n"
+"uniform vec2 u_vp; uniform int u_scr;\n"
 "uniform vec3 u_hud;\n"
 "uniform float u_zs; uniform float u_zbase;\n"
 "uniform uint u_present;\n"
@@ -411,29 +406,11 @@ static const char *VS_FF =
 "  q_d0 = d0 * iw; q_d1 = d1 * iw; q_t0 = t[0] * iw; q_t1 = t[1] * iw;\n"
 "  q_t2 = t[2] * iw; q_t3 = t[3] * iw; q_fog = fog * iw;\n"
 "#endif\n"
-"  /* v187: widescreen: x squeezed by u_wsk (1 = none) about u_wsc, the\n"
-"   * drawing area's centre in NDC (v187l); which batches, the executor\n"
-"   * decides (ws_k_for) */\n"
-"  /* v191: a full-screen layer (shadow darkening, fades, letterbox bars):\n"
-"   * corners within a guest pixel of the surface edge go one pixel past\n"
-"   * it. The Xbox adds 0.53125 to every position (pixel-centre bias), so a\n"
-"   * layer drawn 0..640 starts half a pixel in; the console's rasteriser\n"
-"   * still covers column 0 and row 0, an upscaled GL picture does not (a\n"
-"   * line along the top and left, after Piaka's widescreen notes) */\n"
-"  if (u_wsedge != 0 && gl_Position.w != 0.0) {\n"
-"    vec2 n = gl_Position.xy / gl_Position.w, px = 2.0 / u_vp;\n"
-"    if (n.x <= -1.0 + px.x * 1.001) n.x -= px.x;\n"
-"    else if (n.x >= 1.0 - px.x * 1.001) n.x += px.x;\n"
-"    if (n.y >= 1.0 - px.y * 1.001) n.y += px.y;\n"
-"    else if (n.y <= -1.0 + px.y * 1.001) n.y -= px.y;\n"
-"    gl_Position.xy = n * gl_Position.w;\n"
-"  }\n"
 "  /* v312k: the HUD scaled about its corner (or folded into it: hidden) */\n"
 "  if (u_hud.z != 1.0) {\n"
 "    vec2 c = vec2(u_hud.x, u_hud.y != 0.0 ? u_hud.y : (gl_Position.y >= 0.0 ? 1.0 : -1.0));\n"
 "    gl_Position.xy = c * gl_Position.w + (gl_Position.xy - c * gl_Position.w) * u_hud.z;\n"
 "  }\n"
-"  gl_Position.x = gl_Position.x * u_wsk + u_wsc * (1.0 - u_wsk) * gl_Position.w;\n"
 "  v_z = pos.z; v_zr = pos.z - u_zbase;\n"
 "}\n"
 "\n";
@@ -447,7 +424,7 @@ static const char *VSH_HEAD =
 "layout(location=10) in vec4 i10; layout(location=11) in vec4 i11;\n"
 "layout(location=12) in vec4 i12; layout(location=13) in vec4 i13;\n"
 "layout(location=14) in vec4 i14; layout(location=15) in vec4 i15;\n"
-"uniform vec2 u_vp; uniform int u_scr; uniform float u_wsk; uniform float u_wsc; uniform int u_ws2d; uniform int u_wsedge;\n"
+"uniform vec2 u_vp; uniform int u_scr;\n"
 "uniform vec3 u_hud;\n"
 "uniform float u_zs; uniform float u_zbase;\n"
 "uniform vec4 u_c[192];\n"
@@ -553,29 +530,11 @@ static const char *VSH_TAIL =
 "  q_d0 = d0 * iw; q_d1 = d1 * iw; q_t0 = t[0] * iw; q_t1 = t[1] * iw;\n"
 "  q_t2 = t[2] * iw; q_t3 = t[3] * iw; q_fog = fog * iw;\n"
 "#endif\n"
-"  /* v187: widescreen: x squeezed by u_wsk (1 = none) about u_wsc, the\n"
-"   * drawing area's centre in NDC (v187l); which batches, the executor\n"
-"   * decides (ws_k_for) */\n"
-"  /* v191: a full-screen layer (shadow darkening, fades, letterbox bars):\n"
-"   * corners within a guest pixel of the surface edge go one pixel past\n"
-"   * it. The Xbox adds 0.53125 to every position (pixel-centre bias), so a\n"
-"   * layer drawn 0..640 starts half a pixel in; the console's rasteriser\n"
-"   * still covers column 0 and row 0, an upscaled GL picture does not (a\n"
-"   * line along the top and left, after Piaka's widescreen notes) */\n"
-"  if (u_wsedge != 0 && gl_Position.w != 0.0) {\n"
-"    vec2 n = gl_Position.xy / gl_Position.w, px = 2.0 / u_vp;\n"
-"    if (n.x <= -1.0 + px.x * 1.001) n.x -= px.x;\n"
-"    else if (n.x >= 1.0 - px.x * 1.001) n.x += px.x;\n"
-"    if (n.y >= 1.0 - px.y * 1.001) n.y += px.y;\n"
-"    else if (n.y <= -1.0 + px.y * 1.001) n.y -= px.y;\n"
-"    gl_Position.xy = n * gl_Position.w;\n"
-"  }\n"
 "  /* v312k: the HUD scaled about its corner (or folded into it: hidden) */\n"
 "  if (u_hud.z != 1.0) {\n"
 "    vec2 c = vec2(u_hud.x, u_hud.y != 0.0 ? u_hud.y : (gl_Position.y >= 0.0 ? 1.0 : -1.0));\n"
 "    gl_Position.xy = c * gl_Position.w + (gl_Position.xy - c * gl_Position.w) * u_hud.z;\n"
 "  }\n"
-"  gl_Position.x = gl_Position.x * u_wsk + u_wsc * (1.0 - u_wsk) * gl_Position.w;\n"
 "  v_z = pos.z; v_zr = pos.z - u_zbase;\n"
 "}\n"
 "\n";
@@ -592,7 +551,7 @@ static const char *VS_OLD =
 "layout(location=5) in vec4 a_t2;\n"
 "layout(location=6) in vec4 a_t3;\n"
 "layout(location=7) in float a_fog;\n"
-"uniform vec2 u_vp; uniform int u_scr; uniform float u_wsk; uniform float u_wsc; uniform int u_ws2d; uniform int u_wsedge;\n"
+"uniform vec2 u_vp; uniform int u_scr;\n"
 "uniform vec3 u_hud;\n"
 "uniform float u_zs; uniform float u_zbase;\n"
 "#ifdef OLD_CLIP\n"
@@ -640,29 +599,11 @@ static const char *VS_OLD =
 "  q_d0 = a_d0 * iw; q_d1 = a_d1 * iw; q_t0 = a_t0 * iw; q_t1 = a_t1 * iw;\n"
 "  q_t2 = a_t2 * iw; q_t3 = a_t3 * iw; q_fog = a_fog * iw;\n"
 "#endif\n"
-"  /* v187: widescreen: x squeezed by u_wsk (1 = none) about u_wsc, the\n"
-"   * drawing area's centre in NDC (v187l); which batches, the executor\n"
-"   * decides (ws_k_for) */\n"
-"  /* v191: a full-screen layer (shadow darkening, fades, letterbox bars):\n"
-"   * corners within a guest pixel of the surface edge go one pixel past\n"
-"   * it. The Xbox adds 0.53125 to every position (pixel-centre bias), so a\n"
-"   * layer drawn 0..640 starts half a pixel in; the console's rasteriser\n"
-"   * still covers column 0 and row 0, an upscaled GL picture does not (a\n"
-"   * line along the top and left, after Piaka's widescreen notes) */\n"
-"  if (u_wsedge != 0 && gl_Position.w != 0.0) {\n"
-"    vec2 n = gl_Position.xy / gl_Position.w, px = 2.0 / u_vp;\n"
-"    if (n.x <= -1.0 + px.x * 1.001) n.x -= px.x;\n"
-"    else if (n.x >= 1.0 - px.x * 1.001) n.x += px.x;\n"
-"    if (n.y >= 1.0 - px.y * 1.001) n.y += px.y;\n"
-"    else if (n.y <= -1.0 + px.y * 1.001) n.y -= px.y;\n"
-"    gl_Position.xy = n * gl_Position.w;\n"
-"  }\n"
 "  /* v312k: the HUD scaled about its corner (or folded into it: hidden) */\n"
 "  if (u_hud.z != 1.0) {\n"
 "    vec2 c = vec2(u_hud.x, u_hud.y != 0.0 ? u_hud.y : (gl_Position.y >= 0.0 ? 1.0 : -1.0));\n"
 "    gl_Position.xy = c * gl_Position.w + (gl_Position.xy - c * gl_Position.w) * u_hud.z;\n"
 "  }\n"
-"  gl_Position.x = gl_Position.x * u_wsk + u_wsc * (1.0 - u_wsk) * gl_Position.w;\n"
 "  v_z = a_pos.z; v_zr = a_pos.z - u_zbase;\n"
 "  v_behind = 0.0;\n"
 "  v_flat = (u_scr != 0 || abs(a_pos.w - 1.0) < 1.0e-6) ? 1.0 : 0.0;\n"
@@ -944,9 +885,7 @@ static const char *FS =
 "#endif\n"
 "  if (u_zdirect != 0 && v_behind <= 0.0) {\n"
 "    float z = v_z;\n"
-"    if (u_poff.x > 1.5)\n"      /* v315e: the sun, put at the title's z u_poff.y */
-"      z = u_poff.y;\n"
-"    else if (u_poff.x != 0.0)\n"
+"    if (u_poff.x != 0.0)\n"
 "      z += u_poff.y * max(abs(dFdx(v_z)), abs(dFdy(v_z))) + u_poff.z;\n"
 "    /* v100: only while it agrees with the true depth here. On a triangle\n"
 "     * GL clipped, the flags and screen z interpolated on screen can come\n"
@@ -998,8 +937,6 @@ static const char *FS =
 "     * graffiti button's icon drawn at its body's z); 1 - d over the range */\n"
 "    if (u_bgfar == 2)\n"
 "      gl_FragDepth = clamp((u_zfr - v_zr) * u_zs2, 0.0, 1.0);\n"
-"    else if (u_zdirect != 0 && u_poff.x > 1.5)\n"   /* v315e: the sun, put at w u_poff.z */
-"      gl_FragDepth = 0.5 * WDEPTH_NEAR / u_poff.z;\n"
 "    else\n"
 "    gl_FragDepth = (v_flat > 0.5 || ww < WDEPTH_NEAR) ? 1.0 - 0.5 * clamp(zl, 0.0, 1.0)\n"
 "                                                    : 0.5 * WDEPTH_NEAR / ww;\n"
@@ -1202,7 +1139,7 @@ static void get_locs(GlProg *p)
 #define U(v) p->L_##v = rb_uniform_loc(id, "u_" #v)
     U(bmat); U(bls); U(osi);
     U(zbase); U(zfr);
-    U(hud); U(scr); U(bgfar); U(wsk); U(wsc); U(ws2d); U(wsedge); U(vp); U(zs); U(zs2); U(zdirect); U(poff); U(rc_on); U(cicw); U(aicw); U(cocw);
+    U(hud); U(scr); U(bgfar); U(vp); U(zs); U(zs2); U(zdirect); U(poff); U(rc_on); U(cicw); U(aicw); U(cocw);
     U(aocw); U(f0); U(f1); U(final0); U(final1); U(fc0); U(fc1); U(control); U(sp);
     U(clipmode); U(fogc); U(atest); U(afunc); U(aref); U(tscale); U(iscube); U(tvalid);
     U(vsmode); U(present); U(c); U(prog); U(nins); U(comp); U(mv); U(imv0); U(texm);
@@ -2470,75 +2407,6 @@ static int init_gl(void)
                      GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, &white);
     rb_tex_param(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     rb_tex_param(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    {   /* v315d: our sun, drawn in place of the game's sun's glow (its quad,
-         * its tint, added on), in the middle of the quad; the rest clear.
-         * v315h: a smaller yellowish disc, hard-edged, and a glow of the same
-         * colour fading out from its edge to three times its diameter */
-        enum { SN = 2048 };   /* v315i: the smaller disc keeps a sharp edge */
-        uint32_t *px = (uint32_t *)malloc((size_t)SN * SN * 4);
-        /* v316a: soft rays across the quad, painted in: 18 of them at
-         * scattered angles (a fixed sequence), each 1.5-5 degrees wide (a
-         * Gaussian across), 0.45-1 strong; 0.12 at most, fading out to 0.95
-         * of the half width and in from four disc radii */
-        enum { RT = 4096, NR = 18 };
-        static float rayt[RT];
-        uint32_t seed = 7u;
-        int ri, ti;
-        float ra[NR], rw[NR], rs[NR];
-        for (ri = 0; ri < NR; ri++) {
-            seed = seed * 1664525u + 1013904223u; ra[ri] = ((float)ri + ((seed >> 8) / 16777216.0f - 0.5f) * 0.7f) * 6.2831853f / NR;
-            seed = seed * 1664525u + 1013904223u; rw[ri] = (1.5f + 3.5f * ((seed >> 8) / 16777216.0f)) * 0.0174533f;
-            seed = seed * 1664525u + 1013904223u; rs[ri] = 0.45f + 0.55f * ((seed >> 8) / 16777216.0f);
-        }
-        for (ti = 0; ti < RT; ti++) {
-            float th = (float)ti * 6.2831853f / RT, v = 0.0f;
-            for (ri = 0; ri < NR; ri++) {
-                float dd = fabsf(fmodf(th - ra[ri] + 3.0f * 3.14159265f, 6.2831853f) - 3.14159265f) / rw[ri];
-                v += rs[ri] * expf(-dd * dd);
-            }
-            rayt[ti] = v > 1.0f ? 1.0f : v;
-        }
-        if (px) {
-            int x, y;
-            /* v315i: the disc half as wide, the glow three times as far (to
-             * 0.315 of the half width: 18 times the disc's radius) */
-            /* v315j: the glow half as far again (0.4725), and it starts nearer
-             * the disc's own brightness (0.85, was 0.55) at an edge softened
-             * over a fifth of the radius, falling off faster */
-            const float rc = 0.0175f, rg = 0.4725f, aa = 0.1f * rc;
-            for (y = 0; y < SN; y++)
-                for (x = 0; x < SN; x++) {
-                    float dx = (x + 0.5f) / (SN / 2) - 1.0f, dy = (y + 0.5f) / (SN / 2) - 1.0f;
-                    float d = sqrtf(dx * dx + dy * dy), a, g;
-                    /* the disc's edge smoothed over a pixel and a half */
-                    float in0 = d <= rc - aa ? 1.0f : d >= rc + aa ? 0.0f : (rc + aa - d) / (2 * aa);
-                    /* the glow: from 0.85 at the edge to nothing at rg, falling
-                     * fast at first (the fourth power: not a flat bright blob
-                     * over a pale sky) */
-                    g = d >= rg ? 0.0f : d <= rc ? 1.0f : 1.0f - (d - rc) / (rg - rc);
-                    g = 0.85f * (g * g) * (g * g);
-                    {   /* v316a: the rays */
-                        float f = d >= 0.95f ? 0.0f : (1.0f - d / 0.95f), th = atan2f(dy, dx);
-                        int t = (int)((th < 0.0f ? th + 6.2831853f : th) * (RT / 6.2831853f)) % RT;
-                        float rn = d / (4.0f * rc);
-                        g += 0.12f * rayt[t] * f * f * (rn < 1.0f ? rn : 1.0f);
-                        if (g > 1.0f) g = 1.0f;
-                    }
-                    a = in0 + (1.0f - in0) * g;
-                    px[(size_t)y * SN + x] = ((uint32_t)(a * 255.0f + 0.5f) << 24) | (255u << 16)
-                                           | (200u << 8) | 45u;   /* yellowish (added on: pale yellow over the sky) */
-                }
-            rb_tex_new(&s_suntex);
-            rb_tex_bind_raw(GL_TEXTURE_2D, s_suntex);
-            rb_tex_image(GL_TEXTURE_2D, 0, GL_RGBA8, SN, SN, 0, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, px);
-            rb_tex_param(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-            rb_tex_param(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            rb_tex_param(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-            rb_tex_param(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-            rb_tex_mipmaps(GL_TEXTURE_2D);
-            free(px);
-        }
-    }
 
     /* v77: the raw-input VAO for the GPU vertex path. Same index buffer;
      * its attribute arrays are pointed per batch (render_draw_raw). */
@@ -3010,16 +2878,6 @@ static GlSurf *bind_surface(const RdState *st)
         int w = (int)st->clip_w, h = (int)st->clip_h;
         int sy;
         if (!w || !h) { x = 0; y = 0; w = (int)s->w; h = (int)s->h; }
-        /* v304: widescreen: a 2D draw clipped to a box has its clip squeezed
-         * with it, about the same centre (st->ws_c, NDC); unsqueezed, the
-         * clip stayed at the box's 4:3 place stretched to the wide screen,
-         * and Professor K's text in VS mode showed past his box */
-        if (st->ws_box && st->ws_2d && st->ws_k > 0.0f && st->ws_k < 1.0f) {
-            float c = (st->ws_c + 1.0f) * 0.5f * (float)s->w;
-            float a = c + ((float)x - c) * st->ws_k, b = c + ((float)(x + w) - c) * st->ws_k;
-            x = (int)floorf(a);
-            w = (int)ceilf(b) - x;
-        }
         sy = (int)s->h - (y + h);
         x = SC(x); sy = SC(sy); w = SC(w); h = SC(h);
         if (st->ws_cut < 0.0f)
@@ -3176,7 +3034,6 @@ static GlSurf *s_last_win;   /* v252: the frame last shown in the game window */
 #endif
 extern int xbox_PhotoShotTake(void);      /* input/xinput_device.c */
 extern char g_xbox_note[96];
-double ws_squeeze_k(void);                /* the recomp's executor */
 typedef struct { unsigned char *rgb; int w, h; char path[96]; } PhotoJob;
 static volatile LONG s_photo_note_until;  /* GetTickCount when the note goes */
 
@@ -3197,15 +3054,12 @@ static int SDLCALL photo_write(void *arg)
 static void photo_save(GlSurf *s)
 {
     see_flush(2);                              /* v313v: the held glass first */
-    int w = SC(s->w), h = SC(s->h), ow = w, x, y;
-    double k = ws_squeeze_k();
+    int w = SC(s->w), h = SC(s->h), x, y;
     uint32_t *px;
     PhotoJob *j;
-    if (k > 0.2 && k < 0.9999)
-        ow = (int)(w / k + 0.5);          /* the wide view, unsqueezed */
     px = (uint32_t *)malloc((size_t)w * h * 4);
     j = (PhotoJob *)calloc(1, sizeof *j);
-    if (!px || !j || !(j->rgb = (unsigned char *)malloc((size_t)ow * h * 3))) {
+    if (!px || !j || !(j->rgb = (unsigned char *)malloc((size_t)w * h * 3))) {
         free(px);
         if (j) free(j->rgb);
         free(j);
@@ -3215,17 +3069,11 @@ static void photo_save(GlSurf *s)
     rb_read_pixels(s_msaa > 1 ? s_resolve_fbo : s->fbo, w, h, px);
     for (y = 0; y < h; y++) {
         const uint32_t *src = px + (size_t)(h - 1 - y) * w;      /* GL rows: bottom-up */
-        unsigned char *dst = j->rgb + (size_t)y * ow * 3;
-        for (x = 0; x < ow; x++) {
-            double sx = (x + 0.5) * w / ow - 0.5;
-            int x0 = sx < 0 ? 0 : (int)sx, x1 = x0 + 1 < w ? x0 + 1 : x0, c;
-            double f = sx - x0;
-            if (f < 0) f = 0;
-            for (c = 0; c < 3; c++) {     /* BGRA in memory: blue first */
-                int sh = 16 - 8 * c;
-                double a = (src[x0] >> sh) & 0xFF, b = (src[x1] >> sh) & 0xFF;
-                dst[x * 3 + c] = (unsigned char)(a + (b - a) * f + 0.5);
-            }
+        unsigned char *dst = j->rgb + (size_t)y * w * 3;
+        for (x = 0; x < w; x++) {         /* BGRA in memory: red is bits 16-23 */
+            dst[x * 3 + 0] = (unsigned char)(src[x] >> 16);
+            dst[x * 3 + 1] = (unsigned char)(src[x] >> 8);
+            dst[x * 3 + 2] = (unsigned char)src[x];
         }
     }
     free(px);
@@ -3248,7 +3096,7 @@ static void photo_save(GlSurf *s)
         else
             snprintf(j->path, sizeof j->path, "Screenshots/JSRF_%lld.png", (long long)t);
     }
-    j->w = ow;
+    j->w = w;
     j->h = h;
     {
         SDL_Thread *th = SDL_CreateThread(photo_write, "photo", j);
@@ -4871,9 +4719,6 @@ static void apply_state(const RdState *st, const GlSurf *s)
         }
         use = direct && !st->zdirect_off;
         po[0] = st->poly_offset ? 1.0f : 0.0f; po[1] = st->poly_factor; po[2] = st->poly_units;
-        if (st->sun) {                  /* v315e: the sun's depth, put back (sun_adjust) */
-            po[0] = 2.0f; po[1] = st->sun_z; po[2] = st->sun_w;
-        }
         if (all || use != P->ap_zdirect) {
             rb_u1i(u_zdirect, use);
             P->ap_zdirect = use;
@@ -4891,32 +4736,12 @@ static void apply_state(const RdState *st, const GlSurf *s)
         rb_u1i(u_scr, (GLint)st->screen_space);
         P->ap_scr = (int)st->screen_space;
     }
-    {
-        float k = st->ws_k > 0.0f ? st->ws_k : 1.0f;     /* v187 */
-        int d = k != 1.0f && st->ws_2d;
-        if (all || P->ap_wsk != k) {
-            rb_u1f(u_wsk, k);
-            P->ap_wsk = k;
-        }
-        if (all || P->ap_wsc != st->ws_c) {
-            rb_u1f(u_wsc, st->ws_c);
-            P->ap_wsc = st->ws_c;
-        }
-        if (all || P->ap_ws2d != d) {
-            rb_u1i(u_ws2d, d);
-            P->ap_ws2d = d;
-        }
-        {                                                  /* v312k */
-            float h[3] = { st->hud[0], st->hud[1], st->hud[2] };
-            if (h[2] == 0.0f && h[0] == 0.0f && h[1] == 0.0f) h[2] = 1.0f;   /* not set: none */
-            if (P->L_hud >= 0 && (all || memcmp(h, P->ap_hud, sizeof h))) {
-                rb_u3fv(P->L_hud, 1, h);
-                memcpy(P->ap_hud, h, sizeof h);
-            }
-        }
-        if (all || P->ap_wsedge != (int)st->ws_edge) {    /* v191 */
-            rb_u1i(u_wsedge, (GLint)st->ws_edge);
-            P->ap_wsedge = (int)st->ws_edge;
+    {                                                      /* v312k: the HUD scale */
+        float h[3] = { st->hud[0], st->hud[1], st->hud[2] };
+        if (h[2] == 0.0f && h[0] == 0.0f && h[1] == 0.0f) h[2] = 1.0f;   /* not set: none */
+        if (P->L_hud >= 0 && (all || memcmp(h, P->ap_hud, sizeof h))) {
+            rb_u3fv(P->L_hud, 1, h);
+            memcpy(P->ap_hud, h, sizeof h);
         }
     }
     if (all || P->ap_w != (int)s->w || P->ap_h != (int)s->h || P->ap.zmax != st->zmax) {
@@ -4981,12 +4806,7 @@ static void apply_state(const RdState *st, const GlSurf *s)
         isc[i] = t->cube;
         tsc[i][0] = t->normalised ? 1.0f : (t->width ? 1.0f / (float)t->width : 1.0f);
         tsc[i][1] = t->normalised ? 1.0f : (t->height ? 1.0f / (float)t->height : 1.0f);
-        if (tv[i] && i == 0 && st->sun && s_suntex) {
-            /* v315d: our sun in place of the game's sun's glow */
-            tv[i] = 1;
-            rb_unit_bind(0, GL_TEXTURE_2D, s_suntex);
-            rb_unit_bind(4, GL_TEXTURE_CUBE_MAP, s_whitecube);
-        } else if (tv[i]) {
+        if (tv[i]) {
             /* Always: bind_texture is also where a changed image is noticed. */
             bind_texture(i, t);
             /* The other binding point of the stage gets the stand-in. */
@@ -5111,7 +4931,6 @@ static void tq_end(int began)
 /* ── draws ────────────────────────────────────────────────────────────── */
 
 static void see_before(const RdState *st);
-static void sun_queries(const RdState *st, const GlSurf *s, GLsizei n, const void *at, GLint base);   
 /* ── v77: vertices processed on the GPU ──────────────────────────────── */
 
 int render_gpu_vs_ok(void)
@@ -6031,66 +5850,6 @@ static void see_before(const RdState *st)
         see_flush(3);
 }
 
-/* v316: how much of our sun's disc is seen, for the lens flare. After the
- * sun's draw, twice more with nothing written: only the disc (the alpha test), first with the depth test (what's seen),
- * then without (what would be); the two counts read four sun draws later.
- * v316a: above 0.94 (the glow starts at 0.85 at the disc's edge). */
-static int lensflare_on(void)
-{
-    static int v = -1;
-    if (v < 0) {
-        const char *e = getenv("RECOMP_LENS_FLARE");
-        v = !(e && e[0] == '0');
-#ifdef RECOMP_NO_SUN
-        v = 0;                 /* a build without the sun's redesign (the native port) */
-#endif
-        fprintf(stderr, "[SUN] lens flare %s (RECOMP_LENS_FLARE=0 for off)\n", v ? "on" : "off");
-    }
-    return v;
-}
-
-static void sun_queries(const RdState *st, const GlSurf *s, GLsizei n, const void *at, GLint base)
-{
-    enum { SQ = 8 };
-    static uint32_t qa[SQ], qb[SQ];
-    static int init, used[SQ];
-    static unsigned cnt;
-    RdState q;
-    int i = (int)(cnt % SQ), j = (int)((cnt + SQ - 4) % SQ);
-    if (!st->sun || !lensflare_on())
-        return;
-    if (!init) {
-        rb_query_new(SQ, qa);
-        rb_query_new(SQ, qb);
-        init = 1;
-    }
-    if (used[j]) {
-        uint32_t a = 0, b = 0;
-        rb_query_result(qa[j], &a);
-        rb_query_result(qb[j], &b);
-        used[j] = 0;
-        g_xbox_sun_vis = b ? (a >= b ? 1.0f : (float)a / (float)b) : 0.0f;
-        g_xbox_sun_vis_tick = GetTickCount();
-    }
-    q = *st;
-    q.color_mask = 0;
-    q.alpha_test = 1;
-    q.alpha_func = 0x204;               /* greater */
-    q.alpha_ref = 0xF0;                 /* v316a: the glow reaches 0.85, the rays add a little */
-    apply_state(&q, s);
-    rb_query_begin(qa[i]);
-    rb_draw_elements(GL_TRIANGLES, n, GL_UNSIGNED_INT, at, base);
-    rb_query_end();
-    q.depth_test = 0;
-    apply_state(&q, s);
-    rb_query_begin(qb[i]);
-    rb_draw_elements(GL_TRIANGLES, n, GL_UNSIGNED_INT, at, base);
-    rb_query_end();
-    apply_state(st, s);
-    used[i] = 1;
-    cnt++;
-}
-
 /* After the solid half's draw: the see-through half, the same draw again. */
 static void see_second(const RdState *st, const GlSurf *s, GLsizei n, const void *at, GLint base)
 {
@@ -6125,7 +5884,7 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
         see_drawn(st);
         see_learn(st, n_idx);                 /* v312y */
     }
-    see = (s_see_replay || st->sun) ? 0 : see_split(st, n_idx);   /* v312u; v316: the sun whole */
+    see = s_see_replay ? 0 : see_split(st, n_idx);   /* v312u */
     if (see) {
         solid = *st;
         solid.alpha_func |= 0x1000u;
@@ -6342,7 +6101,6 @@ arrays_set:
         if (see && s_see_q2) rb_query_end();
         if (see && !see_hold(&solid, vs, slots, k, idx, n_idx, base, see_nat))
             see_second(st, s, (GLsizei)n_idx, (void *)(uintptr_t)ioff, base);
-        sun_queries(st, s, (GLsizei)n_idx, (void *)(uintptr_t)ioff, base);   /* v316 */
         tq_end(tq); fx_end(fx);
     } else {
     if (s_ib_off + ib > RD_IB_BYTES) {
@@ -6358,7 +6116,6 @@ arrays_set:
         if (see && s_see_q2) rb_query_end();
         if (see && !see_hold(&solid, vs, slots, k, idx, n_idx, base, see_nat))
             see_second(st, s, (GLsizei)n_idx, (void *)(uintptr_t)s_ib_off, base);
-        sun_queries(st, s, (GLsizei)n_idx, (void *)(uintptr_t)s_ib_off, base);   /* v316 */
         tq_end(tq); fx_end(fx);
     }
     s_ib_off += ib;

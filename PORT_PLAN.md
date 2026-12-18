@@ -1529,3 +1529,18 @@ a time, each checked against the old output:
   twin), so it exists only once that pair is known. With the Vulkan backend's pipelines (separate
   stages, built ahead) a pixel shader's fragment stage can be made when the shader is created.
   6.3 done with that.
+- (2026-12-18) 6.4, a Direct3D-shaped `RdState`, in stages: (1) the recomp's leftovers out of it and
+  the renderer; (2) render targets and depth buffers as the port's Direct3D surfaces (a handle and
+  a size and format), not guest addresses, host pointers and pitches; (3) textures likewise, their
+  memory known to the port's Direct3D rather than looked up by address; (4) blend, depth, stencil,
+  cull and alpha state in the renderer's own terms; (5) the state built when the game changes it,
+  not at every draw. Each stage checked as before.
+- (2026-12-18) p218, 6.4 (1): the recomp's widescreen squeeze and sun are gone from `RdState` and the
+  renderer (both were replaced at source: widescreen p125, the game's own sun p187; the port never
+  set them): the fields `ws_k`, `ws_c`, `ws_2d`, `ws_edge`, `ws_stretch`, `ws_box`, `sclip_x/w`, `sun`,
+  `sun_z`, `sun_w`; the vertex shaders' squeeze and edge push (`u_wsk`, `u_wsc`, `u_ws2d`, `u_wsedge`,
+  three variants) and the fragment shader's sun depth; the clip squeeze; our sun's picture
+  (`s_suntex`, built at start), its visibility queries and the lens flare in the overlay
+  (`lensflare_on`, `RECOMP_NO_SUN`); the sun diagnostic's marks (`render/marks.h`); `ws_squeeze_k`
+  and photo mode's unsqueeze (a photo is the frame as drawn). 391 lines out. The shaders' sources
+  changed, so the first run compiles them all again. Checked with glslangValidator.

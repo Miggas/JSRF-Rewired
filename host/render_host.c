@@ -1,15 +1,11 @@
 /* host/render_host.c -- what the renderer (render/: render.c,
    backend_gl.c; window.c) takes from the program around it (render/host.h and the hooks it declares
    where it uses them): guest memory is the port's own (offset 0: the Xbox's addresses are the
-   program's), and the recomp's menus, marks, photo mode are not here (yet); the write-watch is host/write_watch.c. */
+   program's); the menus, photo mode and the write-watch are in their own files (quit_window.cpp,
+   pause_menu.cpp, photo_mode.cpp, write_watch.c). */
 #include <stdint.h>
 #include <stddef.h>
 #include <windows.h>
-#include "../render/marks.h"
-
-/* the recomp's widescreen squeeze: none (the game's screen is as wide as shown: host/screen.cpp),
-   and no filled sides */
-double ws_squeeze_k(void) { return 1.0; }
 
 /* guest memory */
 ptrdiff_t xbox_GetMemoryOffset(void) { return 0; }
@@ -49,19 +45,11 @@ void (*g_thread_watch_hook)(const char *name);
    photos: photo_mode.cpp */
 
 /* what the overlays show */
-XboxMark g_xbox_marks[4];
-volatile int g_xbox_nmarks;
-volatile unsigned g_xbox_marks_tick;
-char g_xbox_marks_title[96];
 char g_xbox_legend[10][40];
 char g_xbox_note[96];
 char g_xbox_side_title[32], g_xbox_side_rows[5][48];
 char g_xbox_timer[24];
 int g_xbox_timer_big;
-volatile float g_xbox_sun_vis;
-volatile unsigned g_xbox_sun_vis_tick;
-volatile float g_xbox_sunspot[3];
-volatile unsigned g_xbox_sunspot_tick;
 
 /* SDL2's MinGW build probes large stack frames with libgcc's ___chkstk_ms (zig provides only
    _chkstk): touch each 4 KB page below esp down to esp - eax, keeping every register */

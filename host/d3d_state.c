@@ -368,7 +368,6 @@ int d3dn_state(RdState *st, int *has_ps)
         st->height = ch;
         if (st->width == port_screen_width() && st->height < 480)   /* as the executor keeps the screen */
             st->height = 480;
-        st->sclip_x = 0; st->sclip_w = cw ? cw : st->width;
         /* narrowed to the first scissor rectangle (inclusive scissors only), as the executor does
            with window clip 0 (gl_state) */
         if (v->scissor_count && !v->scissor_exclusive) {
@@ -381,7 +380,6 @@ int d3dn_state(RdState *st, int *has_ps)
             if (x1 >= x0 && y1 >= y0 && (x0 != 0 || x1 != cx1 || y0 != 0 || y1 != cy1)) {
                 st->clip_x = x0; st->clip_w = x1 - x0 + 1;
                 st->clip_y = y0; st->clip_h = y1 - y0 + 1;
-                st->ws_box = (float)st->clip_h < 0.45f * (float)st->height;
             }
         }
     }

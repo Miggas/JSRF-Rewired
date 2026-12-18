@@ -63,14 +63,8 @@ typedef struct {
                                       * program: positions are final screen
                                       * coordinates, drawn flat, never clipped by w */
     uint32_t alpha_test, alpha_func, alpha_ref;
-    float    ws_k;                   /* v187: widescreen x squeeze, 1 (or 0) = none */
-    float    ws_c;                   /* v187l: ...about this x (NDC): the drawing area's centre */
-    uint32_t ws_2d;                  /* v187: a 2D batch: vertices at the screen's
-                                      * left/right edge stay there (fades) */
-    uint32_t ws_edge;                /* v191: a full-screen layer: corners at the
-                                      * surface edge pushed one pixel past it */
-    float    hud[3];                 /* v312k: HUD scale: positions (NDC, before the
-                                      * squeeze) scaled by hud[2] about hud[0..1]; 1 = none */
+    float    hud[3];                 /* v312k: HUD scale: positions (NDC) scaled by hud[2]
+                                      * about hud[0..1]; 1 = none */
 
     int          rc_seen;
     Combiner rc;
@@ -78,14 +72,8 @@ typedef struct {
     float        fog_color[4];   /* r g b a */
     RdTexture  tex[4];
     uint32_t     bg_far;         /* v200d: the backdrop, drawn at the far plane; 2 the title's exact z (menu screens, the race's banner) */
-    uint32_t     ws_stretch;     /* v209: a menu part drawn across the whole width */
-    uint32_t     ws_box;         /* v304: clip narrowed by a window clip smaller than a split view */
-    uint32_t     sclip_x, sclip_w;   /* v304: the surface clip before the window clip */
     float        ws_cut;         /* v217c: on a row-filled menu, k: kept off the columns the
                                     sides are filled from (< 0: not drawn at all) */
-    uint32_t     sun;            /* v315d: the game's sun: stage 0 shows our sun's picture */
-    float        sun_z, sun_w;   /* v315e: ...and its depth: the title's z, and w (the depth
-                                    buffer's far band, RECOMP_GL_WDEPTH), it's put at */
 } RdState;
 
 /* One vertex as the GL backend's shader reads it. */
