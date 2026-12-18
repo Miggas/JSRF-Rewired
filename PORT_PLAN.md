@@ -1517,3 +1517,15 @@ a time, each checked against the old output:
   program memory image (`s_programSlots`, `program_start`), the host's program cache. The GL
   translation is still made at the first draw (the shader cache on disk and the background builds
   are keyed by content, as before).
+- (2026-12-18) p217's run: everything drawn; 31 vertex programs ready through their handles. The run
+  compiled every shader anew because the `shader_cache` folder had been deleted before it, not
+  from p217 (the cache is keyed by the GL sources and the driver, which p217 leaves the same).
+- (2026-12-18) 6.3, pixel shaders: decided to leave them as they are until the Vulkan backend. On the
+  Xbox a pixel shader is a register setup, not a program: creating one fills the combiner registers
+  (render states 0-56), and per draw `d3dn_state` only copies them (or builds the fixed-function
+  stages' setup); the renderer then finds the fragment shader specialised to that setup by a
+  37-word key. That is cheap, and the translation itself can't move to creation under OpenGL 3.3:
+  a specialised fragment shader is linked with each vertex program it is drawn with (and its depth
+  twin), so it exists only once that pair is known. With the Vulkan backend's pipelines (separate
+  stages, built ahead) a pixel shader's fragment stage can be made when the shader is created.
+  6.3 done with that.
