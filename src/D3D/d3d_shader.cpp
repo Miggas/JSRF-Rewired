@@ -72,9 +72,15 @@ void SetConstants(DWORD row, const void * data, DWORD rows) {
 	port_d3d_constants_write(row * 4, data, rows * 4);
 }
 
+// An attribute given a value: always passed on, as the drawing path keeps which attributes were
+// ever given one (an input never given one is drawn as absent: a lit draw's missing normal faces
+// the viewer)
 void Attribute(INT reg, float a, float b, float c, float d) {
 	const float v[4] = { a, b, c, d };
-	SetConstants(192 + (reg < 0 ? 0 : (DWORD)reg), v, 1);
+	DWORD row = 192 + (reg < 0 ? 0 : (DWORD)reg);
+	if (row >= 208) return;
+	memcpy(s_const[row], v, sizeof v);
+	port_d3d_constants_write(row * 4, v, 4);
 }
 
 // The vertex layout an FVF code gives: position (and blend weights), normal, colours, texture
@@ -346,7 +352,9 @@ void ShaderReset() {
 	memset(s_stream, 0, sizeof s_stream);
 	memset(s_const, 0, sizeof s_const);
 	for (int a = 0; a < 16; a++) s_const[192 + a][3] = 1.0f;   // as the GPU resets them
-	port_d3d_constants_write(0, s_const, 208 * 4);
+	// the constants only: an attribute counts as given once the game or Direct3D sets it (p202
+	// passed all 16 on here, so a lit draw without normals got a zero normal and came out dark)
+	port_d3d_constants_write(0, s_const, 192 * 4);
 	FromFvf(&s_fvf, 0x002);
 	s_shader = &s_fvf;
 	s_programStart = 0;

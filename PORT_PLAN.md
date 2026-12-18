@@ -1468,3 +1468,10 @@ a time, each checked against the old output:
   The renderer still hashes one watched texture a frame and logs `[GW] missed a write` if the record
   missed a change.
 - `RECOMP_WRITEWATCH=0` turns it off (every texture hashed as before) for comparison.
+- (2026-12-18) Seen while testing p213: the start menu's souls and graffiti box (bottom left) black
+  since p202. F9 logs of p201 and p202 at the menu differ only in its five lit fixed-function draws
+  (no normal array): normal "none" in p201, "set 0 0 0" in p202. p202's ShaderReset passed all 208
+  rows to the drawing path, the 16 attribute rows too, so every attribute counted as given (0,0,0,1);
+  the renderer lights a draw with a given zero normal by ambient alone (dark), one never given faces
+  the viewer. p214: the reset passes on the 192 constants only, and an attribute set by the game or
+  Direct3D is always passed on (even unchanged), as the library's image had it.
