@@ -2601,6 +2601,22 @@ void render_watch_counts(uint64_t *skipped, uint64_t *hashed)
     *skipped = s_n_wskip;
     *hashed = s_n_whash;
 }
+
+/* render targets: read back by cause, uploaded from guest memory, copied to textures on the GPU,
+   taken from or dropped for the CPU's writes (host/d3d_native.c's report) */
+static uint64_t s_n_rb[4], s_n_surf_overwritten;
+int render_surface_counts(char *b, int n)
+{
+    return snprintf(b, (size_t)n, "targets: read back %llu (reshape %llu, evict %llu, texture %llu,"
+                    " eager %llu), uploaded %llu, copied to textures %llu, CPU's copy taken %llu,"
+                    " dropped %llu, frames read %llu",
+                    (unsigned long long)(s_n_rb[0] + s_n_rb[1] + s_n_rb[2] + s_n_rb[3]),
+                    (unsigned long long)s_n_rb[0], (unsigned long long)s_n_rb[1],
+                    (unsigned long long)s_n_rb[2], (unsigned long long)s_n_rb[3],
+                    (unsigned long long)s_n_uploads, (unsigned long long)s_n_gpucopy,
+                    (unsigned long long)s_n_cpu_taken, (unsigned long long)s_n_surf_overwritten,
+                    (unsigned long long)s_n_present_reads);
+}
 static int guest_same(uint32_t va, const uint8_t *p, uint32_t bytes, XboxGwMark *m,
                       uint64_t want)
 {
@@ -2722,7 +2738,12 @@ static void textures_invalidate_range(uint32_t va, uint32_t bytes);
 
 static void surf_store(GlSurf *s, const uint32_t *px);
 
-static void surf_readback(GlSurf *s)
+/* Why a surface was read back into guest memory (host/d3d_native.c's report: step 6.2 keeps
+   render targets on the GPU and reads back only where the CPU reads them) */
+enum { RB_RESHAPE, RB_EVICT, RB_TEXTURE, RB_EAGER, RB_WHY };
+static const char *const s_rb_name[RB_WHY] = { "reshape", "evict", "texture", "eager" };
+
+static void surf_readback(GlSurf *s, int why)
 {
     see_flush(2);                              /* v313v: the held glass first */
     uint32_t *px;
@@ -2731,6 +2752,13 @@ static void surf_readback(GlSurf *s)
     s->dirty = 0;
     if (!s->host)
         return;
+    s_n_rb[why]++;
+    {
+        static int said[RB_WHY];
+        if (said[why]++ < 6)
+            fprintf(stderr, "[GL] read back (%s): surface %08X %ux%u %u bytes/px\n",
+                    s_rb_name[why], s->va, s->w, s->h, s->bpp);
+    }
     px = scratch((size_t)s->w * s->h);
     if (!px)
         return;
@@ -2821,10 +2849,10 @@ static GlSurf *surf_get(const RdState *st)
          * write it back before reusing the address. */
         for (i = 0; i < RD_SURFS; i++)
             if (s_surf[i].fbo && s_surf[i].va == st->surf_va)
-                surf_readback(&s_surf[i]);
+                surf_readback(&s_surf[i], RB_RESHAPE);
         s = victim;
         present_finish_if(s);
-        surf_readback(s);
+        surf_readback(s, RB_EVICT);
         s->va = st->surf_va; s->pitch = st->pitch; s->bpp = st->bpp;
         s->w = st->width; s->h = st->height; s->alpha = st->surf_has_alpha;
         s->ds = 0;
@@ -2862,7 +2890,7 @@ static GlSurf *bind_surface(const RdState *st)
         if (eager < 0)
             eager = getenv("RECOMP_GL_EAGER_READBACK") != NULL;
         if (eager && s_cur && s_cur != s)
-            surf_readback(s_cur);
+            surf_readback(s_cur, RB_EAGER);
     }
     if (s_cur != s)
         surf_cpu_wrote(s);
@@ -4158,6 +4186,7 @@ static int surf_overwritten(GlSurf *g)
                     " its GPU copy is dropped\n", g->va);
     }
     g->dirty = 0;
+    s_n_surf_overwritten++;
     xbox_gw_mark(g->va, (uint32_t)surf_bytes(g), &g->wm);
     g->hash = hash_bytes(g->host, surf_bytes(g));
     return 1;
@@ -4273,7 +4302,14 @@ static void bind_texture(int stage, const RdTexture *t)
                 GlSurf *g = &s_surf[k];
                 if (g->fbo && g->dirty && g->va < t->offset + t->bytes
                         && t->offset < g->va + (uint32_t)surf_bytes(g))
-                    surf_readback(g);
+                {
+                    static int said;
+                    if (said++ < 6)
+                        fprintf(stderr, "[GL] texture %08X %ux%u fmt %02X over surface %08X %ux%u"
+                                " (%u surfaces): not copied on the GPU\n", t->offset, t->width,
+                                t->height, t->color, g->va, g->w, g->h, n);
+                    surf_readback(g, RB_TEXTURE);
+                }
             }
         }
     }

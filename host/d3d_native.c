@@ -165,6 +165,7 @@ void host_write_watch_frame(void);   /* host/write_watch.c */
 int xbox_gw_enabled(void);
 void xbox_gw_stats(uint64_t *f, uint64_t *p, uint64_t *m);
 void render_watch_counts(uint64_t *skipped, uint64_t *hashed);   /* render/render.c */
+int render_surface_counts(char *b, int n);
 
 /* The counts, once a minute of frames: closing the window ends the process without atexit */
 static void report(void)
@@ -184,6 +185,11 @@ static void report(void)
                  (unsigned long long)skipped, (unsigned long long)hashed,
                  (unsigned long long)written, (unsigned long long)polls);
         (void)marks;
+    }
+    {
+        char t[320];
+        render_surface_counts(t, sizeof t);
+        port_log("%s\n", t);
     }
 }
 

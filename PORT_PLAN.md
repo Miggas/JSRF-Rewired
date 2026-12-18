@@ -1475,3 +1475,15 @@ a time, each checked against the old output:
   the renderer lights a draw with a given zero normal by ambient alone (dark), one never given faces
   the viewer. p214: the reset passes on the 192 constants only, and an attribute set by the game or
   Direct3D is always passed on (even unchanged), as the library's image had it.
+- (2026-12-18) p214's run: the start menu's box right. p213's write-watch: 1,778,472 texture and
+  surface checks answered without hashing, 556 hashed, 44,996 page writes in 3,617 polls, no missed
+  write. 6.1 done.
+- (2026-12-18) 6.2, first the facts. The renderer already keeps a drawn target on the GPU until
+  something on the CPU side needs it (the frame goes to the window from the GPU; a texture made
+  exactly from a target is copied on the GPU). It still reads a target back into guest memory when
+  its address is drawn in another shape (reshape), when its slot (16) goes to another target
+  (evict), when a texture overlaps a target in a way the GPU copy can't stand for (texture), and
+  with `RECOMP_GL_EAGER_READBACK` (eager). p215: each cause counted, the first six of each logged
+  (`[GL] read back (...)`, and the texture and target for the texture cause), and the minute report
+  adds a `targets:` line (read back by cause, uploads, GPU copies, the CPU's copy taken or the GPU's
+  dropped, frames read). Which of these JSRF meets decides what 6.2 changes.
