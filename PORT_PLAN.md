@@ -1441,3 +1441,30 @@ Changes inside `port/jet2/` (all marked `// port:`):
   sources and RECOMP_GLASS removed); the renderer's see-through fix stays off (`RECOMP_SEETHRU=1` on).
   To take up again: the waterfall on 99th Street shows the crowd behind it (compare how it is drawn),
   and the regions behind glass (the pop-in fix's widening on Chuo Street).
+
+## 2026-12-18 — Step 6: trim the renderer's Xbox GPU emulation
+
+The game now draws through the port's own Direct3D (step 5), so the renderer no longer has to guess
+what the game did from GPU-side memory. Step 6 takes out what it did as a GPU emulator, one stage at
+a time, each checked against the old output:
+
+- **6.1** Written pages instead of hashing texture and surface memory.
+- **6.2** Render targets kept on the GPU; no readback into Xbox memory except where the CPU reads it.
+- **6.3** Shaders translated when they are created, not found by their bytes at draw time.
+- **6.4** A Direct3D-shaped `RdState`: no guest addresses or Xbox register formats.
+- **6.5** A Direct3D-shaped `backend.h`, ready for the Vulkan backend.
+
+### p213 — 6.1: written pages
+
+- `host/write_watch.c` (new) implements the renderer's `xbox_gw_*` (until now stubbed off, so every
+  bound texture was hashed once a frame). The Xbox RAM arena is mapped with `MEM_WRITE_WATCH`
+  (`xbox_kernel.cpp`); `GetWriteWatch` gives the pages written since the last call, by anyone. Each
+  call is a generation; a mark keeps the generation it was made at, and its range is clean while no
+  page in it has a later one.
+- The record is asked for at each frame's first check (Swap hints it), after any texture or surface
+  lock (`d3d_resource.cpp`: `port_ww_hint`), and after the renderer's own writes into the memory
+  (`xbox_gw_host_write`).
+- The log's minute report adds a `watch:` line (checks answered unhashed / hashed, page writes, polls).
+  The renderer still hashes one watched texture a frame and logs `[GW] missed a write` if the record
+  missed a change.
+- `RECOMP_WRITEWATCH=0` turns it off (every texture hashed as before) for comparison.

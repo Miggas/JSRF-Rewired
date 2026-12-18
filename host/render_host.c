@@ -1,7 +1,7 @@
 /* host/render_host.c -- what the renderer (render/: render.c,
    backend_gl.c; window.c) takes from the program around it (render/host.h and the hooks it declares
    where it uses them): guest memory is the port's own (offset 0: the Xbox's addresses are the
-   program's), and the recomp's menus, marks, photo mode and write-watch are not here (yet). */
+   program's), and the recomp's menus, marks, photo mode are not here (yet); the write-watch is host/write_watch.c. */
 #include <stdint.h>
 #include <stddef.h>
 #include <windows.h>
@@ -14,13 +14,7 @@ double ws_squeeze_k(void) { return 1.0; }
 /* guest memory */
 ptrdiff_t xbox_GetMemoryOffset(void) { return 0; }
 
-/* write-watch: off, so texture changes are found by hashing */
-typedef struct { uint32_t count, sum; int ok; } XboxGwMark;
-int  xbox_gw_enabled(void) { return 0; }
-void xbox_gw_mark(uint32_t va, uint32_t bytes, XboxGwMark *m) { (void)va; (void)bytes; if (m) m->ok = 0; }
-int  xbox_gw_clean(uint32_t va, uint32_t bytes, XboxGwMark *m) { (void)va; (void)bytes; (void)m; return 0; }
-void xbox_gw_host_write(const void *host, size_t len, int begin) { (void)host; (void)len; (void)begin; }
-void xbox_gw_stats(uint64_t *f, uint64_t *p, uint64_t *m) { if (f) *f = 0; if (p) *p = 0; if (m) *m = 0; }
+/* write-watch: host/write_watch.c */
 
 /* the recomp's clock hold */
 volatile LONG g_xbox_game_held;   /* the renderer's hold (quit window): the mixer is silent */

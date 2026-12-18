@@ -161,6 +161,11 @@ static int draw_now(NativeDraw *d)
     return why == D3DN_DRAWN || why == D3DN_EMPTY;
 }
 
+void host_write_watch_frame(void);   /* host/write_watch.c */
+int xbox_gw_enabled(void);
+void xbox_gw_stats(uint64_t *f, uint64_t *p, uint64_t *m);
+void render_watch_counts(uint64_t *skipped, uint64_t *hashed);   /* render/render.c */
+
 /* The counts, once a minute of frames: closing the window ends the process without atexit */
 static void report(void)
 {
@@ -171,6 +176,15 @@ static void report(void)
         if (g_why[i])
             o += snprintf(b + o, sizeof b - (size_t)o, " %s %lu", g_why_name[i], g_why[i]);
     port_log("%s\n", b);
+    if (xbox_gw_enabled()) {
+        uint64_t written, polls, marks, skipped, hashed;
+        xbox_gw_stats(&written, &polls, &marks);
+        render_watch_counts(&skipped, &hashed);
+        port_log("watch: %llu checks unchanged unhashed, %llu hashed; %llu page writes seen in %llu polls\n",
+                 (unsigned long long)skipped, (unsigned long long)hashed,
+                 (unsigned long long)written, (unsigned long long)polls);
+        (void)marks;
+    }
 }
 
 /* F9 (looked at once a frame): the next draws to the log */
@@ -386,6 +400,7 @@ uint32_t __cdecl port_native_clear(void *dev, uint32_t flags, uint32_t color, ui
 void __cdecl port_native_present(void *dev)
 {
     (void)dev;
+    host_write_watch_frame();        /* the pages written this frame, for the next frame's checks */
     static RdState st;
     if (!d3dn_on())
         return;

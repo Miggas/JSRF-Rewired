@@ -26,9 +26,17 @@ static DWORD g_highWater;
 static CRITICAL_SECTION g_memLock;
 static int g_ready;
 
+extern "C" void host_write_watch_on(void);   // host/write_watch.c
+
 extern "C" int host_kernel_init(void) {
 	if (g_ready) return 1;
-	void *arena = VirtualAlloc((void *)ARENA_BASE, ARENA_SIZE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+	// written pages tracked (host/write_watch.c): the renderer re-hashes a texture only when written
+	// (RECOMP_WRITEWATCH=0: every texture hashed as before, to compare)
+	const char *ww = getenv("RECOMP_WRITEWATCH");
+	int watched = !(ww && ww[0] == '0');
+	void *arena = watched ? VirtualAlloc((void *)ARENA_BASE, ARENA_SIZE, MEM_RESERVE | MEM_COMMIT | MEM_WRITE_WATCH, PAGE_READWRITE) : NULL;
+	watched = arena == (void *)ARENA_BASE;
+	if (!watched) arena = VirtualAlloc((void *)ARENA_BASE, ARENA_SIZE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
 	if (arena != (void *)ARENA_BASE) {
 		port_log("memory: could not map the Xbox's RAM at 0x80000000 (%p): this needs 64-bit Windows\n", arena);
 		return 0;
@@ -38,6 +46,7 @@ extern "C" int host_kernel_init(void) {
 	g_blocks = (Block *)malloc(g_blockCap * sizeof(Block));
 	g_ready = 1;
 	port_log("memory: Xbox RAM at 0x80000000 (64 MB)\n");
+	if (watched) host_write_watch_on();
 	return 1;
 }
 

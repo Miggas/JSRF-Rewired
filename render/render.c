@@ -2595,6 +2595,12 @@ static uint64_t hash_bytes_old(const uint8_t *p, size_t n)
  * (protected) and hashed as before, so the next check can be answered by the
  * watch. */
 static uint64_t s_n_wskip, s_n_whash;
+/* checks answered by the write-watch, and those hashed (host/d3d_native.c's report) */
+void render_watch_counts(uint64_t *skipped, uint64_t *hashed)
+{
+    *skipped = s_n_wskip;
+    *hashed = s_n_whash;
+}
 static int guest_same(uint32_t va, const uint8_t *p, uint32_t bytes, XboxGwMark *m,
                       uint64_t want)
 {

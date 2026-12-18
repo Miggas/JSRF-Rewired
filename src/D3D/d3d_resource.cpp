@@ -411,15 +411,22 @@ static void LockLevel(D3DPixelContainer * p, UINT level, D3DLOCKED_RECT * out, c
 	out->pBits = data;
 }
 
+// A lock: the game is about to write; the renderer's record of written pages is asked for again
+// before its next check (host/write_watch.c)
+extern "C" void __cdecl port_ww_hint(void);
+
 extern "C" void WINAPI D3DTexture_LockRect(D3DTexture * t, UINT Level, D3DLOCKED_RECT * out, const RECT * rect, DWORD flags) {
+	port_ww_hint();
 	LockLevel(t, Level, out, rect, flags);
 }
 
 extern "C" void WINAPI D3DSurface_LockRect(D3DSurface * s, D3DLOCKED_RECT * out, const RECT * rect, DWORD flags) {
+	port_ww_hint();
 	LockLevel(s, 0, out, rect, flags);
 }
 
 extern "C" void WINAPI D3DVolumeTexture_LockBox(D3DVolumeTexture * t, UINT Level, D3DLOCKED_BOX * out, const D3DBOX * box, DWORD flags) {
+	port_ww_hint();
 	BYTE * data;
 	DWORD rowPitch, slicePitch, format;
 	FindLevel(t, Level, &data, &rowPitch, &slicePitch, &format);
