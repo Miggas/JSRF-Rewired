@@ -1500,3 +1500,20 @@ a time, each checked against the old output:
   gone: `RECOMP_GL_EAGER_READBACK` (every target on leaving it), `RECOMP_GL_TEX_READBACK` (no GPU copy
   for textures) and `RECOMP_GL_PRESENT_GUEST` / `RECOMP_FB_DUMP_FLIPS` (the frame through guest
   memory). Reshape, eviction and a texture the GPU copy can't stand for still read back (none seen).
+- (2026-12-18) p216's run: as before; the one `lock` read-back was graffiti select's preview target
+  (81C56900), locked by the game to load the garage's textures over it (p215 counted it as dropped).
+  176 textures from targets, all on the GPU. 6.2 done.
+- (2026-12-18) 6.3, vertex programs. Until now every program draw packed the program out of an image
+  of the GPU's program memory (136 slots, as SetVertexShader loaded it), hashed it and compared it
+  with a cache of 256 in `host/d3d_vertex.c`, and the renderer hashed and compared it twice more
+  (`render_prepare_vsh`, `render_draw_raw`'s `vsh_find`). p217: a program is packed once, when
+  Direct3D creates the shader (`PortD3D::TranslateProgram`, `src/D3D/d3d_shader.cpp`; the three
+  passthrough programs at their first use, `d3d_pixel.cpp`), and handed to the renderer, which keeps
+  it under a handle (`render_vsh_new` / `render_vsh_free`, `render/render.c`, a spin lock for loading
+  threads). A draw names its program by handle (`NativeDraw.vsh`, `RdVs.vsh`, the vertex view's
+  `vsh`, `vsh_length`, `vsh_inputs`); the renderer keeps, per handle and variant (usual, exact), the
+  GL program last built for it and the build's serial, so a draw finds its program without hashing
+  (only the first draw, or one after its slot went to another program, calls `vsh_find`). Gone: the
+  program memory image (`s_programSlots`, `program_start`), the host's program cache. The GL
+  translation is still made at the first draw (the shader cache on disk and the background builds
+  are keyed by content, as before).

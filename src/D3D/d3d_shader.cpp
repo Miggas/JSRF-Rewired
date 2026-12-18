@@ -33,7 +33,6 @@ const DWORD VS_HASDIFFUSE = 0x400, VS_HASSPECULAR = 0x800, VS_HASBACKDIFFUSE = 0
 const DWORD SAT_DISABLED = 2, SAT_FLOAT = 2, SAT_UB_D3D = 0;
 enum { SLOT_POSITION, SLOT_WEIGHT, SLOT_NORMAL, SLOT_DIFFUSE, SLOT_SPECULAR, SLOT_FOG, SLOT_POINTSIZE,
        SLOT_BACKDIFFUSE, SLOT_BACKSPECULAR, SLOT_TEXTURE0 };
-const DWORD PROGRAM_SLOTS = 136;
 const DWORD TYPE_ORDINARY = 0x2078, TYPE_STATE = 0x7378;   // a program's first word: its kind
 const DWORD CM_NORESERVED = 0x10;                          // SetShaderConstantMode
 
@@ -47,13 +46,13 @@ struct Shader {
 	Slot     slot[16];
 	DWORD    instructions;        // the program's, 4 dwords each
 	DWORD    constantWords;       // the declaration's constants: address, count of 4, the floats
+	int      vsh;                 // the renderer's handle for the program (0 none)
+	DWORD    packed, inputs;      // its length as the renderer runs it, the inputs it reads
 	DWORD    data[1];             // the program, then the constants
 };
 
 Shader   s_fvf;                       // the shader an FVF code makes (one at a time, as Direct3D)
 Shader * s_shader = &s_fvf;
-DWORD    s_programSlots[PROGRAM_SLOTS][4];
-DWORD    s_programStart;
 BYTE     s_mapping[32];               // input i reads slot s_mapping[i] (fixed function, then programs)
 PortD3DStream s_stream[16];
 DWORD    s_indexBase;
@@ -207,6 +206,20 @@ DWORD DeclaredConstants(const DWORD * t, DWORD * out) {
 	return words;
 }
 
+} // namespace
+
+int PortD3D::TranslateProgram(const DWORD (*w)[4], DWORD n, DWORD * packed, DWORD * inputs) {
+	static uint32_t image[136][4], out[136][4];   // the size of the GPU's program memory
+	memset(image, 0, sizeof image);
+	memcpy(image, w, (n < 136 ? n : 136) * 16);
+	int m = vsh_pack_program((const uint32_t (*)[4])image, 0, out);
+	*packed = m > 0 ? (DWORD)m : 0;
+	*inputs = vsh_program_inputs((const uint32_t (*)[4])image, 0);
+	return m > 0 ? render_vsh_new((const uint32_t (*)[4])out, m) : 0;
+}
+
+namespace {
+
 Shader * FromHandle(DWORD h) { return (Shader *)(size_t)(h - 1); }
 
 } // namespace
@@ -230,6 +243,7 @@ extern "C" HRESULT WINAPI D3DDevice_CreateVertexShader(const DWORD * pDeclaratio
 		if (kind == TYPE_STATE) s->flags |= VS_STATE;
 		s->instructions = instructions;
 		memcpy(s->data, pFunction + 1, instructions * 16);
+		s->vsh = TranslateProgram((const DWORD (*)[4])s->data, instructions, &s->packed, &s->inputs);
 	}
 	if (constantWords) DeclaredConstants(pDeclaration, s->data + instructions * 4);
 	s->constantWords = constantWords;
@@ -241,6 +255,7 @@ extern "C" void WINAPI D3DDevice_DeleteVertexShader(DWORD Handle) {
 	Shader * s = FromHandle(Handle);
 	if (--s->refCount == 0) {
 		if (s_shader == s) s_shader = &s_fvf;
+		render_vsh_free(s->vsh);
 		LocalFree(s);
 	}
 }
@@ -254,11 +269,8 @@ extern "C" void WINAPI D3DDevice_SetVertexShader(DWORD Handle) {
 		FromFvf(s, Handle);
 	}
 	s_shader = s;
-	s_programStart = 0;
 	if (s->flags & VS_PROGRAM) {
-		// the program goes to the GPU's program memory at 0, the declaration's constants with it
-		DWORD n = s->instructions < PROGRAM_SLOTS ? s->instructions : PROGRAM_SLOTS;
-		memcpy(s_programSlots, s->data, n * 16);
+		// the program was translated when created; the declaration's constants are loaded now
 		for (DWORD w = 0; w < s->constantWords;) {
 			const DWORD * c = s->data + s->instructions * 4 + w;
 			SetConstants(c[0], c + 2, c[1]);
@@ -357,7 +369,6 @@ void ShaderReset() {
 	port_d3d_constants_write(0, s_const, 192 * 4);
 	FromFvf(&s_fvf, 0x002);
 	s_shader = &s_fvf;
-	s_programStart = 0;
 	Attribute(SLOT_DIFFUSE, 1, 1, 1, 1);
 	Attribute(SLOT_SPECULAR, 0, 0, 0, 0);
 	Attribute(SLOT_BACKDIFFUSE, 1, 1, 1, 1);
@@ -387,8 +398,9 @@ extern "C" void __cdecl port_d3d_vertex_view(PortD3DVertexView * v) {
 	memcpy(v->mapping, s_mapping, sizeof v->mapping);
 	memcpy(v->stream, s_stream, sizeof v->stream);
 	v->index_base = s_indexBase;
-	v->program = (const uint32_t (*)[4])s_programSlots;
-	v->program_start = s_programStart;
+	v->vsh = s->vsh;
+	v->vsh_length = s->packed;
+	v->vsh_inputs = s->inputs;
 
 	// the viewport, in the screen's pixels: its offset (fixed function too) and scale (programs)
 	float ox = (float)d.viewport.X * d.superSampleX + s_screenOffsetX;

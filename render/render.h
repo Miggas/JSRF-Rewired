@@ -111,6 +111,7 @@ typedef struct {
     const uint32_t (*prog)[4];
     int      nins;
     uint32_t prog_gen;
+    int      vsh;                    /* its handle (render_vsh_new), 0 none: found by content */
     /* both: the constants (FF reads c[59], the viewport offset) */
     const float *consts;
     uint32_t const_gen;
@@ -188,6 +189,12 @@ uint32_t render_present(uint32_t surf_va);
 
 /* Frame boundary: per-frame texture validation restarts. */
 void render_end_frame(void);
+/* Step 6.3: a vertex program, packed (vertex_program.h), handed over once when Direct3D creates it:
+ * its handle (> 0; 0 when out of room), translated when first drawn. Freed when the shader is. */
+int  render_vsh_new(const uint32_t (*prog)[4], int n);
+void render_vsh_free(int h);
+const uint32_t (*render_vsh_words(int h, int *n))[4];
+int  render_prepare_vsh_handle(int h, int exact);
 void render_cpu_access(uint32_t va, uint32_t bytes);   /* a lock: drawn pixels there read back */
 void render_idle(uint32_t draws);   /* v241: shaders built ahead on light frames */
 

@@ -9,76 +9,31 @@
 
 enum { RS_FOGTABLEMODE = 83, RS_FOGSTART, RS_FOGEND, RS_FOGDENSITY };
 
-/* The programs, packed as the renderer takes them, by content: a draw names its entry. The game
-   uses a few dozen; an entry is only ever replaced by a program not seen before. */
-#define PROGS 256
-typedef struct { uint32_t hash, n, gen; uint32_t w[VSH_SLOTS][4]; } Prog;
-static Prog *g_progs;
-static uint32_t g_prog_next, g_prog_gen;
-
 int d3dn_vertex_init(void)
 {
-    g_progs = (Prog *)calloc(PROGS, sizeof(Prog));
-    return g_progs != NULL;
-}
-
-static uint32_t hash_words(const uint32_t *w, size_t n)
-{
-    uint32_t h = 2166136261u;
-    while (n--) h = (h ^ *w++) * 16777619u;
-    return h;
-}
-
-/* The program at slot `start` of a program image, packed, into the cache; its entry */
-static uint16_t program_entry(const uint32_t (*slots)[4], uint32_t start, NativeDraw *d)
-{
-    static uint32_t pk[VSH_SLOTS][4];
-    uint32_t i;
-    int n = vsh_pack_program(slots, start, pk);
-    d->nins = (uint32_t)(n > 0 ? n : 0);
-    d->prog_hash = hash_words(&pk[0][0], d->nins * 4);
-    d->need = vsh_program_inputs(slots, start);
-    if (n <= 0)
-        return 0xFFFF;
-    for (i = 0; i < PROGS; i++)
-        if (g_progs[i].n == (uint32_t)n && g_progs[i].hash == d->prog_hash
-                && !memcmp(g_progs[i].w, pk, (size_t)n * 16))
-            return (uint16_t)i;
-    i = g_prog_next++ % PROGS;
-    g_progs[i].n = 0;                        /* not a match while it is being filled */
-    memcpy(g_progs[i].w, pk, (size_t)n * 16);
-    g_progs[i].hash = d->prog_hash;
-    g_progs[i].gen = 0x40000000u + ++g_prog_gen;
-    g_progs[i].n = (uint32_t)n;
-    return (uint16_t)i;
+    return 1;
 }
 
 /* The passthrough program (XYZRHW vertices: positions already on the screen), the port's own for
    the fog in use (src/D3D/d3d_pixel.cpp); taken by a draw after its state */
 void d3dn_passthrough(NativeDraw *d)
 {
-    uint32_t n = 0;
-    const uint32_t (*own)[4];
-    static uint32_t prog[VSH_SLOTS][4];
-    if (d->mode != 3 || (own = port_d3d_passthrough(&n)) == NULL || !n)
+    uint32_t n = 0, need = 0;
+    int h;
+    if (d->mode != 3 || !(h = port_d3d_passthrough(&n, &need)))
         return;
-    memcpy(prog, own, n * 16);
-    memset(prog[n], 0, 16);        /* no instruction past the last: the end */
-    d->prog = program_entry((const uint32_t (*)[4])prog, 0, d);
+    d->vsh = h;
+    d->nins = n;
+    d->need = need;
 }
 
-/* The draw's program as the renderer takes it, and its generation; NULL when the entry has been
-   taken by another program since */
+/* The draw's program as the renderer takes it (packed when Direct3D created it, step 6.3); its
+   handle is the generation, as a handle names one program until the shader is deleted */
 const uint32_t (*d3dn_program(const NativeDraw *d, uint32_t *gen))[4]
 {
-    const Prog *p;
-    if (d->prog == 0xFFFF)
-        return NULL;
-    p = &g_progs[d->prog];
-    if (p->hash != d->prog_hash || p->n != d->nins || !p->n)
-        return NULL;
-    if (gen) *gen = p->gen;
-    return (const uint32_t (*)[4])p->w;
+    int n = 0;
+    if (gen) *gen = (uint32_t)d->vsh;
+    return d->vsh ? render_vsh_words(d->vsh, &n) : NULL;
 }
 
 /* The inputs fixed function reads: position, the colours, fog and texture coordinates, the
@@ -104,11 +59,14 @@ void d3dn_vertex(NativeDraw *d)
     uint32_t flags = have ? v->flags : 0, i, kind = d->kind;
 
     d->mode = (flags & VSHF_PROGRAM) ? RD_VS_PROGRAM : (flags & VSHF_PASSTHROUGH) ? 3 : RD_VS_FF;
-    d->prog = 0xFFFF;
+    d->vsh = 0;
     d->nins = d->need = 0;
     d->cxt_write = (flags & VSHF_WRITE) != 0;
-    if (d->mode == RD_VS_PROGRAM)
-        d->prog = program_entry(v->program, v->program_start, d);
+    if (d->mode == RD_VS_PROGRAM) {
+        d->vsh = v->vsh;
+        d->nins = v->vsh_length;
+        d->need = v->vsh_inputs;
+    }
     else if (d->mode == RD_VS_FF)
         port_ff_build(&d->ff, flags, have ? v->dimensionality : 0);   /* src/D3D/d3d_ff.cpp */
 

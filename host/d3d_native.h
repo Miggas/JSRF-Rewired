@@ -66,8 +66,8 @@ typedef struct {
     /* the vertex side (d3d_vertex.c) */
     uint8_t  mode;                   /* RD_VS_FF, RD_VS_PROGRAM, or 3: the passthrough program */
     uint8_t  layout;                 /* 0 none, 1 type, size and offset (UP), 2 also stride and address */
-    uint16_t prog;                   /* the program cache's entry, 0xFFFF none */
-    uint32_t prog_hash, nins, need;  /* the program, its length, the inputs the draw reads */
+    int      vsh;                    /* the program's renderer handle (render_vsh_new), 0 none */
+    uint32_t nins, need;             /* its packed length, the inputs the draw reads */
     uint32_t fmt[16], off[16], has_off;
     int32_t  fog_enable;
     uint32_t fog_mode;

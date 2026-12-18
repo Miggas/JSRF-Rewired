@@ -80,6 +80,8 @@ void Encode(DWORD * w, DWORD mac, DWORD ilu, Src a, Src b, Src c, DWORD temp, DW
 enum { FOG_SPECULAR, FOG_Z, FOG_W };
 DWORD s_passthrough[3][14][4];
 DWORD s_passthroughCount[3];
+int   s_passthroughVsh[3];                  // the renderer's handles, made at first use
+DWORD s_passthroughLength[3], s_passthroughInputs[3];
 
 void BuildPassthrough(int fog) {
 	DWORD (*p)[4] = s_passthrough[fog];
@@ -223,11 +225,15 @@ extern "C" void __cdecl port_d3d_pixel_view(PortD3DView * v) {
 }
 
 // The passthrough program for the next draw, by the fog in use
-extern "C" const uint32_t (*__cdecl port_d3d_passthrough(uint32_t * count))[4] {
+extern "C" int __cdecl port_d3d_passthrough(uint32_t * length, uint32_t * inputs) {
 	const D3DMATRIX & p = g_device.transform[D3DTS_PROJECTION];
 	int fog = FOG_W;
 	if (D3D__RenderState[D3DRS_FOGTABLEMODE] == 0) fog = FOG_SPECULAR;
 	else if (p._14 == 0.0f && p._24 == 0.0f && p._34 == 0.0f && p._44 == 1.0f) fog = FOG_Z;   // orthographic
-	*count = s_passthroughCount[fog];
-	return (const uint32_t (*)[4])s_passthrough[fog];
+	if (!s_passthroughVsh[fog] && s_passthroughCount[fog])
+		s_passthroughVsh[fog] = TranslateProgram((const DWORD (*)[4])s_passthrough[fog], s_passthroughCount[fog],
+		                                         &s_passthroughLength[fog], &s_passthroughInputs[fog]);
+	*length = s_passthroughLength[fog];
+	*inputs = s_passthroughInputs[fog];
+	return s_passthroughVsh[fog];
 }

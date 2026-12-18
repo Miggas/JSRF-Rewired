@@ -171,7 +171,6 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
 {
     static RdState st;
     static RdVsState vs;
-    const uint32_t (*prog)[4] = NULL;
     const float (*aval)[4];
     const uint8_t *gm = (const uint8_t *)xbox_GetMemoryOffset(), *base = d->data ? d->data : gm;
     uint32_t need, present = 0, aever, a, i, k = 0, lo = 0xFFFFFFFFu, hi = 0, used, m, ns = 0, nk = 0;
@@ -199,7 +198,7 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     if (d->mode == RD_VS_PROGRAM || d->mode == 3) {
         if (d->cxt_write)
             return D3DN_CXT_WRITE;           /* runs on the CPU */
-        if (!(prog = d3dn_program(d, NULL)) || !render_prepare_vsh(prog, (int)d->nins, d->st.bg_far == 2))
+        if (!d->vsh || !render_prepare_vsh_handle(d->vsh, d->st.bg_far == 2))
             return D3DN_PROGRAM;
         need = d->need;
     } else if (d->mode == RD_VS_FF) {
@@ -303,6 +302,7 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     vs.fog_param[1] = d->fog_param[1];
     if (d->mode != RD_VS_FF) {
         vs.prog = d3dn_program(d, &vs.prog_gen);
+        vs.vsh = d->vsh;
         vs.nins = (int)d->nins;
         vs.exact = d->st.bg_far == 2;        /* a menu screen: rounded as the console does (render.c) */
     } else

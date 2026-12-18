@@ -109,6 +109,7 @@ typedef struct GlProg {
     uint32_t key_hash, key_n;
     uint32_t (*key)[4];
     int exact;            /* built with each instruction rounded once (gen_vsh) */
+    uint32_t serial;      /* step 6.3: which program this slot holds (render_vsh_new's handles) */
     uint32_t used;
     /* v103: the vertex source, and the twin linked with the fragment shader
      * that leaves depth to GL (early depth test), built when first needed */
@@ -1509,6 +1510,8 @@ static void vsh_wait_drop(int i)
     s_vsh_wait[i] = s_vsh_wait[--s_vsh_nwait];
 }
 
+static uint32_t s_vsh_serial;
+
 static GlProg *vsh_find(const uint32_t (*prog)[4], int n, int build, int exact)
 {
     uint32_t h = vsh_hash(prog, n);
@@ -1600,6 +1603,7 @@ static GlProg *vsh_find(const uint32_t (*prog)[4], int n, int build, int exact)
         p->key_hash = h;
         p->key_n = (uint32_t)n;
         p->exact = exact;
+        p->serial = ++s_vsh_serial;
         p->used = ++s_prog_clock;
         get_locs(p);
         p->vsrc = src; p->vsrc_owned = 1;      /* kept for the twin */
@@ -2154,6 +2158,98 @@ int render_prepare_vsh(const uint32_t (*prog)[4], int n, int exact)
     if (s_state != 1 || !s_gpu_vs || n <= 0 || !prog)
         return 0;
     return vsh_find(prog, n, 1, exact) != NULL;
+}
+
+/* Step 6.3: the programs Direct3D created, by handle. A draw names its program by handle, so the
+ * program it runs is looked up in O(1): the GL program each variant (usual, exact) was last built
+ * into, still valid while that slot holds the same build (serial). Only the first draw, or one after
+ * the slot was given to another program, goes to vsh_find. */
+typedef struct {
+    uint32_t (*w)[4];
+    int      n;
+    GlProg  *p[2];
+    uint32_t ser[2];
+} VshObj;
+#define RD_VSH_OBJS 1024
+static VshObj s_vobj[RD_VSH_OBJS];
+static int s_vobj_free[RD_VSH_OBJS], s_vobj_nfree = -1;
+static SDL_SpinLock s_vobj_lock;            /* shaders may be made on a loading thread */
+
+static void vobj_init(void)                 /* handle 0 is "none" */
+{
+    int h;
+    for (h = RD_VSH_OBJS - 1; h > 0; h--)
+        s_vobj_free[RD_VSH_OBJS - 1 - h] = h;
+    s_vobj_nfree = RD_VSH_OBJS - 1;
+}
+
+int render_vsh_new(const uint32_t (*prog)[4], int n)
+{
+    VshObj *o;
+    int h;
+    uint32_t (*w)[4];
+    if (n <= 0 || n > VSH_SLOTS || !(w = (uint32_t (*)[4])malloc((size_t)n * 16)))
+        return 0;
+    memcpy(w, prog, (size_t)n * 16);
+    SDL_AtomicLock(&s_vobj_lock);
+    if (s_vobj_nfree < 0)
+        vobj_init();
+    if (!s_vobj_nfree) {
+        SDL_AtomicUnlock(&s_vobj_lock);
+        free(w);
+        return 0;
+    }
+    h = s_vobj_free[--s_vobj_nfree];
+    o = &s_vobj[h];
+    o->n = n;
+    o->p[0] = o->p[1] = NULL;
+    o->w = w;
+    SDL_AtomicUnlock(&s_vobj_lock);
+    return h;
+}
+
+void render_vsh_free(int h)
+{
+    uint32_t (*w)[4];
+    if (h <= 0 || h >= RD_VSH_OBJS || !s_vobj[h].w)
+        return;
+    SDL_AtomicLock(&s_vobj_lock);
+    w = s_vobj[h].w;
+    memset(&s_vobj[h], 0, sizeof s_vobj[h]);
+    s_vobj_free[s_vobj_nfree++] = h;
+    SDL_AtomicUnlock(&s_vobj_lock);
+    free(w);
+}
+
+const uint32_t (*render_vsh_words(int h, int *n))[4]
+{
+    if (h <= 0 || h >= RD_VSH_OBJS || !s_vobj[h].w)
+        return NULL;
+    *n = s_vobj[h].n;
+    return (const uint32_t (*)[4])s_vobj[h].w;
+}
+
+static GlProg *vsh_of(int h, int exact)
+{
+    VshObj *o = &s_vobj[h];
+    GlProg *p;
+    int e = exact && exact_ok();
+    p = o->p[e];
+    if (p && p->id && p->serial == o->ser[e]) {
+        p->used = ++s_prog_clock;
+        return p;
+    }
+    p = vsh_find((const uint32_t (*)[4])o->w, o->n, 1, e);
+    o->p[e] = p;
+    o->ser[e] = p ? p->serial : 0;
+    return p;
+}
+
+int render_prepare_vsh_handle(int h, int exact)
+{
+    if (s_state != 1 || !s_gpu_vs || h <= 0 || h >= RD_VSH_OBJS || !s_vobj[h].w)
+        return 0;
+    return vsh_of(h, exact) != NULL;
 }
 
 typedef RdVertex GlVert;
@@ -6046,7 +6142,8 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
     {
         GlProg *pr;
         if (vs->mode == RD_VS_PROGRAM) {
-            pr = vsh_find(vs->prog, vs->nins, 1, vs->exact);
+            pr = vs->vsh > 0 && vs->vsh < RD_VSH_OBJS && s_vobj[vs->vsh].w
+                 ? vsh_of(vs->vsh, vs->exact) : vsh_find(vs->prog, vs->nins, 1, vs->exact);
         } else {
             int key = vs->ff.lighting ? 1 : 0, i, c;
             for (i = 0; i < 4; i++)

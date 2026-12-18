@@ -35,8 +35,8 @@ typedef struct PortD3DVertexView {
     uint8_t  mapping[32];              /* input i reads slot mapping[i] (fixed function, programs) */
     PortD3DStream stream[16];
     uint32_t index_base;
-    const uint32_t (*program)[4];      /* the GPU's program memory, 136 instructions */
-    uint32_t program_start;
+    int      vsh;                      /* the program's renderer handle (render_vsh_new), 0 none */
+    uint32_t vsh_length, vsh_inputs;   /* its packed length, the inputs (v0..v15) it reads */
     const float (*constants)[4];       /* 192 constants, then the 16 attributes' values */
 } PortD3DVertexView;
 
@@ -46,8 +46,9 @@ extern "C" {
 void __cdecl port_d3d_view(PortD3DView *v);               /* src/D3D/d3d_texture.cpp */
 void __cdecl port_d3d_vertex_view(PortD3DVertexView *v);  /* src/D3D/d3d_shader.cpp */
 void __cdecl port_d3d_pixel_view(PortD3DView *v);         /* src/D3D/d3d_pixel.cpp (in port_d3d_view) */
-/* the passthrough program for the next draw, by the fog in use: count instructions */
-const uint32_t (*__cdecl port_d3d_passthrough(uint32_t *count))[4];
+/* the passthrough program for the next draw, by the fog in use: its renderer handle, packed length
+   and inputs */
+int __cdecl port_d3d_passthrough(uint32_t *length, uint32_t *inputs);
 #ifdef __cplusplus
 }
 #endif

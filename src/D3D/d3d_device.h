@@ -16,8 +16,22 @@
 #ifndef PORT_D3D_DEVICE_H
 #define PORT_D3D_DEVICE_H
 #include <xtl.h>
+#include <stdint.h>
+
+// The renderer's side of a vertex program (render/vertex_program.c, render/render.c): packed and
+// handed over once, when Direct3D creates the shader (step 6.3)
+extern "C" {
+int  __cdecl vsh_pack_program(const uint32_t (*prog)[4], uint32_t start, uint32_t out[136][4]);
+uint32_t __cdecl vsh_program_inputs(const uint32_t (*prog)[4], uint32_t start);
+int  __cdecl render_vsh_new(const uint32_t (*prog)[4], int n);
+void __cdecl render_vsh_free(int h);
+}
 
 namespace PortD3D {
+
+// A program in the GPU's encoding (n instructions, the last marked so) given to the renderer: its
+// handle (0 none), its packed length and the inputs it reads (d3d_shader.cpp)
+int TranslateProgram(const DWORD (*w)[4], DWORD n, DWORD * packed, DWORD * inputs);
 
 struct Light {
 	D3DLIGHT8 light;
