@@ -188,6 +188,7 @@ uint32_t render_present(uint32_t surf_va);
 
 /* Frame boundary: per-frame texture validation restarts. */
 void render_end_frame(void);
+void render_cpu_access(uint32_t va, uint32_t bytes);   /* a lock: drawn pixels there read back */
 void render_idle(uint32_t draws);   /* v241: shaders built ahead on light frames */
 
 /* v310: a bigger stand-in for a DXT texture, by its contents: when a texture

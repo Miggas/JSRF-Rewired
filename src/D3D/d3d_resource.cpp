@@ -401,10 +401,15 @@ extern "C" void WINAPI D3DTexture_GetLevelDesc(D3DTexture * t, UINT Level, D3DSU
 	Describe(t, Level, d);
 }
 
+// The renderer keeps what it drew on the GPU; a lock is the CPU's way to the pixels, so whatever was
+// drawn over this memory is read back into it first (render/render.c)
+extern "C" void __cdecl render_cpu_access(DWORD va, DWORD bytes);
+
 static void LockLevel(D3DPixelContainer * p, UINT level, D3DLOCKED_RECT * out, const RECT * rect, DWORD flags) {
 	BYTE * data;
 	DWORD rowPitch, slicePitch, format;
 	FindLevel(p, level, &data, &rowPitch, &slicePitch, &format);
+	render_cpu_access((DWORD)(UINT_PTR)data, slicePitch);
 	if (flags & LOCK_TILED) data = (BYTE *)(((size_t)data & ~0xF0000000u) | 0xF0000000u);
 	if (rect != NULL) data += rect->top * rowPitch + rect->left * Bits(FormatOf(p)) / 8;
 	out->Pitch = (INT)rowPitch;
@@ -429,7 +434,7 @@ extern "C" void WINAPI D3DVolumeTexture_LockBox(D3DVolumeTexture * t, UINT Level
 	port_ww_hint();
 	BYTE * data;
 	DWORD rowPitch, slicePitch, format;
-	FindLevel(t, Level, &data, &rowPitch, &slicePitch, &format);
+	FindLevel(t, Level, &data, &rowPitch, &slicePitch, &format);   // never a render target
 	if (flags & LOCK_TILED) data = (BYTE *)(((size_t)data & ~0xF0000000u) | 0xF0000000u);
 	if (box != NULL) data += box->Front * slicePitch + box->Top * rowPitch + box->Left * Bits(FormatOf(t)) / 8;
 	out->RowPitch = (INT)rowPitch;

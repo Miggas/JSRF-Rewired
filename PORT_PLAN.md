@@ -1487,3 +1487,16 @@ a time, each checked against the old output:
   (`[GL] read back (...)`, and the texture and target for the texture cause), and the minute report
   adds a `targets:` line (read back by cause, uploads, GPU copies, the CPU's copy taken or the GPU's
   dropped, frames read). Which of these JSRF meets decides what 6.2 changes.
+- (2026-12-18) p215's run (title, menus, Roboy's garage, graffiti select, a stage with boosting, a
+  cutscene; one minute's report): targets read back 0 times by any cause; 148 textures made from
+  targets, all copied on the GPU; 3 uploads into targets; 1 target dropped because the CPU reused its
+  memory (graffiti select's previews, as known); 2 frames read before the window took them. So JSRF's
+  targets already stay on the GPU. What 6.2 lacked was the one case the plan names: the CPU reading
+  a target it drew, which got stale memory (nothing read the GPU's copy back on a lock).
+- (2026-12-18) p216, 6.2: Direct3D's LockRect (texture and surface levels; volumes are never targets)
+  tells the renderer the range the CPU is about to touch (`render_cpu_access`), and a target drawn
+  there is read back first (the `lock` cause in the `targets:` line). Otherwise a target's pixels
+  never leave the GPU for the game. The old fallbacks that read back or stored into guest memory are
+  gone: `RECOMP_GL_EAGER_READBACK` (every target on leaving it), `RECOMP_GL_TEX_READBACK` (no GPU copy
+  for textures) and `RECOMP_GL_PRESENT_GUEST` / `RECOMP_FB_DUMP_FLIPS` (the frame through guest
+  memory). Reshape, eviction and a texture the GPU copy can't stand for still read back (none seen).

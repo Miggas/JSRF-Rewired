@@ -2608,7 +2608,7 @@ static uint64_t s_n_rb[4], s_n_surf_overwritten;
 int render_surface_counts(char *b, int n)
 {
     return snprintf(b, (size_t)n, "targets: read back %llu (reshape %llu, evict %llu, texture %llu,"
-                    " eager %llu), uploaded %llu, copied to textures %llu, CPU's copy taken %llu,"
+                    " lock %llu), uploaded %llu, copied to textures %llu, CPU's copy taken %llu,"
                     " dropped %llu, frames read %llu",
                     (unsigned long long)(s_n_rb[0] + s_n_rb[1] + s_n_rb[2] + s_n_rb[3]),
                     (unsigned long long)s_n_rb[0], (unsigned long long)s_n_rb[1],
@@ -2740,8 +2740,8 @@ static void surf_store(GlSurf *s, const uint32_t *px);
 
 /* Why a surface was read back into guest memory (host/d3d_native.c's report: step 6.2 keeps
    render targets on the GPU and reads back only where the CPU reads them) */
-enum { RB_RESHAPE, RB_EVICT, RB_TEXTURE, RB_EAGER, RB_WHY };
-static const char *const s_rb_name[RB_WHY] = { "reshape", "evict", "texture", "eager" };
+enum { RB_RESHAPE, RB_EVICT, RB_TEXTURE, RB_LOCK, RB_WHY };
+static const char *const s_rb_name[RB_WHY] = { "reshape", "evict", "texture", "lock" };
 
 static void surf_readback(GlSurf *s, int why)
 {
@@ -2882,16 +2882,8 @@ static GlSurf *bind_surface(const RdState *st)
      * (bind_texture), the presentation at a flip, the software rasteriser,
      * or eviction. JSRF switches to its render targets and back several
      * times a frame, and each switch was a synchronous full-screen
-     * glReadPixels (run 53: 1.3 s of every 10). RECOMP_GL_EAGER_READBACK=1
-     * restores the old behaviour, for a title whose CPU reads a render
-     * target it drew. */
-    {
-        static int eager = -1;
-        if (eager < 0)
-            eager = getenv("RECOMP_GL_EAGER_READBACK") != NULL;
-        if (eager && s_cur && s_cur != s)
-            surf_readback(s_cur, RB_EAGER);
-    }
+     * glReadPixels (run 53: 1.3 s of every 10). The CPU reading a target
+     * it drew locks it first (render_cpu_access). */
     if (s_cur != s)
         surf_cpu_wrote(s);
     s_cur = s;
@@ -2965,18 +2957,9 @@ static struct { GLuint pbo; size_t bytes; GlSurf *surf; uint32_t draws; int win;
  * hash) and having the window convert it back was most of "present", and
  * left the surface clean, so the next texture made from it (JSRF samples its
  * previous frame every frame) was a synchronous glReadPixels. Now the surface
- * stays on the GPU until something on the CPU side needs it.
- * RECOMP_GL_PRESENT_GUEST=1 restores the old path. */
+ * stays on the GPU until something on the CPU side needs it. */
 extern int window_Accepts(uint32_t w, uint32_t h);
 extern int window_PresentPixels(const uint32_t *px, uint32_t w, uint32_t h);
-
-static int present_direct(void)
-{
-    static int v = -1;
-    if (v < 0)
-        v = !getenv("RECOMP_GL_PRESENT_GUEST") && !getenv("RECOMP_FB_DUMP_FLIPS");
-    return v;
-}
 
 /* A surface the GPU owns whose guest copy changed anyway: the title's CPU
  * wrote it (a movie frame, a software clear). The write wins, as it would on
@@ -3205,7 +3188,7 @@ uint32_t render_present(uint32_t surf_va)
             s = &s_surf[i];
     photo_frame(s);                       /* v313 */
     {
-        int win = !sync && s && s->host && s->dirty && present_direct()
+        int win = !sync && s && s->host && s->dirty
                && window_Accepts((uint32_t)SC(s->w), (uint32_t)SC(s->h));
         if (win && surf_cpu_wrote(s))
             win = 0;                      /* guest is current again: show it */
@@ -4192,6 +4175,25 @@ static int surf_overwritten(GlSurf *g)
     return 1;
 }
 
+/* The CPU is about to read or write [va, va + bytes) (a Direct3D lock, src/D3D/d3d_resource.cpp):
+ * a target the GPU drew there and whose memory the CPU hasn't since rewritten is read back first, so
+ * the CPU sees what was drawn and a partial write keeps the rest. The only time a target's pixels
+ * leave the GPU for the game. */
+void render_cpu_access(uint32_t va, uint32_t bytes)
+{
+    int k;
+    if (s_state != 1 || !bytes)
+        return;
+    for (k = 0; k < RD_SURFS; k++) {
+        GlSurf *g = &s_surf[k];
+        if (g->fbo && g->dirty && g->va < va + bytes && va < g->va + (uint32_t)surf_bytes(g)
+                && !surf_overwritten(g)) {
+            present_finish_if(g);
+            surf_readback(g, RB_LOCK);
+        }
+    }
+}
+
 /* Anisotropic filtering, the settings menu's choice (host/settings_menu.cpp): 0 for RECOMP_GL_ANISO;
    each change counted, and every texture set to it again at its next use */
 static volatile int s_aniso_set, s_aniso_gen;
@@ -4277,13 +4279,10 @@ static void bind_texture(int stage, const RdTexture *t)
      * The read-back was a synchronous glReadPixels (CPU waits for the whole
      * queue, GPU then idles), plus a store, a hash, a decode and an upload:
      * run 66 spent 1.1-1.9 s of every 10 there, JSRF sampling its previous
-     * frame. RECOMP_GL_TEX_READBACK=1 restores the read-back. */
+     * frame. */
     {
-        static int no_copy = -1;
         int k, n = 0;
         GlSurf *only = NULL;
-        if (no_copy < 0)
-            no_copy = getenv("RECOMP_GL_TEX_READBACK") != NULL;
         for (k = 0; k < RD_SURFS; k++) {
             GlSurf *g = &s_surf[k];
             if (g->fbo && g->dirty && g->va < t->offset + t->bytes
@@ -4293,7 +4292,7 @@ static void bind_texture(int stage, const RdTexture *t)
                 only = g;
             }
         }
-        if (n == 1 && !no_copy && tex_from_surface_ok(only, t)) {
+        if (n == 1 && tex_from_surface_ok(only, t)) {
             if (!e->from_gpu || e->src_fbo != only->fbo || e->src_draws != only->draws)
                 tex_copy_from_surface(e, t, only);
             gpu_now = 1;
