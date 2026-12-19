@@ -169,6 +169,7 @@ static void vs_ff(const PortFF *ff, RdVsState *vs)
 
 int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tris)
 {
+    uint64_t t0 = d3dn_ticks();
     static RdState st;
     static RdVsState vs;
     const float (*aval)[4];
@@ -288,7 +289,6 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
 
     /* the state */
     st = d->st;
-    st.surf_host = (uint8_t *)gm + st.surf_va;
     st.zdirect_off = 0;
     st.screen_space = d->mode == 3;          /* positions already on the screen: drawn flat */
     memset(&vs, 0, sizeof vs);
@@ -307,7 +307,12 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
         vs.exact = d->st.bg_far == 2;        /* a menu screen: rounded as the console does (render.c) */
     } else
         vs_ff(&d->ff, &vs);
-    render_draw_raw(&st, &vs, slots, k, g_tri, m);
+    {
+        uint64_t t = d3dn_ticks();
+        d3dn_time[D3DN_T_DATA] += t - t0;
+        render_draw_raw(&st, &vs, slots, k, g_tri, m);
+        d3dn_time[D3DN_T_RENDER] += d3dn_ticks() - t;
+    }
     *tris = m / 3;
     return D3DN_DRAWN;
 }

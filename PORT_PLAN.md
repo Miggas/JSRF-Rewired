@@ -1544,3 +1544,22 @@ a time, each checked against the old output:
   (`lensflare_on`, `RECOMP_NO_SUN`); the sun diagnostic's marks (`render/marks.h`); `ws_squeeze_k`
   and photo mode's unsqueeze (a photo is the frame as drawn). 391 lines out. The shaders' sources
   changed, so the first run compiles them all again. Checked with glslangValidator.
+- (2026-12-19) p218's run: the shaders' new sources built before the start (108 in 4.2 s), all as
+  before. 6.4 (1) done.
+- (2026-12-19) 6.4 re-scoped after reading what (2)-(4) would change. (2) and (3), targets and
+  textures as handles: on the Xbox a resource is its memory. The game makes texture headers over a
+  surface's memory (graffiti select's previews, the boost effect's frame copy, the "copied to
+  textures" count), and only the address ties the texture to the target it shows; a handle would be
+  the address renamed. So addresses stay the identity of targets and textures, as in the console's
+  Direct3D, and what was emulation in the description goes: the surface's host pointer (`surf_host`,
+  derived by the renderer from the address as textures already are). (4), blend, depth, stencil and
+  cull in the renderer's own enums: they reach it as GL values because the Xbox's Direct3D values
+  are GL's, a fixed vocabulary the Vulkan backend maps with a table; renaming gains nothing. Dropped.
+  (5), state built on change: the game's code also writes `D3D__RenderState` and `D3D__TextureState`
+  itself (the XDK's inline setters compiled into `MUSASHI/DeviceSetup.cpp`, `MGameGL.cpp`), so it
+  needs those writes routed through the port first. Measured before deciding.
+- (2026-12-19) p219: `surf_host` out of `RdState`. The minute report adds a `draw time:` line: the
+  game thread's time in the drawing path since the last report and per draw, split into building
+  the state (`d3dn_state`), the vertex layout (`d3dn_vertex`), gathering data and constants
+  (`d3dn_draw` up to the renderer) and the renderer's call (`render_draw_raw`), timed with the
+  performance counter.

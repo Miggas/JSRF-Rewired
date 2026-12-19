@@ -110,4 +110,10 @@ int  d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *t
 int  d3dn_on(void);                                 /* set up on first use; 0: out of memory */
 void d3dn_present(uint32_t surf_va, uint32_t pitch, uint32_t draws);   /* d3d_present.c */
 
+/* Where a draw's time goes on the game's thread, in performance-counter ticks (the minute report):
+   building its state, its vertex layout, gathering its data and constants, the renderer's call */
+enum { D3DN_T_STATE, D3DN_T_LAYOUT, D3DN_T_DATA, D3DN_T_RENDER, D3DN_T_N };
+extern uint64_t d3dn_time[D3DN_T_N];
+uint64_t d3dn_ticks(void);
+
 #endif

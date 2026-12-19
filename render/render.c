@@ -2558,6 +2558,7 @@ static uint64_t hash_bytes_old(const uint8_t *p, size_t n)
  * answers without reading them when it can; otherwise the range is re-marked
  * (protected) and hashed as before, so the next check can be answered by the
  * watch. */
+extern ptrdiff_t xbox_GetMemoryOffset(void);   /* guest memory (render/host.h) */
 static uint64_t s_n_wskip, s_n_whash;
 /* checks answered by the write-watch, and those hashed (host/d3d_native.c's report) */
 void render_watch_counts(uint64_t *skipped, uint64_t *hashed)
@@ -2825,7 +2826,7 @@ static GlSurf *surf_get(const RdState *st)
         s->wm.ok = 0;
         s->dirty = 0;
     }
-    s->host = st->surf_host;
+    s->host = (uint8_t *)xbox_GetMemoryOffset() + s->va;
     s->used = ++s_use_clock;
     return s;
 }
@@ -4012,7 +4013,6 @@ static uint64_t tex_hash(const RdTexture *t, const uint8_t *mem)
     return h;
 }
 
-extern ptrdiff_t xbox_GetMemoryOffset(void);
 
 static GLenum gl_wrap(uint32_t mode)
 {

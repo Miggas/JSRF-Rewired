@@ -38,11 +38,10 @@ typedef struct {
 } RdTexture;
 
 typedef struct {
-    /* Colour surface: guest VA, its host pointer, pitch, bytes a pixel (2/4),
-     * and the size of the GL framebuffer to keep for it. host may be NULL
-     * when the address must not be written (the executor refused it). */
+    /* Colour surface: its address (the memory is the surface, as on the Xbox: a
+     * texture made over it shows it), pitch, bytes a pixel (2/4), and the size
+     * of the GL framebuffer to keep for it */
     uint32_t surf_va;
-    uint8_t *surf_host;
     uint32_t pitch, bpp, width, height;
     int      surf_has_alpha;   /* A8R8G8B8 target: destination alpha stored */
     uint32_t clip_x, clip_y, clip_w, clip_h;

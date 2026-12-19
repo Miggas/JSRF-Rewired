@@ -168,6 +168,15 @@ void render_watch_counts(uint64_t *skipped, uint64_t *hashed);   /* render/rende
 int render_surface_counts(char *b, int n);
 
 /* The counts, once a minute of frames: closing the window ends the process without atexit */
+uint64_t d3dn_time[D3DN_T_N];
+
+uint64_t d3dn_ticks(void)
+{
+    LARGE_INTEGER c;
+    QueryPerformanceCounter(&c);
+    return (uint64_t)c.QuadPart;
+}
+
 static void report(void)
 {
     char b[512];
@@ -190,6 +199,24 @@ static void report(void)
         char t[320];
         render_surface_counts(t, sizeof t);
         port_log("%s\n", t);
+    }
+    {
+        /* the game thread's time in the drawing path since the last report */
+        static uint64_t last[D3DN_T_N], last_draws;
+        LARGE_INTEGER f;
+        double ms[D3DN_T_N], all = 0.0;
+        uint64_t nd = g_draws - last_draws;
+        int i;
+        QueryPerformanceFrequency(&f);
+        for (i = 0; i < D3DN_T_N; i++) {
+            ms[i] = (double)(d3dn_time[i] - last[i]) * 1000.0 / (double)f.QuadPart;
+            all += ms[i];
+            last[i] = d3dn_time[i];
+        }
+        last_draws = g_draws;
+        port_log("draw time: %.0f ms for %llu draws (%.2f us each): state %.0f, layout %.0f,"
+                 " data %.0f, renderer %.0f\n", all, (unsigned long long)nd,
+                 nd ? all * 1000.0 / (double)nd : 0.0, ms[0], ms[1], ms[2], ms[3]);
     }
 }
 
@@ -231,8 +258,14 @@ static NativeDraw *record(uint32_t kind, uint32_t prim, uint32_t count, uint32_t
     d->kind = kind;
     d->data = NULL;
     d->index = NULL;
-    d->ok = d3dn_state(&d->st, &d->has_ps);
-    d3dn_vertex(d);
+    {
+        uint64_t t0 = d3dn_ticks(), t1;
+        d->ok = d3dn_state(&d->st, &d->has_ps);
+        t1 = d3dn_ticks();
+        d3dn_vertex(d);
+        d3dn_time[D3DN_T_STATE] += t1 - t0;
+        d3dn_time[D3DN_T_LAYOUT] += d3dn_ticks() - t1;
+    }
     d->prim = prim;
     d->count = count;
     d->first = start;
@@ -393,7 +426,6 @@ uint32_t __cdecl port_native_clear(void *dev, uint32_t flags, uint32_t color, ui
         argb = 0xFF000000u | (((r << 3) | (r >> 2)) << 16) | (((g << 2) | (g >> 4)) << 8)
              | ((b << 3) | (b >> 2));
     }
-    st.surf_host = (uint8_t *)xbox_GetMemoryOffset() + st.surf_va;
     render_clear_rect(&st, flags, argb, st.zmax == 65535.0f ? (float)(zs & 0xFFFF) : (float)(zs >> 8),
                        zs & 0xFF, (int)(rh & 0xFFFF), (int)(rh >> 16), (int)(rv & 0xFFFF), (int)(rv >> 16));
     if (g_log_left)
