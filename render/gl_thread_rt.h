@@ -64,6 +64,8 @@ static SDL_atomic_t s_gt_fdone;                /* frames the GL thread has finis
 static uint32_t s_gt_frec;                     /* frames queued */
 static int s_gt_lag = 0;   /* v173: 0 (runs 172b on the Deck: as smooth as 1, ~6 ms from finished to shown against ~24) */
 static uint64_t s_gt_n_sync, s_gt_n_pwait, s_gt_n_cmds;  /* [PERF] */
+static uint64_t s_gt_idle_tsc, s_gt_tsc_ms;                /* the GL thread's idle time; ticks a ms */
+static uint64_t s_gt_start_tsc;                            /* when it started */
 static uint64_t s_gt_spin_tsc = 10000;   /* v179: idle spin, rdtsc ticks (set in gt_start) */
 
 static void gt_replay(uint32_t id, uint8_t *p);

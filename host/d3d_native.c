@@ -167,6 +167,7 @@ void xbox_gw_stats(uint64_t *f, uint64_t *p, uint64_t *m);
 void render_watch_counts(uint64_t *skipped, uint64_t *hashed);   /* render/render.c */
 int render_surface_counts(char *b, int n);
 void render_constant_counts(uint64_t *ranges, uint64_t *rows);
+int render_gl_stats(char *b, size_t n, uint64_t draws);
 
 /* The counts, once a minute of frames: closing the window ends the process without atexit */
 uint64_t d3dn_time[D3DN_T_N];
@@ -227,6 +228,11 @@ static void report(void)
                      ranges > last_ranges ? (double)(rows - last_rows) / (double)(ranges - last_ranges) : 0.0);
             last_ranges = ranges;
             last_rows = rows;
+        }
+        {
+            char t[768];
+            if (render_gl_stats(t, sizeof t, g_draws))
+                port_log("GL calls: %s\n", t);
         }
     }
 }

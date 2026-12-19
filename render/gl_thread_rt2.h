@@ -236,6 +236,7 @@ static int SDLCALL gt_thread(void *unused)
         return 0;
     }
     GT_ST(&s_gt_started, 1);
+    s_gt_start_tsc = __rdtsc();
     {
         /* RECOMP_PROFILE samples this thread too ([PROF] render GL thread);
          * v257: on Linux as well */
@@ -247,6 +248,7 @@ static int SDLCALL gt_thread(void *unused)
         uint32_t w = (uint32_t)GT_LD(&s_gt_w);
         if (r == w) {
             int i;
+            uint64_t idle0 = __rdtsc();
             /* idle. A writer waiting for a fence: wait for the GPU here */
             if (s_gt_npend && GT_LD(&s_gt_fwaiting)) {
                 gt_poll_fences(1000000u);
@@ -265,12 +267,15 @@ static int SDLCALL gt_thread(void *unused)
                         break;
                 }
             }
-            if ((uint32_t)GT_LD(&s_gt_w) != r)
+            if ((uint32_t)GT_LD(&s_gt_w) != r) {
+                s_gt_idle_tsc += __rdtsc() - idle0;
                 continue;
+            }
             GT_ST(&s_gt_cwait, 1);
             if ((uint32_t)GT_LD(&s_gt_w) == r && !GT_LD(&s_gt_fwaiting))
                 SDL_SemWaitTimeout(s_gt_csem, 20);
             GT_ST(&s_gt_cwait, 0);
+            s_gt_idle_tsc += __rdtsc() - idle0;
             continue;
         }
         {
@@ -337,8 +342,10 @@ static int gt_start(SDL_Window *win, SDL_GLContext ctx)
         dt = __rdtsc() - t0;
         q0 = SDL_GetPerformanceCounter() - q0;
         if (us < 0) us = 0;
-        if (q0 && f)
+        if (q0 && f) {
             s_gt_spin_tsc = (uint64_t)((double)dt * (double)f / (double)q0 * us / 1e6);
+            s_gt_tsc_ms = (uint64_t)((double)dt * (double)f / (double)q0 / 1000.0);
+        }
         fprintf(stderr, "[GL] GL thread idle spin %d us (%llu ticks)\n", us,
                 (unsigned long long)s_gt_spin_tsc);
     }

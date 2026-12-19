@@ -2282,10 +2282,14 @@ const RbCaps *rb_caps(void) { return &s_rb_caps; }
    slots of their names (GL 3.3 has no layout(binding) for blocks) */
 static const char *const s_cb_name[RB_CB_N] = { "VsConst" };
 typedef struct { GLuint slot, buf; GLintptr off; GLsizeiptr size; } CbBind;
+static uint64_t s_cb_binds, s_cb_tsc;       /* on the GL thread: binds made, their time */
 static void cbuf_bind_run(void *a)
 {
     const CbBind *b = (const CbBind *)a;
+    uint64_t t = __rdtsc();
     glad_glBindBufferRange(GL_UNIFORM_BUFFER, b->slot, b->buf, b->off, b->size);
+    s_cb_tsc += __rdtsc() - t;
+    s_cb_binds++;
 }
 void rb_cbuf_bind(int slot, uint32_t buf, intptr_t off, intptr_t size)
 {
@@ -2504,10 +2508,8 @@ int rb_call_stats(char *buf, size_t n, uint64_t draws, uint64_t layouts_new)
         if (j < 8) { top[j] = i; if (nt < 8) nt++; }
     }
     {
-        static uint64_t l_vm;
-        snprintf(buf, n, "%llu in all, %.1f a draw (%llu new vertex layouts); most:", tot,
-                 d ? (double)tot / (double)d : 0.0, (unsigned long long)(layouts_new - l_vm));
-        l_vm = layouts_new;
+        (void)layouts_new;
+        snprintf(buf, n, "%llu in all, %.1f a draw; most:", tot, d ? (double)tot / (double)d : 0.0);
     }
     for (i = 0; i < nt; i++) {
         unsigned long long c = s_glc[top[i]] - l_c[top[i]];
@@ -2523,6 +2525,23 @@ int rb_call_stats(char *buf, size_t n, uint64_t draws, uint64_t layouts_new)
                  (unsigned long long)(s_gt_n_cmds - l_cm), (unsigned long long)(s_gt_n_sync - l_sy),
                  (unsigned long long)(s_gt_n_pwait - l_pw));
         l_sy = s_gt_n_sync; l_pw = s_gt_n_pwait; l_cm = s_gt_n_cmds;
+        if (s_gt_tsc_ms) {
+            /* step 6.5: how busy the GL thread was (wall time less its idle spins and sleeps),
+               and the constant-buffer binds' share */
+            static uint64_t l_idle, l_wall, l_cb, l_cbt;
+            uint64_t wall = __rdtsc(), dw, di = s_gt_idle_tsc - l_idle;
+            if (!l_wall)
+                l_wall = s_gt_start_tsc;
+            dw = l_wall ? wall - l_wall : 0;
+            double ms = (double)s_gt_tsc_ms;
+            if (dw) {
+                k = strlen(buf);
+                snprintf(buf + k, n - k, "; GL thread busy %.0f of %.0f ms; constant buffer binds %llu"
+                         " in %.0f ms", (double)(dw > di ? dw - di : 0) / ms, (double)dw / ms,
+                         (unsigned long long)(s_cb_binds - l_cb), (double)(s_cb_tsc - l_cbt) / ms);
+            }
+            l_wall = wall; l_idle = s_gt_idle_tsc; l_cb = s_cb_binds; l_cbt = s_cb_tsc;
+        }
         {
             static uint64_t l_ls, l_ln;
             uint64_t ln = s_gt_lat_n - l_ln;

@@ -1607,3 +1607,13 @@ a time, each checked against the old output:
   the whole block (GL wants the block's size), its other rows left stale and never read. With the
   same generation, a program reading rows the bound range lacks gets a new range with those added.
   The minute report adds `constants:` (ranges made, rows copied).
+- (2026-12-19) p221's run: the stage minute back at p219's cost (4.90 us a draw against 4.46-5.11),
+  the title and menus' minute still higher (6.66 against 5.11). `constants:` 475 k ranges a minute,
+  170 of 192 rows each: most of JSRF's programs read constants a0-relative (skinning palettes), so
+  they take every row. The copying is ~1.3 GB a minute (~0.1 s of memcpy), not the cost; the rest,
+  ~4 us a range, is on the GL side (the bind) or the queue backing up behind it. To be measured.
+- (2026-12-19) p222: the minute report adds `GL calls:` (the backend's `rb_call_stats`, uncalled
+  since the port began): GL calls made and the most made, the GL thread's queue (commands queued,
+  waited for, the game thread's waits for room), and now the GL thread's busy time (wall time less
+  its idle spins and sleeps, `s_gt_idle_tsc`) and the constant-buffer binds' count and time on it
+  (`glBindBufferRange` timed with rdtsc), with frame latency.

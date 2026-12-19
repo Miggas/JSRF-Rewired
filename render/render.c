@@ -5051,6 +5051,14 @@ int render_map_native(uint32_t k, const RdNatAttr *a, const float (*cval)[4],
 static uint64_t s_n_cvec;      /* constant vectors uploaded */
 /* The vertex shader's uniforms, sent only when they changed (per program). */
 static int s_see_replay;   /* v313x: drawing the held see-through halves */
+/* the GL calls and the GL thread's share since the last call (host/d3d_native.c's report) */
+int render_gl_stats(char *b, size_t n, uint64_t draws)
+{
+    if (s_state != 1)
+        return 0;
+    return rb_call_stats(b, n, draws, 0);
+}
+
 /* the vertex constants: ranges made and rows copied into them (host/d3d_native.c's report) */
 void render_constant_counts(uint64_t *ranges, uint64_t *rows)
 {
