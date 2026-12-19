@@ -166,6 +166,7 @@ int xbox_gw_enabled(void);
 void xbox_gw_stats(uint64_t *f, uint64_t *p, uint64_t *m);
 void render_watch_counts(uint64_t *skipped, uint64_t *hashed);   /* render/render.c */
 int render_surface_counts(char *b, int n);
+void render_constant_counts(uint64_t *ranges, uint64_t *rows);
 
 /* The counts, once a minute of frames: closing the window ends the process without atexit */
 uint64_t d3dn_time[D3DN_T_N];
@@ -217,6 +218,16 @@ static void report(void)
         port_log("draw time: %.0f ms for %llu draws (%.2f us each): state %.0f, layout %.0f,"
                  " data %.0f, renderer %.0f\n", all, (unsigned long long)nd,
                  nd ? all * 1000.0 / (double)nd : 0.0, ms[0], ms[1], ms[2], ms[3]);
+        {
+            static uint64_t last_ranges, last_rows;
+            uint64_t ranges, rows;
+            render_constant_counts(&ranges, &rows);
+            port_log("constants: %llu ranges, %llu rows copied (%.1f a range)\n",
+                     (unsigned long long)(ranges - last_ranges), (unsigned long long)(rows - last_rows),
+                     ranges > last_ranges ? (double)(rows - last_rows) / (double)(ranges - last_ranges) : 0.0);
+            last_ranges = ranges;
+            last_rows = rows;
+        }
     }
 }
 

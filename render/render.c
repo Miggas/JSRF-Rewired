@@ -2100,11 +2100,32 @@ typedef struct {
     int      n;
     GlProg  *p[2];
     uint32_t ser[2];
+    uint32_t cmask[6];       /* the constants it reads (bit r: c[r]); all with a0-relative reads */
 } VshObj;
 #define RD_VSH_OBJS 1024
 static VshObj s_vobj[RD_VSH_OBJS];
 static int s_vobj_free[RD_VSH_OBJS], s_vobj_nfree = -1;
 static SDL_SpinLock s_vobj_lock;            /* shaders may be made on a loading thread */
+
+/* The constants a packed program reads (gsrc's reading of a source: mux 3 is c[reg], or with the
+ * relative bit c[a0 + reg], which may be any of them) */
+static void vsh_constant_mask(const uint32_t (*w)[4], int n, uint32_t m[6])
+{
+    int k, j;
+    memset(m, 0, 6 * sizeof *m);
+    for (k = 0; k < n; k++)
+        for (j = 0; j < 3; j++) {
+            uint32_t s = w[k][j] & 0xFFFFFu, reg = (s >> 12) & 255u;
+            if ((s & 3u) != 3u)
+                continue;
+            if ((s >> 11) & 1u) {
+                memset(m, 0xFF, 6 * sizeof *m);
+                return;
+            }
+            if (reg < VSH_CONSTANTS)
+                m[reg >> 5] |= 1u << (reg & 31);
+        }
+}
 
 static void vobj_init(void)                 /* handle 0 is "none" */
 {
@@ -2134,6 +2155,7 @@ int render_vsh_new(const uint32_t (*prog)[4], int n)
     o = &s_vobj[h];
     o->n = n;
     o->p[0] = o->p[1] = NULL;
+    vsh_constant_mask(w, n, o->cmask);
     o->w = w;
     SDL_AtomicUnlock(&s_vobj_lock);
     return h;
@@ -2220,6 +2242,8 @@ static GlRing s_rv, s_rv2, s_ri;      /* CPU vertices, raw inputs, indices */
 static GlRing s_rc;
 static GLuint s_cbo;
 static uint32_t s_rc_gen;      /* the generation the bound range holds, 0 none */
+static uint32_t s_rc_rows[6];  /* ...and which of its rows are written (the rest are stale) */
+static uint64_t s_n_ccopy;     /* ranges written */
 static int s_persist;
 static uint64_t s_n_ring_waits, s_n_ring_big;
 
@@ -5027,26 +5051,60 @@ int render_map_native(uint32_t k, const RdNatAttr *a, const float (*cval)[4],
 static uint64_t s_n_cvec;      /* constant vectors uploaded */
 /* The vertex shader's uniforms, sent only when they changed (per program). */
 static int s_see_replay;   /* v313x: drawing the held see-through halves */
+/* the vertex constants: ranges made and rows copied into them (host/d3d_native.c's report) */
+void render_constant_counts(uint64_t *ranges, uint64_t *rows)
+{
+    *ranges = s_n_ccopy;
+    *rows = s_n_cvec;
+}
+
 static void upload_vs(const RdVsState *vs)
 {
     if (vs->mode == RD_VS_FF && vs->present != P->vs_present) {
         rb_u1ui(u_present, vs->present);
         P->vs_present = vs->present;
     }
-    /* the constants, once per generation: a held see-through half drawn later
-     * (s_see_replay) brings its own copy, and leaves the next draw to copy its own */
-    if (vs->consts && s_cbo && (vs->const_gen != s_rc_gen || s_see_replay)) {
-        const size_t bytes = VSH_CONSTANTS * 16;
-        size_t off = ring_alloc(&s_rc, bytes, (size_t)rb_caps()->cbuf_align);
-        if (s_rc.map)
-            memcpy(s_rc.map + off, vs->consts, bytes);
-        else {
-            rb_buf_bind(GL_UNIFORM_BUFFER, s_cbo);
-            rb_buf_sub(GL_UNIFORM_BUFFER, (intptr_t)off, (intptr_t)bytes, vs->consts);
+    /* The constants: a new range when the generation changed, with the rows
+     * this draw's program reads (only those: the range is the whole block, the
+     * rows no program reads are left stale); with the same generation, a new
+     * range only when the program reads rows the bound one lacks, those added.
+     * A held see-through half drawn later (s_see_replay) brings its own copy,
+     * and leaves the next draw to make its own range. */
+    if (vs->consts && s_cbo) {
+        static const uint32_t ff_rows[6] = { 0, 1u << (59 - 32), 0, 0, 0, 0 };   /* VS_FF: c[59] */
+        static const uint32_t all_rows[6] = { ~0u, ~0u, ~0u, ~0u, ~0u, ~0u };
+        const uint32_t *need = vs->mode == RD_VS_FF ? ff_rows
+                             : vs->vsh > 0 && vs->vsh < RD_VSH_OBJS && s_vobj[vs->vsh].w
+                             ? s_vobj[vs->vsh].cmask : all_rows;
+        uint32_t rows[6];
+        int i, fresh = vs->const_gen != s_rc_gen || s_see_replay, any = 0;
+        for (i = 0; i < 6; i++) {
+            rows[i] = fresh ? need[i] : need[i] | s_rc_rows[i];
+            any |= (need[i] & ~(fresh ? 0u : s_rc_rows[i])) != 0;
         }
-        rb_cbuf_bind(RB_CB_VSCONST, s_cbo, (intptr_t)off, (intptr_t)bytes);
-        s_n_cvec += VSH_CONSTANTS;
-        s_rc_gen = s_see_replay ? 0 : vs->const_gen;
+        if (any) {
+            const size_t bytes = VSH_CONSTANTS * 16;
+            size_t off = ring_alloc(&s_rc, bytes, (size_t)rb_caps()->cbuf_align);
+            int r = 0;
+            if (!s_rc.map)
+                rb_buf_bind(GL_UNIFORM_BUFFER, s_cbo);
+            while (r < VSH_CONSTANTS) {           /* each run of rows, one copy */
+                int e;
+                if (!(rows[r >> 5] >> (r & 31) & 1u)) { r++; continue; }
+                for (e = r + 1; e < VSH_CONSTANTS && (rows[e >> 5] >> (e & 31) & 1u); e++) ;
+                if (s_rc.map)
+                    memcpy(s_rc.map + off + (size_t)r * 16, vs->consts + (size_t)r * 4, (size_t)(e - r) * 16);
+                else
+                    rb_buf_sub(GL_UNIFORM_BUFFER, (intptr_t)(off + (size_t)r * 16), (intptr_t)(e - r) * 16,
+                               vs->consts + (size_t)r * 4);
+                s_n_cvec += (uint64_t)(e - r);
+                r = e;
+            }
+            rb_cbuf_bind(RB_CB_VSCONST, s_cbo, (intptr_t)off, (intptr_t)bytes);
+            memcpy(s_rc_rows, rows, sizeof rows);
+            s_rc_gen = s_see_replay ? 0 : vs->const_gen;
+            s_n_ccopy++;
+        }
     }
     if (vs->mode == RD_VS_FF) {
         typedef struct RdFF FF;

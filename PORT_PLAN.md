@@ -1597,3 +1597,13 @@ a time, each checked against the old output:
   (`d3dn_constants_changed`, `RdVsState.const_changed`), each program's `u_c` location and live
   length, `RECOMP_GL_FULL_CONSTS`. Shaders checked with glslangValidator; their sources changed, so
   the first run compiles them again.
+- (2026-12-19) p220's run: everything right, but the drawing path grew from 5.1 to 7.5 us a draw
+  (renderer 2.7 -> 4.6 us, data 2.0 -> 2.5): the constants change at almost every draw (each object's
+  matrices; `SetConstants` already drops unchanged writes), and each change copied all 192 (3 KB)
+  into the ring where the uniform path sent a matrix or two.
+- (2026-12-19) p221: a range copies only the rows the draw's program reads. Each program's set is
+  worked out when it's handed over (`vsh_constant_mask`, from the packed sources: a constant read
+  sets its row, an a0-relative read takes all); fixed function reads c[59]. The bound range is still
+  the whole block (GL wants the block's size), its other rows left stale and never read. With the
+  same generation, a program reading rows the bound range lacks gets a new range with those added.
+  The minute report adds `constants:` (ranges made, rows copied).
