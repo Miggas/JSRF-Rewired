@@ -1641,3 +1641,20 @@ a time, each checked against the old output:
 - (2026-12-19) p224: each slot keeps where the ring stood when its range was written (`s_cb_lin`); a
   range the ring has moved half its size past is made again before a draw reads it (`cb_stale`:
   `VsConst` as a fresh generation, `FfXform` with `FfLight`, or `FfLight` at the next lit draw).
+- (2026-12-19) p224's run: right (the spray can as it should be). Draw time 5.45 us a draw in a
+  minute of title, garage, a stage and a cutscene; GL thread 5% busy. 6.5 (1b) done.
+- (2026-12-19) p225, 6.5 (1c): the last uniforms are two constant buffers, and the renderer's
+  shaders read no plain uniforms but their samplers' units (step 4's). `VsDraw` (std140, 56 bytes:
+  the target's size, depth scale and the menus' exact-depth base, the HUD scale, fog's parameters,
+  screen space, fixed function's present inputs, fog on and its mode) is declared alike in the
+  three vertex templates and the fragment shader, which reads fog from it. `PsDraw` (1208 bytes: the
+  combiner's factors, final constants, input and output words, stage program, bump matrices and
+  luminance, the other-stage input, clip-plane mode, fog colour, the polygon offset, alpha test, the
+  depth's direct write and far backdrop, each stage's texture scale, cube and valid flags) only in
+  the fragment shader; arrays keep their GLSL types (std140 pads each element to 16 bytes), so no use
+  changed. The specialiser renames PsDraw's word members (`p_*`, the layout kept) and puts its
+  constants after the block (`/*SPEC*/`). Each block is made when any of it differs from the last
+  made (`s_vsd_sent`, `s_psd_sent`) or the ring has moved past it. Gone: 41 uniform locations,
+  each program's applied copies (`ap_*`, `vs_present`, `vs_fog`), the per-field change tests.
+  Checked: the vertex templates, the fragment shader and a specialised one with glslangValidator,
+  the offsets with its reflection against `CbVsDraw` / `CbPsDraw`.

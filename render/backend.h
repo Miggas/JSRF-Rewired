@@ -45,6 +45,8 @@ enum {
     RB_CB_VSCONST,      /* the vertex program's 192 constants: block VsConst */
     RB_CB_FFXFORM,      /* fixed function's transforms: block FfXform */
     RB_CB_FFLIGHT,      /* fixed function's materials and lights: block FfLight */
+    RB_CB_VSDRAW,       /* the draw's view, depth scale, HUD scale, inputs, fog: block VsDraw */
+    RB_CB_PSDRAW,       /* the draw's combiners, alpha test, fog colour, textures: block PsDraw */
     RB_CB_N
 };
 void rb_cbuf_bind(int slot, uint32_t buf, intptr_t off, intptr_t size);

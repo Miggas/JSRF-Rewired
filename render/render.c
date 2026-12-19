@@ -87,21 +87,7 @@ static double s_rf_k;                   /* the latched k for the paths without a
 
 typedef struct GlProg {
     GLuint id;
-    GLint L_bmat, L_bls, L_osi;
-    GLint L_hud, L_zbase, L_zfr, L_scr, L_bgfar, L_vp, L_zs, L_zs2, L_zdirect, L_poff, L_rc_on, L_cicw, L_aicw, L_cocw, L_aocw, L_f0, L_f1, L_final0, L_final1, L_fc0, L_fc1, L_control, L_sp, L_clipmode, L_fogc, L_atest, L_afunc, L_aref, L_tscale, L_iscube, L_tvalid, L_vsmode, L_present, L_prog, L_nins, L_fog_en, L_fog_mode, L_fogp;
-    GLint L_s2d[4], L_scube[4];
-    /* What this program's uniforms were last set to (apply_state). */
-    int ap_valid, ap_w, ap_h, ap_zdirect, ap_scr, ap_bgfar;
-    float ap_hud[3];
-    RdState ap;
-    float ap_poff[3];
-    GLint ap_isc[4], ap_tv[4];
-    float ap_tsc[4][2];
-    /* Vertex-shader uniforms (upload_vs). */
-    uint32_t vs_present;
-    int vs_mode;
-    int32_t vs_fog[2];
-    float vs_fogp[2];
+    GLint L_s2d[4], L_scube[4];          /* the samplers' units, set once */
     /* For generated vertex programs: the program it was built from. */
     uint32_t key_hash, key_n;
     uint32_t (*key)[4];
@@ -115,47 +101,6 @@ typedef struct GlProg {
     struct GlProg *nz_wait;          /* vk10: the twin, being built in the background */
 } GlProg;
 static GlProg *P;                    /* the bound program */
-#define u_vp (P->L_vp)
-#define u_scr (P->L_scr)
-#define u_bmat (P->L_bmat)
-#define u_bls (P->L_bls)
-#define u_osi (P->L_osi)
-#define u_zs (P->L_zs)
-#define u_zs2 (P->L_zs2)
-#define u_zbase (P->L_zbase)   /* v207d */
-#define u_zfr (P->L_zfr)
-#define u_zdirect (P->L_zdirect)
-#define u_poff (P->L_poff)
-#define u_rc_on (P->L_rc_on)
-#define u_cicw (P->L_cicw)
-#define u_aicw (P->L_aicw)
-#define u_cocw (P->L_cocw)
-#define u_aocw (P->L_aocw)
-#define u_f0 (P->L_f0)
-#define u_f1 (P->L_f1)
-#define u_final0 (P->L_final0)
-#define u_final1 (P->L_final1)
-#define u_fc0 (P->L_fc0)
-#define u_fc1 (P->L_fc1)
-#define u_control (P->L_control)
-#define u_sp (P->L_sp)
-#define u_clipmode (P->L_clipmode)
-#define u_fogc (P->L_fogc)
-#define u_atest (P->L_atest)
-#define u_afunc (P->L_afunc)
-#define u_aref (P->L_aref)
-#define u_tscale (P->L_tscale)
-#define u_iscube (P->L_iscube)
-#define u_tvalid (P->L_tvalid)
-#define u_vsmode (P->L_vsmode)
-#define u_present (P->L_present)
-#define u_prog (P->L_prog)
-#define u_nins (P->L_nins)
-#define u_fog_en (P->L_fog_en)
-#define u_fog_mode (P->L_fog_mode)
-#define u_fogp (P->L_fogp)
-#define u_s2d (P->L_s2d)
-#define u_scube (P->L_scube)
 static GlProg s_p_old, s_p_ff;     /* passthrough, fixed function */
 #define RD_VSH_PROGS 96
 static GlProg s_p_vsh[RD_VSH_PROGS];
@@ -182,10 +127,13 @@ static const char *VS_FF =
 "layout(location=10) in vec4 i10; layout(location=11) in vec4 i11;\n"
 "layout(location=12) in vec4 i12; layout(location=13) in vec4 i13;\n"
 "layout(location=14) in vec4 i14; layout(location=15) in vec4 i15;\n"
-"uniform vec2 u_vp; uniform int u_scr;\n"
-"uniform vec3 u_hud;\n"
-"uniform float u_zs; uniform float u_zbase;\n"
-"uniform uint u_present;\n"
+"layout(std140) uniform VsDraw {\n"   /* step 6.5: render.c's CbVsDraw */
+"  vec2 u_vp; float u_zs; float u_zbase;\n"
+"  vec4 u_hud4;\n"
+"  vec2 u_fogp; int u_scr; uint u_present;\n"
+"  int u_fog_en; uint u_fog_mode;\n"
+"};\n"
+"#define u_hud u_hud4.xyz\n"
 "layout(std140) uniform VsConst { vec4 u_c[192]; };\n"   /* step 6.5: a constant buffer */
 /* step 6.5: fixed function's transforms (each object's) and lights as two constant buffers,
    laid out std140 (render.c's CbFfXform, CbFfLight) */
@@ -204,7 +152,6 @@ static const char *VS_FF =
 "#define u_cmat u_ffl.x\n"
 "#define u_lmask u_ffl.y\n"
 "#define u_spec int(u_ffl.z)\n"
-"uniform int u_fog_en; uniform uint u_fog_mode; uniform vec2 u_fogp;\n"
 "#ifdef OLD_CLIP\n"
 "out vec4 v_d0; out vec4 v_d1; out vec4 v_t0; out vec4 v_t1; out vec4 v_t2;\n"
 "out vec4 v_t3; out float v_fog;\n"
@@ -411,11 +358,14 @@ static const char *VSH_HEAD =
 "layout(location=10) in vec4 i10; layout(location=11) in vec4 i11;\n"
 "layout(location=12) in vec4 i12; layout(location=13) in vec4 i13;\n"
 "layout(location=14) in vec4 i14; layout(location=15) in vec4 i15;\n"
-"uniform vec2 u_vp; uniform int u_scr;\n"
-"uniform vec3 u_hud;\n"
-"uniform float u_zs; uniform float u_zbase;\n"
+"layout(std140) uniform VsDraw {\n"   /* step 6.5: render.c's CbVsDraw */
+"  vec2 u_vp; float u_zs; float u_zbase;\n"
+"  vec4 u_hud4;\n"
+"  vec2 u_fogp; int u_scr; uint u_present;\n"
+"  int u_fog_en; uint u_fog_mode;\n"
+"};\n"
+"#define u_hud u_hud4.xyz\n"
 "layout(std140) uniform VsConst { vec4 u_c[192]; };\n"   /* step 6.5: a constant buffer */
-"uniform int u_fog_en; uniform uint u_fog_mode; uniform vec2 u_fogp;\n"
 "#ifdef OLD_CLIP\n"
 "out vec4 v_d0; out vec4 v_d1; out vec4 v_t0; out vec4 v_t1; out vec4 v_t2;\n"
 "out vec4 v_t3; out float v_fog;\n"
@@ -538,9 +488,13 @@ static const char *VS_OLD =
 "layout(location=5) in vec4 a_t2;\n"
 "layout(location=6) in vec4 a_t3;\n"
 "layout(location=7) in float a_fog;\n"
-"uniform vec2 u_vp; uniform int u_scr;\n"
-"uniform vec3 u_hud;\n"
-"uniform float u_zs; uniform float u_zbase;\n"
+"layout(std140) uniform VsDraw {\n"   /* step 6.5: render.c's CbVsDraw */
+"  vec2 u_vp; float u_zs; float u_zbase;\n"
+"  vec4 u_hud4;\n"
+"  vec2 u_fogp; int u_scr; uint u_present;\n"
+"  int u_fog_en; uint u_fog_mode;\n"
+"};\n"
+"#define u_hud u_hud4.xyz\n"
 "#ifdef OLD_CLIP\n"
 "out vec4 v_d0; out vec4 v_d1; out vec4 v_t0; out vec4 v_t1; out vec4 v_t2;\n"
 "out vec4 v_t3; out float v_fog;\n"
@@ -610,21 +564,33 @@ static const char *FS =
 "noperspective in float q_fog; noperspective in float v_iw;\n"
 "vec4 v_d0, v_d1, v_t0, v_t1, v_t2, v_t3; float v_fog;\n"
 "#endif\n"
-"noperspective in float v_z; noperspective in float v_zr; uniform float u_zfr;\n"
+"noperspective in float v_z; noperspective in float v_zr;\n"
 "noperspective in float v_behind;\nflat in float v_flat;\n"
-"uniform float u_zs2; uniform int u_zdirect; uniform vec3 u_poff; uniform int u_bgfar;\n"
+"layout(std140) uniform PsDraw {\n"   /* step 6.5: render.c's CbPsDraw */
+"  vec4 u_f0[8]; vec4 u_f1[8];\n"
+"  vec4 u_fc0; vec4 u_fc1; vec4 u_fogc; vec4 u_poff4;\n"
+"  vec4 u_bmat[4];\n"
+"  vec2 u_bls[4]; vec2 u_tscale[4];\n"
+"  int u_iscube[4]; int u_tvalid[4];\n"
+"  uint u_cicw[8]; uint u_aicw[8];\n"
+"  uint u_cocw[8]; uint u_aocw[8];\n"
+"  int u_rc_on; uint u_final0; uint u_final1; uint u_control;\n"
+"  uint u_sp; uint u_clipmode; uint u_afunc; uint u_osi;\n"
+"  int u_atest; int u_aref; int u_zdirect; int u_bgfar;\n"
+"  float u_zs2; float u_zfr;\n"
+"};\n"
+"#define u_poff u_poff4.xyz\n"
+"/*SPEC*/\n"
 "#ifndef ZTOL\n#define ZTOL 1.0e-3\n#endif\n"
 "const float u_ztol = ZTOL;\n"
 "out vec4 o_col;\n"
-"uniform int u_rc_on;\n"
-"uniform uint u_cicw[8]; uniform uint u_aicw[8];\n"
-"uniform uint u_cocw[8]; uniform uint u_aocw[8];\n"
-"uniform vec4 u_f0[8]; uniform vec4 u_f1[8];\n"
-"uniform uint u_final0; uniform uint u_final1;\n"
-"uniform vec4 u_fc0; uniform vec4 u_fc1;\n"
-"uniform uint u_control; uniform uint u_sp; uniform uint u_clipmode;\n"
-"uniform vec4 u_fogc;\n"
-"uniform int u_fog_en; uniform uint u_fog_mode; uniform vec2 u_fogp;\n"
+"layout(std140) uniform VsDraw {\n"   /* step 6.5: render.c's CbVsDraw */
+"  vec2 u_vp; float u_zs; float u_zbase;\n"
+"  vec4 u_hud4;\n"
+"  vec2 u_fogp; int u_scr; uint u_present;\n"
+"  int u_fog_en; uint u_fog_mode;\n"
+"};\n"
+"#define u_hud u_hud4.xyz\n"
 "/* v130: the Xbox GPU applies its fog function per pixel to the interpolated\n"
 " * fog coordinate. Done per vertex and clamped there, a big surface whose\n"
 " * corners are all far away (JSRF's river, one quad) came out fogged\n"
@@ -638,9 +604,6 @@ static const char *FS =
 "  if (isnan(f)) f = 1.0;\n"
 "  return clamp(f, 0.0, 1.0);\n"
 "}\n"
-"uniform int u_atest; uniform uint u_afunc; uniform int u_aref;\n"
-"uniform vec2 u_tscale[4]; uniform int u_iscube[4]; uniform int u_tvalid[4];\n"
-"uniform vec4 u_bmat[4]; uniform vec2 u_bls[4]; uniform uint u_osi;\n"
 "uniform sampler2D u_s0; uniform sampler2D u_s1;\n"
 "uniform sampler2D u_s2; uniform sampler2D u_s3;\n"
 "uniform samplerCube u_c0; uniform samplerCube u_c1;\n"
@@ -1123,15 +1086,6 @@ static void get_locs(GlProg *p)
     int i;
     GlProg *was = P;
     rb_use_program(id);
-#define U(v) p->L_##v = rb_uniform_loc(id, "u_" #v)
-    U(bmat); U(bls); U(osi);
-    U(zbase); U(zfr);
-    U(hud); U(scr); U(bgfar); U(vp); U(zs); U(zs2); U(zdirect); U(poff); U(rc_on); U(cicw); U(aicw); U(cocw);
-    U(aocw); U(f0); U(f1); U(final0); U(final1); U(fc0); U(fc1); U(control); U(sp);
-    U(clipmode); U(fogc); U(atest); U(afunc); U(aref); U(tscale); U(iscube); U(tvalid);
-    U(vsmode); U(present); U(prog); U(nins);
-    U(fog_en); U(fog_mode); U(fogp);
-#undef U
     for (i = 0; i < 4; i++) {
         char n[16];
         snprintf(n, sizeof n, "u_s%d", i);
@@ -1142,11 +1096,6 @@ static void get_locs(GlProg *p)
         rb_u1i(p->L_scube[i], 4 + i);  /* cube on units 4-7 */
     }
     rb_cbuf_slots(id);                 /* step 6.5: its constant buffers */
-    p->ap_valid = 0;
-    p->vs_present = 0xFFFFFFFFu;
-    p->vs_mode = -1;
-    p->vs_fog[0] = p->vs_fog[1] = -1;
-    p->vs_fogp[0] = p->vs_fogp[1] = -1e30f;
     if (was)
         rb_use_program(was->id);
     else
@@ -1692,21 +1641,34 @@ static char *spec_src(const char *fs, const uint32_t k[SPEC_KEY])
     cur = (char *)malloc(strlen(fs) + 1);
     if (!cur) return NULL;
     strcpy(cur, fs);
-    REPL("uniform int u_rc_on;\n", "const int u_rc_on = 1;\n");
-    snprintf(buf, sizeof buf, "const uint u_cicw[8] = uint[8](%uu,%uu,%uu,%uu,%uu,%uu,%uu,%uu);"
-             " const uint u_aicw[8] = uint[8](%uu,%uu,%uu,%uu,%uu,%uu,%uu,%uu);\n",
-             k[5], k[6], k[7], k[8], k[9], k[10], k[11], k[12],
-             k[13], k[14], k[15], k[16], k[17], k[18], k[19], k[20]);
-    REPL("uniform uint u_cicw[8]; uniform uint u_aicw[8];\n", buf);
-    snprintf(buf, sizeof buf, "const uint u_cocw[8] = uint[8](%uu,%uu,%uu,%uu,%uu,%uu,%uu,%uu);"
-             " const uint u_aocw[8] = uint[8](%uu,%uu,%uu,%uu,%uu,%uu,%uu,%uu);\n",
-             k[21], k[22], k[23], k[24], k[25], k[26], k[27], k[28],
-             k[29], k[30], k[31], k[32], k[33], k[34], k[35], k[36]);
-    REPL("uniform uint u_cocw[8]; uniform uint u_aocw[8];\n", buf);
-    snprintf(buf, sizeof buf, "const uint u_final0 = %uu; const uint u_final1 = %uu;\n", k[1], k[2]);
-    REPL("uniform uint u_final0; uniform uint u_final1;\n", buf);
-    snprintf(buf, sizeof buf, "const uint u_control = %uu; uniform uint u_sp; uniform uint u_clipmode;\n", k[0]);
-    REPL("uniform uint u_control; uniform uint u_sp; uniform uint u_clipmode;\n", buf);
+    /* step 6.5: the combiner's words become constants; their members of PsDraw are renamed (the
+     * block's layout stays the same) and the constants follow the block */
+    REPL("  uint u_cicw[8]; uint u_aicw[8];\n", "  uint p_cicw[8]; uint p_aicw[8];\n");
+    REPL("  uint u_cocw[8]; uint u_aocw[8];\n", "  uint p_cocw[8]; uint p_aocw[8];\n");
+    REPL("  int u_rc_on; uint u_final0; uint u_final1; uint u_control;\n",
+         "  int p_rc_on; uint p_final0; uint p_final1; uint p_control;\n");
+    {
+        char *cb = (char *)malloc(2048);
+        int o;
+        if (!cb) { free(cur); return NULL; }
+        o = snprintf(cb, 2048, "const int u_rc_on = 1;\n"
+                     "const uint u_cicw[8] = uint[8](%uu,%uu,%uu,%uu,%uu,%uu,%uu,%uu);\n"
+                     "const uint u_aicw[8] = uint[8](%uu,%uu,%uu,%uu,%uu,%uu,%uu,%uu);\n",
+                     k[5], k[6], k[7], k[8], k[9], k[10], k[11], k[12],
+                     k[13], k[14], k[15], k[16], k[17], k[18], k[19], k[20]);
+        o += snprintf(cb + o, 2048 - (size_t)o,
+                      "const uint u_cocw[8] = uint[8](%uu,%uu,%uu,%uu,%uu,%uu,%uu,%uu);\n"
+                      "const uint u_aocw[8] = uint[8](%uu,%uu,%uu,%uu,%uu,%uu,%uu,%uu);\n"
+                      "const uint u_final0 = %uu; const uint u_final1 = %uu; const uint u_control = %uu;\n",
+                      k[21], k[22], k[23], k[24], k[25], k[26], k[27], k[28],
+                      k[29], k[30], k[31], k[32], k[33], k[34], k[35], k[36], k[1], k[2], k[0]);
+        (void)o;
+        nx = str_rep(cur, "/*SPEC*/\n", cb);
+        free(cb);
+        if (!nx) { free(cur); return NULL; }
+        free(cur);
+        cur = nx;
+    }
 #undef REPL
     /* the stage loop, written out */
     h = strstr(cur, hdr);
@@ -4674,10 +4636,39 @@ static void unpack(uint32_t c, float o[4])
 #define RANGE_SAME(a, b, first, end) \
     (!memcmp(&(a)->first, &(b)->first, offsetof(RdState, end) - offsetof(RdState, first)))
 
+/* Step 6.5: the draw's constants, std140 as the shaders' VsDraw (every stage) and PsDraw (the
+ * fragment shader) blocks; vec2, int and uint array elements take 16 bytes each */
+typedef struct {
+    float    vp[2], zs, zbase;
+    float    hud[4];                  /* v312k: the HUD scale's centre and factor */
+    float    fogp[2];
+    int32_t  scr;
+    uint32_t present;                 /* the inputs fixed function has arrays for */
+    int32_t  fog_en;
+    uint32_t fog_mode;
+    int32_t  pad_[2];
+} CbVsDraw;
+typedef struct {
+    float    f0[8][4], f1[8][4];
+    float    fc0[4], fc1[4], fogc[4], poff[4];
+    float    bmat[4][4];
+    float    bls[4][4], tscale[4][4];
+    int32_t  iscube[4][4], tvalid[4][4];
+    uint32_t cicw[8][4], aicw[8][4], cocw[8][4], aocw[8][4];
+    int32_t  rc_on;
+    uint32_t final0, final1, control, sp, clipmode, afunc, osi;
+    int32_t  atest, aref, zdirect, bgfar;
+    float    zs2, zfr;
+    int32_t  pad_[2];
+} CbPsDraw;
+static void cb_push(int slot, const void *data, size_t bytes);
+static CbVsDraw s_vsd, s_vsd_sent;
+static CbPsDraw s_psd, s_psd_sent;
+static int s_vsd_sent_ok, s_psd_sent_ok;
+
 static void apply_state(const RdState *st, const GlSurf *s)
 {
-    int i, all;
-    float f0[8][4], f1[8][4], c[4];
+    int i;
     GLint isc[4], tv[4];
     float tsc[4][2];
 
@@ -4737,89 +4728,51 @@ static void apply_state(const RdState *st, const GlSurf *s)
         rb_fixed(&f);
     }
 
-    /* v78: the uniforms, against what this program last had (each program
-     * keeps its own values). */
-    all = !P->ap_valid;
+    /* Step 6.5: the draw's constants for both stages (CbVsDraw's part, CbPsDraw), made
+     * whenever any of it differs from what was last made (the textures' flags below) */
     {
         static int direct = -1;
-        int use;
-        float po[3];
+        CbPsDraw *p = &s_psd;
+        float zm = st->zmax > 0.0f ? st->zmax : 16777215.0f;
+        float h[3] = { st->hud[0], st->hud[1], st->hud[2] };
         if (direct < 0) {
             const char *e = getenv("RECOMP_GL_FRAGDEPTH");
             direct = !(e && !strcmp(e, "0"));
         }
-        use = direct && !st->zdirect_off;
-        po[0] = st->poly_offset ? 1.0f : 0.0f; po[1] = st->poly_factor; po[2] = st->poly_units;
-        if (all || use != P->ap_zdirect) {
-            rb_u1i(u_zdirect, use);
-            P->ap_zdirect = use;
+        if (h[2] == 0.0f && h[0] == 0.0f && h[1] == 0.0f) h[2] = 1.0f;   /* v312k: not set: none */
+        s_vsd.vp[0] = (float)s->w; s_vsd.vp[1] = (float)s->h;
+        s_vsd.zs = 1.0f / zm;
+        s_vsd.zbase = floorf(zm * 0.999f);   /* v207d: the menus' exact depth: an integer base */
+        s_vsd.hud[0] = h[0]; s_vsd.hud[1] = h[1]; s_vsd.hud[2] = h[2]; s_vsd.hud[3] = 0.0f;
+        s_vsd.scr = (int32_t)st->screen_space;
+        memset(p, 0, sizeof *p);
+        for (i = 0; i < 8; i++) {
+            unpack(st->rc.factor0[i], p->f0[i]);
+            unpack(st->rc.factor1[i], p->f1[i]);
+            p->cicw[i][0] = st->rc.color_icw[i];
+            p->aicw[i][0] = st->rc.alpha_icw[i];
+            p->cocw[i][0] = st->rc.color_ocw[i];
+            p->aocw[i][0] = st->rc.alpha_ocw[i];
         }
-        if (use && (all || memcmp(po, P->ap_poff, sizeof po))) {
-            rb_u3fv(u_poff, 1, po);
-            memcpy(P->ap_poff, po, sizeof po);
+        unpack(st->rc.final_c0, p->fc0);
+        unpack(st->rc.final_c1, p->fc1);
+        memcpy(p->fogc, st->fog_color, sizeof p->fogc);
+        p->poff[0] = st->poly_offset ? 1.0f : 0.0f; p->poff[1] = st->poly_factor; p->poff[2] = st->poly_units;
+        memcpy(p->bmat, st->rc.bump_mat, sizeof p->bmat);
+        for (i = 0; i < 4; i++) {
+            p->bls[i][0] = st->rc.bump_ls[i][0];
+            p->bls[i][1] = st->rc.bump_ls[i][1];
         }
-    }
-    if (all || P->ap_bgfar != (int)st->bg_far) {             /* v200d */
-        rb_u1i(P->L_bgfar, (GLint)st->bg_far);
-        P->ap_bgfar = (int)st->bg_far;
-    }
-    if (all || P->ap_scr != (int)st->screen_space) {
-        rb_u1i(u_scr, (GLint)st->screen_space);
-        P->ap_scr = (int)st->screen_space;
-    }
-    {                                                      /* v312k: the HUD scale */
-        float h[3] = { st->hud[0], st->hud[1], st->hud[2] };
-        if (h[2] == 0.0f && h[0] == 0.0f && h[1] == 0.0f) h[2] = 1.0f;   /* not set: none */
-        if (P->L_hud >= 0 && (all || memcmp(h, P->ap_hud, sizeof h))) {
-            rb_u3fv(P->L_hud, 1, h);
-            memcpy(P->ap_hud, h, sizeof h);
-        }
-    }
-    if (all || P->ap_w != (int)s->w || P->ap_h != (int)s->h || P->ap.zmax != st->zmax) {
-        rb_u2f(u_vp, (float)s->w, (float)s->h);
-        rb_u1f(u_zs, st->zmax > 0.0f ? 1.0f / st->zmax : 1.0f / 16777215.0f);
-        {   /* v207d: the base for the menus' exact depth: 0.999 of the range,
-             * an integer, so pos.z - base is exact for the title's z there */
-            float zm = st->zmax > 0.0f ? st->zmax : 16777215.0f;
-            float base = floorf(zm * 0.999f);
-            rb_u1f(u_zbase, base);
-            rb_u1f(u_zfr, zm - base);
-        }
-        rb_u1f(u_zs2, st->zmax > 0.0f ? 1.0f / st->zmax : 1.0f / 16777215.0f);
-    }
-    /* Combiners, fog and alpha test: alpha_test through fog_color, each
-     * uniform only when its own value changed for this program (v152: all
-     * ~23 went whenever any of them changed -- a constant colour, usually). */
-    if (all || !RANGE_SAME(st, &P->ap, alpha_test, tex)) {
-#define RC_CH(f) (all || memcmp(&st->f, &P->ap.f, sizeof st->f))
-        if (RC_CH(rc_seen)) rb_u1i(u_rc_on, st->rc_seen);
-        if (RC_CH(rc.color_icw)) rb_u1uiv(u_cicw, 8, st->rc.color_icw);
-        if (RC_CH(rc.alpha_icw)) rb_u1uiv(u_aicw, 8, st->rc.alpha_icw);
-        if (RC_CH(rc.color_ocw)) rb_u1uiv(u_cocw, 8, st->rc.color_ocw);
-        if (RC_CH(rc.alpha_ocw)) rb_u1uiv(u_aocw, 8, st->rc.alpha_ocw);
-        if (RC_CH(rc.factor0)) {
-            for (i = 0; i < 8; i++) unpack(st->rc.factor0[i], f0[i]);
-            rb_u4fv(u_f0, 8, &f0[0][0]);
-        }
-        if (RC_CH(rc.factor1)) {
-            for (i = 0; i < 8; i++) unpack(st->rc.factor1[i], f1[i]);
-            rb_u4fv(u_f1, 8, &f1[0][0]);
-        }
-        if (RC_CH(rc.final0)) rb_u1ui(u_final0, st->rc.final0);
-        if (RC_CH(rc.final1)) rb_u1ui(u_final1, st->rc.final1);
-        if (RC_CH(rc.final_c0)) { unpack(st->rc.final_c0, c); rb_u4fv(u_fc0, 1, c); }
-        if (RC_CH(rc.final_c1)) { unpack(st->rc.final_c1, c); rb_u4fv(u_fc1, 1, c); }
-        if (RC_CH(rc.control)) rb_u1ui(u_control, st->rc.control);
-        if (RC_CH(rc.stage_program)) rb_u1ui(u_sp, st->rc.stage_program);
-        if (RC_CH(rc.bump_mat)) rb_u4fv(u_bmat, 4, &st->rc.bump_mat[0][0]);
-        if (RC_CH(rc.bump_ls)) rb_u2fv(u_bls, 4, &st->rc.bump_ls[0][0]);
-        if (RC_CH(rc.other_input)) rb_u1ui(u_osi, st->rc.other_input);
-        if (RC_CH(clip_plane_mode)) rb_u1ui(u_clipmode, st->clip_plane_mode);
-        if (RC_CH(fog_color)) rb_u4fv(u_fogc, 1, st->fog_color);
-        if (RC_CH(alpha_test)) rb_u1i(u_atest, st->alpha_test ? 1 : 0);
-        if (RC_CH(alpha_func)) rb_u1ui(u_afunc, st->alpha_func);
-        if (RC_CH(alpha_ref)) rb_u1i(u_aref, (GLint)(st->alpha_ref & 0xFF));
-#undef RC_CH
+        p->rc_on = (int32_t)st->rc_seen;
+        p->final0 = st->rc.final0; p->final1 = st->rc.final1; p->control = st->rc.control;
+        p->sp = st->rc.stage_program; p->clipmode = st->clip_plane_mode;
+        p->afunc = st->alpha_func; p->osi = st->rc.other_input;
+        p->atest = st->alpha_test ? 1 : 0;
+        p->aref = (int32_t)(st->alpha_ref & 0xFF);
+        p->zdirect = direct && !st->zdirect_off;
+        p->bgfar = (int32_t)st->bg_far;            /* v200d */
+        p->zs2 = 1.0f / zm;
+        p->zfr = zm - s_vsd.zbase;
     }
 
     for (i = 0; i < 4; i++) {
@@ -4850,23 +4803,17 @@ static void apply_state(const RdState *st, const GlSurf *s)
             rb_unit_bind(4 + i, GL_TEXTURE_CUBE_MAP, s_whitecube);
         }
     }
-    {
-        if (all || memcmp(P->ap_isc, isc, sizeof isc)) {
-            rb_u1iv(u_iscube, 4, isc);
-            memcpy(P->ap_isc, isc, sizeof isc);
-        }
-        if (all || memcmp(P->ap_tv, tv, sizeof tv)) {
-            rb_u1iv(u_tvalid, 4, tv);
-            memcpy(P->ap_tv, tv, sizeof tv);
-        }
-        if (all || memcmp(P->ap_tsc, tsc, sizeof tsc)) {
-            rb_u2fv(u_tscale, 4, &tsc[0][0]);
-            memcpy(P->ap_tsc, tsc, sizeof tsc);
-        }
+    for (i = 0; i < 4; i++) {
+        s_psd.iscube[i][0] = isc[i];
+        s_psd.tvalid[i][0] = tv[i];
+        s_psd.tscale[i][0] = tsc[i][0];
+        s_psd.tscale[i][1] = tsc[i][1];
     }
-    memcpy(&P->ap, st, sizeof P->ap);
-    P->ap_w = (int)s->w; P->ap_h = (int)s->h;
-    P->ap_valid = 1;
+    if (s_cbo && (!s_psd_sent_ok || cb_stale(RB_CB_PSDRAW) || memcmp(&s_psd, &s_psd_sent, sizeof s_psd))) {
+        cb_push(RB_CB_PSDRAW, &s_psd, sizeof s_psd);
+        memcpy(&s_psd_sent, &s_psd, sizeof s_psd);
+        s_psd_sent_ok = 1;
+    }
 }
 
 /* v121: on a traced frame, how many samples each draw actually wrote
@@ -5145,10 +5092,8 @@ void render_constant_counts(uint64_t *ranges, uint64_t *rows)
 
 static void upload_vs(const RdVsState *vs)
 {
-    if (vs->mode == RD_VS_FF && vs->present != P->vs_present) {
-        rb_u1ui(u_present, vs->present);
-        P->vs_present = vs->present;
-    }
+    if (vs->mode == RD_VS_FF)
+        s_vsd.present = vs->present;
     /* The constants: a new range when the generation changed, with the rows
      * this draw's program reads (only those: the range is the whole block, the
      * rows no program reads are left stale); with the same generation, a new
@@ -5194,19 +5139,16 @@ static void upload_vs(const RdVsState *vs)
     }
     if (vs->mode == RD_VS_FF)
         ff_buffers(&vs->ff);
-    {
-        /* v130: 2 = fixed function, whose fog distance (|eye z|) the fragment
-         * shader takes the absolute value of per pixel */
-        int fe = vs->fog_enable ? (vs->mode == RD_VS_FF ? 2 : 1) : 0;
-        if (fe != P->vs_fog[0] || (int32_t)vs->fog_mode != P->vs_fog[1]) {
-            rb_u1i(u_fog_en, fe);
-            rb_u1ui(u_fog_mode, vs->fog_mode);
-            P->vs_fog[0] = fe; P->vs_fog[1] = (int32_t)vs->fog_mode;
-        }
-    }
-    if (vs->fog_param[0] != P->vs_fogp[0] || vs->fog_param[1] != P->vs_fogp[1]) {
-        rb_u2f(u_fogp, vs->fog_param[0], vs->fog_param[1]);
-        P->vs_fogp[0] = vs->fog_param[0]; P->vs_fogp[1] = vs->fog_param[1];
+    /* v130: fog 2 = fixed function, whose fog distance (|eye z|) the fragment
+     * shader takes the absolute value of per pixel */
+    s_vsd.fog_en = vs->fog_enable ? (vs->mode == RD_VS_FF ? 2 : 1) : 0;
+    s_vsd.fog_mode = vs->fog_mode;
+    s_vsd.fogp[0] = vs->fog_param[0];
+    s_vsd.fogp[1] = vs->fog_param[1];
+    if (s_cbo && (!s_vsd_sent_ok || cb_stale(RB_CB_VSDRAW) || memcmp(&s_vsd, &s_vsd_sent, sizeof s_vsd))) {
+        cb_push(RB_CB_VSDRAW, &s_vsd, sizeof s_vsd);
+        memcpy(&s_vsd_sent, &s_vsd, sizeof s_vsd);
+        s_vsd_sent_ok = 1;
     }
 }
 
