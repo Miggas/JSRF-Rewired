@@ -1632,3 +1632,12 @@ a time, each checked against the old output:
   compares against the last sent (`s_ff_last`) instead of each program's copy. 23 uniforms and their
   locations gone. The four FF variants checked with glslangValidator, the blocks' offsets with its
   reflection against `CbFfXform` / `CbFfLight`.
+- (2026-12-19) p223's run: everything right but the HUD's spray can counter (the can and its x),
+  coloured differently by where the player stands and looks: wrong colours, black, gone. The can is
+  a lit fixed-function draw reading `FfLight`. Lights rarely change, so its range stayed bound while
+  the constants' writes moved the ring on; the ring wraps every few frames, and the memory under the
+  bound range was reused (until p223 only `VsConst` used the ring, rebound at each write). Draw time
+  3.96-7.79 us a draw by the scene (the stage minute 3.96); GL thread 7-8% busy.
+- (2026-12-19) p224: each slot keeps where the ring stood when its range was written (`s_cb_lin`); a
+  range the ring has moved half its size past is made again before a draw reads it (`cb_stale`:
+  `VsConst` as a fresh generation, `FfXform` with `FfLight`, or `FfLight` at the next lit draw).

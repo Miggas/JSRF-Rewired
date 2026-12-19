@@ -2230,6 +2230,13 @@ static GLuint s_cbo;
 static uint32_t s_rc_gen;      /* the generation the bound range holds, 0 none */
 static uint32_t s_rc_rows[6];  /* ...and which of its rows are written (the rest are stale) */
 static uint64_t s_n_ccopy;     /* ranges written */
+/* Where the ring stood when each slot's range was written (s_rc.lin). A range stays bound until its
+ * slot is written again, while the other slots' writes move the ring on: once it has moved half its
+ * size the range is about to be written over, and is made again before a draw reads it (p223's
+ * HUD spray can, lit by fixed function's lights read from memory that the constants had since
+ * reused). */
+static uint64_t s_cb_lin[RB_CB_N];
+static int cb_stale(int slot) { return s_rc.lin - s_cb_lin[slot] > s_rc.size / 2; }
 static int s_persist;
 static uint64_t s_n_ring_waits, s_n_ring_big;
 
@@ -5050,6 +5057,7 @@ int render_gl_stats(char *b, size_t n, uint64_t draws)
 static void cb_push(int slot, const void *data, size_t bytes)
 {
     size_t off = ring_alloc(&s_rc, bytes, (size_t)rb_caps()->cbuf_align);
+    s_cb_lin[slot] = s_rc.lin;
     if (s_rc.map)
         memcpy(s_rc.map + off, data, bytes);
     else {
@@ -5081,6 +5089,10 @@ static void ff_buffers(const struct RdFF *f)
     int i;
     if (!s_cbo)
         return;
+    if (s_ff_have && cb_stale(RB_CB_FFXFORM))
+        s_ff_have = 0;                        /* both made again */
+    else if (s_ff_have == 2 && cb_stale(RB_CB_FFLIGHT))
+        s_ff_have = 1;                        /* the lights made again at the next lit draw */
     if (!s_ff_have || memcmp(f, &s_ff_last, split)) {
         CbFfXform x;
         memcpy(x.comp, f->composite, sizeof x.comp);
@@ -5150,7 +5162,7 @@ static void upload_vs(const RdVsState *vs)
                              : vs->vsh > 0 && vs->vsh < RD_VSH_OBJS && s_vobj[vs->vsh].w
                              ? s_vobj[vs->vsh].cmask : all_rows;
         uint32_t rows[6];
-        int i, fresh = vs->const_gen != s_rc_gen || s_see_replay, any = 0;
+        int i, fresh = vs->const_gen != s_rc_gen || s_see_replay || cb_stale(RB_CB_VSCONST), any = 0;
         for (i = 0; i < 6; i++) {
             rows[i] = fresh ? need[i] : need[i] | s_rc_rows[i];
             any |= (need[i] & ~(fresh ? 0u : s_rc_rows[i])) != 0;
@@ -5159,6 +5171,7 @@ static void upload_vs(const RdVsState *vs)
             const size_t bytes = VSH_CONSTANTS * 16;
             size_t off = ring_alloc(&s_rc, bytes, (size_t)rb_caps()->cbuf_align);
             int r = 0;
+            s_cb_lin[RB_CB_VSCONST] = s_rc.lin;
             if (!s_rc.map)
                 rb_buf_bind(GL_UNIFORM_BUFFER, s_cbo);
             while (r < VSH_CONSTANTS) {           /* each run of rows, one copy */
