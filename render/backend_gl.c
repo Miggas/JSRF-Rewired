@@ -2280,7 +2280,7 @@ const RbCaps *rb_caps(void) { return &s_rb_caps; }
 
 /* constant buffers: glBindBufferRange on the uniform-buffer target; a program's blocks given the
    slots of their names (GL 3.3 has no layout(binding) for blocks) */
-static const char *const s_cb_name[RB_CB_N] = { "VsConst" };
+static const char *const s_cb_name[RB_CB_N] = { "VsConst", "FfXform", "FfLight" };
 typedef struct { GLuint slot, buf; GLintptr off; GLsizeiptr size; } CbBind;
 static uint64_t s_cb_binds, s_cb_tsc;       /* on the GL thread: binds made, their time */
 static void cbuf_bind_run(void *a)

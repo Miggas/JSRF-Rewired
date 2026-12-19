@@ -88,7 +88,7 @@ static double s_rf_k;                   /* the latched k for the paths without a
 typedef struct GlProg {
     GLuint id;
     GLint L_bmat, L_bls, L_osi;
-    GLint L_hud, L_zbase, L_zfr, L_scr, L_bgfar, L_vp, L_zs, L_zs2, L_zdirect, L_poff, L_rc_on, L_cicw, L_aicw, L_cocw, L_aocw, L_f0, L_f1, L_final0, L_final1, L_fc0, L_fc1, L_control, L_sp, L_clipmode, L_fogc, L_atest, L_afunc, L_aref, L_tscale, L_iscube, L_tvalid, L_vsmode, L_present, L_prog, L_nins, L_comp, L_mv, L_imv0, L_texm, L_skin, L_light, L_texm_on, L_texgen, L_texpl, L_samb, L_emis, L_malpha, L_cmat, L_lmask, L_spec, L_lamb, L_ldif, L_lspc, L_lhalf, L_ldir, L_lpos, L_latt, L_lrange, L_fog_en, L_fog_mode, L_fogp;
+    GLint L_hud, L_zbase, L_zfr, L_scr, L_bgfar, L_vp, L_zs, L_zs2, L_zdirect, L_poff, L_rc_on, L_cicw, L_aicw, L_cocw, L_aocw, L_f0, L_f1, L_final0, L_final1, L_fc0, L_fc1, L_control, L_sp, L_clipmode, L_fogc, L_atest, L_afunc, L_aref, L_tscale, L_iscube, L_tvalid, L_vsmode, L_present, L_prog, L_nins, L_fog_en, L_fog_mode, L_fogp;
     GLint L_s2d[4], L_scube[4];
     /* What this program's uniforms were last set to (apply_state). */
     int ap_valid, ap_w, ap_h, ap_zdirect, ap_scr, ap_bgfar;
@@ -99,10 +99,9 @@ typedef struct GlProg {
     float ap_tsc[4][2];
     /* Vertex-shader uniforms (upload_vs). */
     uint32_t vs_present;
-    int vs_ff_valid, vs_mode;
+    int vs_mode;
     int32_t vs_fog[2];
     float vs_fogp[2];
-    struct RdFF vs_ff;
     /* For generated vertex programs: the program it was built from. */
     uint32_t key_hash, key_n;
     uint32_t (*key)[4];
@@ -152,29 +151,6 @@ static GlProg *P;                    /* the bound program */
 #define u_present (P->L_present)
 #define u_prog (P->L_prog)
 #define u_nins (P->L_nins)
-#define u_comp (P->L_comp)
-#define u_mv (P->L_mv)
-#define u_imv0 (P->L_imv0)
-#define u_texm (P->L_texm)
-#define u_skin (P->L_skin)
-#define u_light (P->L_light)
-#define u_texm_on (P->L_texm_on)
-#define u_texgen (P->L_texgen)
-#define u_texpl (P->L_texpl)
-#define u_samb (P->L_samb)
-#define u_emis (P->L_emis)
-#define u_malpha (P->L_malpha)
-#define u_cmat (P->L_cmat)
-#define u_lmask (P->L_lmask)
-#define u_spec (P->L_spec)
-#define u_lamb (P->L_lamb)
-#define u_ldif (P->L_ldif)
-#define u_lspc (P->L_lspc)
-#define u_lhalf (P->L_lhalf)
-#define u_ldir (P->L_ldir)
-#define u_lpos (P->L_lpos)
-#define u_latt (P->L_latt)
-#define u_lrange (P->L_lrange)
 #define u_fog_en (P->L_fog_en)
 #define u_fog_mode (P->L_fog_mode)
 #define u_fogp (P->L_fogp)
@@ -211,13 +187,23 @@ static const char *VS_FF =
 "uniform float u_zs; uniform float u_zbase;\n"
 "uniform uint u_present;\n"
 "layout(std140) uniform VsConst { vec4 u_c[192]; };\n"   /* step 6.5: a constant buffer */
-"uniform mat4 u_comp; uniform mat4 u_mv[4]; uniform mat4 u_imv0; uniform mat4 u_texm[4];\n"
-"uniform int u_skin; uniform int u_light; uniform int u_texm_on[4]; uniform int u_texgen[16];\n"
-"uniform vec4 u_texpl[16];\n"
-"uniform vec3 u_samb; uniform vec3 u_emis; uniform float u_malpha;\n"
-"uniform uint u_cmat; uniform uint u_lmask; uniform int u_spec;\n"
-"uniform vec3 u_lamb[8]; uniform vec3 u_ldif[8]; uniform vec3 u_lspc[8]; uniform vec3 u_lhalf[8];\n"
-"uniform vec3 u_ldir[8]; uniform vec3 u_lpos[8]; uniform vec3 u_latt[8]; uniform float u_lrange[8];\n"
+/* step 6.5: fixed function's transforms (each object's) and lights as two constant buffers,
+   laid out std140 (render.c's CbFfXform, CbFfLight) */
+"layout(std140, row_major) uniform FfXform {\n"
+"  mat4 u_comp; mat4 u_mv[4]; mat4 u_imv0; mat4 u_texm[4];\n"
+"  vec4 u_texpl[16];\n"
+"  ivec4 u_ffi; ivec4 u_tmon; ivec4 u_tgen[4];\n"
+"};\n"
+"layout(std140) uniform FfLight {\n"
+"  vec4 u_samb; vec4 u_emis; uvec4 u_ffl;\n"
+"  vec4 u_lamb[8]; vec4 u_ldif[8]; vec4 u_lspc[8]; vec4 u_lhalf[8];\n"
+"  vec4 u_ldir[8]; vec4 u_lpos[8]; vec4 u_latt[8]; vec4 u_lrng[2];\n"
+"};\n"
+"#define u_skin u_ffi.x\n"
+"#define u_malpha u_emis.w\n"
+"#define u_cmat u_ffl.x\n"
+"#define u_lmask u_ffl.y\n"
+"#define u_spec int(u_ffl.z)\n"
 "uniform int u_fog_en; uniform uint u_fog_mode; uniform vec2 u_fogp;\n"
 "#ifdef OLD_CLIP\n"
 "out vec4 v_d0; out vec4 v_d1; out vec4 v_t0; out vec4 v_t1; out vec4 v_t2;\n"
@@ -261,14 +247,15 @@ static const char *VS_FF =
 "    if (mode == 0u) continue;\n"
 "    vec3 vp, hv;\n"
 "    float att = 1.0;\n"
-"    if (mode == 1u) { vp = u_ldir[i]; hv = u_lhalf[i]; }\n"
+"    if (mode == 1u) { vp = u_ldir[i].xyz; hv = u_lhalf[i].xyz; }\n"
 "    else {\n"
-"      vp = u_lpos[i] - eye.xyz;\n"
+"      vp = u_lpos[i].xyz - eye.xyz;\n"
 "      float d = length(vp);\n"
 "      if (d > 0.0) vp /= d;\n"
 "      float den = u_latt[i].x + u_latt[i].y * d + u_latt[i].z * d * d;\n"
 "      att = den > 0.0 ? 1.0 / den : 1.0;\n"
-"      if (u_lrange[i] > 0.0 && d > u_lrange[i]) att = 0.0;\n"
+"      float rng = u_lrng[i >> 2][i & 3];\n"
+"      if (rng > 0.0 && d > rng) att = 0.0;\n"
 "      hv = vec3(vp.xy, vp.z + 1.0);\n"
 "      float hl = length(hv);\n"
 "      if (hl > 0.0) hv /= hl;\n"
@@ -324,8 +311,10 @@ static const char *VS_FF =
 "#endif\n"
 "#if FF_TEXGEN\n"
 "  bool need_n = false;\n"
-"  for (int i = 0; i < 16; i++)\n"
-"    if (u_texgen[i] == 0x2402 || u_texgen[i] == 0x8511 || u_texgen[i] == 0x8512) need_n = true;\n"
+"  for (int i = 0; i < 16; i++) {\n"
+"    int g = u_tgen[i >> 2][i & 3];\n"
+"    if (g == 0x2402 || g == 0x8511 || g == 0x8512) need_n = true;\n"
+"  }\n"
 "  vec3 en = vec3(0.0), refl = vec3(0.0);\n"
 "  if (need_n) {\n"
 "    en = (u_imv0 * vec4(V[2].xyz, 0.0)).xyz;\n"
@@ -340,7 +329,7 @@ static const char *VS_FF =
 "    vec4 tc = V[9 + i];\n"
 "#if FF_TEXGEN\n"
 "    for (int c = 0; c < 4; c++) {\n"
-"      int g = u_texgen[i * 4 + c];\n"
+"      int g = u_tgen[i][c];\n"
 "      vec4 pl = u_texpl[i * 4 + c];\n"
 "      if (g == 0x2400) tc[c] = dot(pl, eye);\n"
 "      else if (g == 0x2401) tc[c] = dot(pl, P);\n"
@@ -352,7 +341,7 @@ static const char *VS_FF =
 "      else if (g == 0x8512) { if (c < 3) tc[c] = refl[c]; }\n"
 "    }\n"
 "#endif\n"
-"    if (u_texm_on[i] != 0) tc = u_texm[i] * tc;\n"
+"    if (u_tmon[i] != 0) tc = u_texm[i] * tc;\n"
 "    t[i] = tc;\n"
 "  }\n"
 "}\n"
@@ -1140,10 +1129,8 @@ static void get_locs(GlProg *p)
     U(hud); U(scr); U(bgfar); U(vp); U(zs); U(zs2); U(zdirect); U(poff); U(rc_on); U(cicw); U(aicw); U(cocw);
     U(aocw); U(f0); U(f1); U(final0); U(final1); U(fc0); U(fc1); U(control); U(sp);
     U(clipmode); U(fogc); U(atest); U(afunc); U(aref); U(tscale); U(iscube); U(tvalid);
-    U(vsmode); U(present); U(prog); U(nins); U(comp); U(mv); U(imv0); U(texm);
-    U(skin); U(light); U(texm_on); U(texgen); U(texpl); U(samb); U(emis); U(malpha);
-    U(cmat); U(lmask); U(spec); U(lamb); U(ldif); U(lspc); U(lhalf); U(ldir); U(lpos);
-    U(latt); U(lrange); U(fog_en); U(fog_mode); U(fogp);
+    U(vsmode); U(present); U(prog); U(nins);
+    U(fog_en); U(fog_mode); U(fogp);
 #undef U
     for (i = 0; i < 4; i++) {
         char n[16];
@@ -1157,7 +1144,6 @@ static void get_locs(GlProg *p)
     rb_cbuf_slots(id);                 /* step 6.5: its constant buffers */
     p->ap_valid = 0;
     p->vs_present = 0xFFFFFFFFu;
-    p->vs_ff_valid = 0;
     p->vs_mode = -1;
     p->vs_fog[0] = p->vs_fog[1] = -1;
     p->vs_fogp[0] = p->vs_fogp[1] = -1e30f;
@@ -5059,6 +5045,85 @@ int render_gl_stats(char *b, size_t n, uint64_t draws)
     return rb_call_stats(b, n, draws, 0);
 }
 
+/* Step 6.5: a constant buffer's data for the draws that follow: into the next slot of the
+ * constants' ring (s_rc), bound to its slot */
+static void cb_push(int slot, const void *data, size_t bytes)
+{
+    size_t off = ring_alloc(&s_rc, bytes, (size_t)rb_caps()->cbuf_align);
+    if (s_rc.map)
+        memcpy(s_rc.map + off, data, bytes);
+    else {
+        rb_buf_bind(GL_UNIFORM_BUFFER, s_cbo);
+        rb_buf_sub(GL_UNIFORM_BUFFER, (intptr_t)off, (intptr_t)bytes, data);
+    }
+    rb_cbuf_bind(slot, s_cbo, (intptr_t)off, (intptr_t)bytes);
+}
+
+/* Fixed function's two constant buffers, std140 as VS_FF's blocks: the transforms (each object's)
+ * and the lights (made only when lit draws change them). Matrices row-major, as RdFF has them. */
+typedef struct {
+    float   comp[16], mv[4][16], imv0[16], texm[4][16];
+    float   texpl[16][4];
+    int32_t ffi[4], tmon[4], tgen[4][4];      /* ffi: skin mode */
+} CbFfXform;
+typedef struct {
+    float    samb[4], emis[4];                /* emis[3]: the material's alpha */
+    uint32_t ffl[4];                          /* colour material, light modes, specular */
+    float    lamb[8][4], ldif[8][4], lspc[8][4], lhalf[8][4];
+    float    ldir[8][4], lpos[8][4], latt[8][4], lrng[8];
+} CbFfLight;
+static struct RdFF s_ff_last;
+static int s_ff_have;          /* 1 the transforms sent, 2 the lights too */
+
+static void ff_buffers(const struct RdFF *f)
+{
+    const size_t split = offsetof(struct RdFF, scene_ambient);
+    int i;
+    if (!s_cbo)
+        return;
+    if (!s_ff_have || memcmp(f, &s_ff_last, split)) {
+        CbFfXform x;
+        memcpy(x.comp, f->composite, sizeof x.comp);
+        memcpy(x.mv, f->mv, sizeof x.mv);
+        memcpy(x.imv0, f->inv_mv0, sizeof x.imv0);
+        memcpy(x.texm, f->texmat, sizeof x.texm);
+        memcpy(x.texpl, f->texplane, sizeof x.texpl);
+        memset(x.ffi, 0, sizeof x.ffi);
+        x.ffi[0] = f->skin_mode;
+        x.ffi[1] = f->lighting;
+        memcpy(x.tmon, f->texmat_on, sizeof x.tmon);
+        memcpy(x.tgen, f->texgen, sizeof x.tgen);
+        cb_push(RB_CB_FFXFORM, &x, sizeof x);
+        memcpy(&s_ff_last, f, split);
+        if (!s_ff_have)
+            s_ff_have = 1;
+    }
+    if (f->lighting && (s_ff_have < 2 || memcmp((const char *)f + split, (const char *)&s_ff_last + split,
+                                                sizeof *f - split))) {
+        CbFfLight l;
+        memset(&l, 0, sizeof l);
+        memcpy(l.samb, f->scene_ambient, 3 * sizeof(float));
+        memcpy(l.emis, f->emission, 3 * sizeof(float));
+        l.emis[3] = f->mat_alpha;
+        l.ffl[0] = f->color_material;
+        l.ffl[1] = f->light_enable;
+        l.ffl[2] = f->specular_on;
+        for (i = 0; i < 8; i++) {
+            memcpy(l.lamb[i], f->l_amb[i], 3 * sizeof(float));
+            memcpy(l.ldif[i], f->l_dif[i], 3 * sizeof(float));
+            memcpy(l.lspc[i], f->l_spc[i], 3 * sizeof(float));
+            memcpy(l.lhalf[i], f->l_half[i], 3 * sizeof(float));
+            memcpy(l.ldir[i], f->l_dir[i], 3 * sizeof(float));
+            memcpy(l.lpos[i], f->l_pos[i], 3 * sizeof(float));
+            memcpy(l.latt[i], f->l_att[i], 3 * sizeof(float));
+            l.lrng[i] = f->l_range[i];
+        }
+        cb_push(RB_CB_FFLIGHT, &l, sizeof l);
+        memcpy((char *)&s_ff_last + split, (const char *)f + split, sizeof *f - split);
+        s_ff_have = 2;
+    }
+}
+
 /* the vertex constants: ranges made and rows copied into them (host/d3d_native.c's report) */
 void render_constant_counts(uint64_t *ranges, uint64_t *rows)
 {
@@ -5114,53 +5179,8 @@ static void upload_vs(const RdVsState *vs)
             s_n_ccopy++;
         }
     }
-    if (vs->mode == RD_VS_FF) {
-        typedef struct RdFF FF;
-        const size_t split = offsetof(FF, scene_ambient);
-        if (!P->vs_ff_valid || memcmp(&vs->ff, &P->vs_ff, split)) {
-            /* v167: each group only when it changed (from one object to the
-             * next it is usually the model-view and composite matrices; all
-             * nine went every time, each a call into the driver) */
-            int all = !P->vs_ff_valid;
-#define FFCH(f) (all || memcmp(&vs->ff.f, &P->vs_ff.f, sizeof vs->ff.f))
-            if (FFCH(composite)) rb_umat4(u_comp, 1, GL_TRUE, vs->ff.composite);
-            if (FFCH(mv))        rb_umat4(u_mv, 4, GL_TRUE, &vs->ff.mv[0][0]);
-            if (FFCH(inv_mv0))   rb_umat4(u_imv0, 1, GL_TRUE, vs->ff.inv_mv0);
-            if (FFCH(texmat))    rb_umat4(u_texm, 4, GL_TRUE, &vs->ff.texmat[0][0]);
-            if (FFCH(texplane))  rb_u4fv(u_texpl, 16, &vs->ff.texplane[0][0][0]);
-            if (FFCH(skin_mode)) rb_u1i(u_skin, vs->ff.skin_mode);
-            if (FFCH(lighting))  rb_u1i(u_light, vs->ff.lighting);
-            if (FFCH(texmat_on)) rb_u1iv(u_texm_on, 4, vs->ff.texmat_on);
-            if (FFCH(texgen))    rb_u1iv(u_texgen, 16, &vs->ff.texgen[0][0]);
-#undef FFCH
-            memcpy(&P->vs_ff, &vs->ff, split);
-            if (!P->vs_ff_valid)
-                P->vs_ff_valid = 1;
-        }
-        if (vs->ff.lighting && (P->vs_ff_valid < 2
-                || memcmp((const char *)&vs->ff + split, (const char *)&P->vs_ff + split,
-                          sizeof(FF) - split))) {
-            int all = P->vs_ff_valid < 2;          /* v167: per group, as above */
-#define FFCH(f) (all || memcmp(&vs->ff.f, &P->vs_ff.f, sizeof vs->ff.f))
-            if (FFCH(scene_ambient))  rb_u3fv(u_samb, 1, vs->ff.scene_ambient);
-            if (FFCH(emission))       rb_u3fv(u_emis, 1, vs->ff.emission);
-            if (FFCH(mat_alpha))      rb_u1f(u_malpha, vs->ff.mat_alpha);
-            if (FFCH(color_material)) rb_u1ui(u_cmat, vs->ff.color_material);
-            if (FFCH(light_enable))   rb_u1ui(u_lmask, vs->ff.light_enable);
-            if (FFCH(specular_on))    rb_u1i(u_spec, (int)vs->ff.specular_on);
-            if (FFCH(l_amb))          rb_u3fv(u_lamb, 8, &vs->ff.l_amb[0][0]);
-            if (FFCH(l_dif))          rb_u3fv(u_ldif, 8, &vs->ff.l_dif[0][0]);
-            if (FFCH(l_spc))          rb_u3fv(u_lspc, 8, &vs->ff.l_spc[0][0]);
-            if (FFCH(l_half))         rb_u3fv(u_lhalf, 8, &vs->ff.l_half[0][0]);
-            if (FFCH(l_dir))          rb_u3fv(u_ldir, 8, &vs->ff.l_dir[0][0]);
-            if (FFCH(l_pos))          rb_u3fv(u_lpos, 8, &vs->ff.l_pos[0][0]);
-            if (FFCH(l_att))          rb_u3fv(u_latt, 8, &vs->ff.l_att[0][0]);
-            if (FFCH(l_range))        rb_u1fv(u_lrange, 8, vs->ff.l_range);
-#undef FFCH
-            memcpy((char *)&P->vs_ff + split, (const char *)&vs->ff + split, sizeof(FF) - split);
-            P->vs_ff_valid = 2;
-        }
-    }
+    if (vs->mode == RD_VS_FF)
+        ff_buffers(&vs->ff);
     {
         /* v130: 2 = fixed function, whose fog distance (|eye z|) the fragment
          * shader takes the absolute value of per pixel */

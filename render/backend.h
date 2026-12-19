@@ -41,7 +41,12 @@ void rb_fixed(const RbFixed *f);
 /* A shader's constants come in blocks (GLSL: a std140 uniform block named for its slot), each read
  * from a range of a buffer (made with rb_buf_new on the uniform-buffer target): the range bound to
  * a slot is what the draws that follow read, as Direct3D's constant buffers. */
-enum { RB_CB_VSCONST, RB_CB_N };          /* the vertex program's 192 constants: block VsConst */
+enum {
+    RB_CB_VSCONST,      /* the vertex program's 192 constants: block VsConst */
+    RB_CB_FFXFORM,      /* fixed function's transforms: block FfXform */
+    RB_CB_FFLIGHT,      /* fixed function's materials and lights: block FfLight */
+    RB_CB_N
+};
 void rb_cbuf_bind(int slot, uint32_t buf, intptr_t off, intptr_t size);
 /* a program's blocks are read from their slots (each program once, after it is built) */
 void rb_cbuf_slots(uint32_t prog);

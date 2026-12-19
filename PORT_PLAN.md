@@ -1617,3 +1617,18 @@ a time, each checked against the old output:
   waited for, the game thread's waits for room), and now the GL thread's busy time (wall time less
   its idle spins and sleeps, `s_gt_idle_tsc`) and the constant-buffer binds' count and time on it
   (`glBindBufferRange` timed with rdtsc), with frame latency.
+- (2026-12-19) p222's run: the GL thread busy 2.6 s of 60 (4%); 480,665 constant-buffer binds took
+  60 ms there (0.12 us each); the title and menus' minute at 5.17 us a draw, p219's 5.11. So the
+  constant buffer costs nothing, p220-p221's first minutes were the scenes, and the drawing path's
+  ~5 us is the game thread's own work (render.c and the data), not the driver. GL calls 5.0 a draw,
+  the most after the draws `BindTexture` (0.8), `UniformMatrix4fv` (0.6: fixed function's matrices),
+  `ActiveTexture`, `UseProgram`, `BindVertexArray`, `Enable`. 6.5 (1a) done.
+- (2026-12-19) p223, 6.5 (1b): fixed function's uniforms are two constant buffers. `FfXform`
+  (std140, row_major: the composite, four model-view, the inverse and four texture matrices, the
+  texture planes, the skin mode, which texture matrices and texgen modes) changes with each object;
+  `FfLight` (ambient, emission and the material's alpha, colour material, light modes, specular,
+  eight lights' colours, half vectors, directions, positions, attenuation and ranges, vec3s padded
+  to vec4) only when lit draws change it. Both from the constants' ring (`cb_push`); the renderer
+  compares against the last sent (`s_ff_last`) instead of each program's copy. 23 uniforms and their
+  locations gone. The four FF variants checked with glslangValidator, the blocks' offsets with its
+  reflection against `CbFfXform` / `CbFfLight`.
