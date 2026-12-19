@@ -98,7 +98,6 @@ void d3dn_passthrough(NativeDraw *d);              /* the game's thread, after S
 /* d3d_constants.c: as the game has set them so far */
 int  d3dn_constants_init(void);
 const float *d3dn_constants(uint32_t *gen);         /* the 192 constants */
-int  d3dn_constants_changed(uint32_t since, uint32_t *lo, uint32_t *hi);
 const float (*d3dn_attributes(uint32_t *ever))[4];  /* the 16 attributes' values */
 
 /* d3d_draw.c: D3DN_DRAWN or D3DN_EMPTY (no triangle: nothing to draw), or why it is not drawn */

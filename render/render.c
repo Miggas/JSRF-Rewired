@@ -88,7 +88,7 @@ static double s_rf_k;                   /* the latched k for the paths without a
 typedef struct GlProg {
     GLuint id;
     GLint L_bmat, L_bls, L_osi;
-    GLint L_hud, L_zbase, L_zfr, L_scr, L_bgfar, L_vp, L_zs, L_zs2, L_zdirect, L_poff, L_rc_on, L_cicw, L_aicw, L_cocw, L_aocw, L_f0, L_f1, L_final0, L_final1, L_fc0, L_fc1, L_control, L_sp, L_clipmode, L_fogc, L_atest, L_afunc, L_aref, L_tscale, L_iscube, L_tvalid, L_vsmode, L_present, L_c, L_prog, L_nins, L_comp, L_mv, L_imv0, L_texm, L_skin, L_light, L_texm_on, L_texgen, L_texpl, L_samb, L_emis, L_malpha, L_cmat, L_lmask, L_spec, L_lamb, L_ldif, L_lspc, L_lhalf, L_ldir, L_lpos, L_latt, L_lrange, L_fog_en, L_fog_mode, L_fogp;
+    GLint L_hud, L_zbase, L_zfr, L_scr, L_bgfar, L_vp, L_zs, L_zs2, L_zdirect, L_poff, L_rc_on, L_cicw, L_aicw, L_cocw, L_aocw, L_f0, L_f1, L_final0, L_final1, L_fc0, L_fc1, L_control, L_sp, L_clipmode, L_fogc, L_atest, L_afunc, L_aref, L_tscale, L_iscube, L_tvalid, L_vsmode, L_present, L_prog, L_nins, L_comp, L_mv, L_imv0, L_texm, L_skin, L_light, L_texm_on, L_texgen, L_texpl, L_samb, L_emis, L_malpha, L_cmat, L_lmask, L_spec, L_lamb, L_ldif, L_lspc, L_lhalf, L_ldir, L_lpos, L_latt, L_lrange, L_fog_en, L_fog_mode, L_fogp;
     GLint L_s2d[4], L_scube[4];
     /* What this program's uniforms were last set to (apply_state). */
     int ap_valid, ap_w, ap_h, ap_zdirect, ap_scr, ap_bgfar;
@@ -98,8 +98,7 @@ typedef struct GlProg {
     GLint ap_isc[4], ap_tv[4];
     float ap_tsc[4][2];
     /* Vertex-shader uniforms (upload_vs). */
-    uint32_t vs_const_gen, vs_present;
-    int c_n;              /* v117: active size of u_c[] with consecutive locations; <= 0 unknown */
+    uint32_t vs_present;
     int vs_ff_valid, vs_mode;
     int32_t vs_fog[2];
     float vs_fogp[2];
@@ -151,7 +150,6 @@ static GlProg *P;                    /* the bound program */
 #define u_tvalid (P->L_tvalid)
 #define u_vsmode (P->L_vsmode)
 #define u_present (P->L_present)
-#define u_c (P->L_c)
 #define u_prog (P->L_prog)
 #define u_nins (P->L_nins)
 #define u_comp (P->L_comp)
@@ -212,7 +210,7 @@ static const char *VS_FF =
 "uniform vec3 u_hud;\n"
 "uniform float u_zs; uniform float u_zbase;\n"
 "uniform uint u_present;\n"
-"uniform vec4 u_c[192];\n"
+"layout(std140) uniform VsConst { vec4 u_c[192]; };\n"   /* step 6.5: a constant buffer */
 "uniform mat4 u_comp; uniform mat4 u_mv[4]; uniform mat4 u_imv0; uniform mat4 u_texm[4];\n"
 "uniform int u_skin; uniform int u_light; uniform int u_texm_on[4]; uniform int u_texgen[16];\n"
 "uniform vec4 u_texpl[16];\n"
@@ -427,7 +425,7 @@ static const char *VSH_HEAD =
 "uniform vec2 u_vp; uniform int u_scr;\n"
 "uniform vec3 u_hud;\n"
 "uniform float u_zs; uniform float u_zbase;\n"
-"uniform vec4 u_c[192];\n"
+"layout(std140) uniform VsConst { vec4 u_c[192]; };\n"   /* step 6.5: a constant buffer */
 "uniform int u_fog_en; uniform uint u_fog_mode; uniform vec2 u_fogp;\n"
 "#ifdef OLD_CLIP\n"
 "out vec4 v_d0; out vec4 v_d1; out vec4 v_t0; out vec4 v_t1; out vec4 v_t2;\n"
@@ -1142,7 +1140,7 @@ static void get_locs(GlProg *p)
     U(hud); U(scr); U(bgfar); U(vp); U(zs); U(zs2); U(zdirect); U(poff); U(rc_on); U(cicw); U(aicw); U(cocw);
     U(aocw); U(f0); U(f1); U(final0); U(final1); U(fc0); U(fc1); U(control); U(sp);
     U(clipmode); U(fogc); U(atest); U(afunc); U(aref); U(tscale); U(iscube); U(tvalid);
-    U(vsmode); U(present); U(c); U(prog); U(nins); U(comp); U(mv); U(imv0); U(texm);
+    U(vsmode); U(present); U(prog); U(nins); U(comp); U(mv); U(imv0); U(texm);
     U(skin); U(light); U(texm_on); U(texgen); U(texpl); U(samb); U(emis); U(malpha);
     U(cmat); U(lmask); U(spec); U(lamb); U(ldif); U(lspc); U(lhalf); U(ldir); U(lpos);
     U(latt); U(lrange); U(fog_en); U(fog_mode); U(fogp);
@@ -1156,12 +1154,8 @@ static void get_locs(GlProg *p)
         rb_u1i(p->L_s2d[i], i);        /* 2D on units 0-3 */
         rb_u1i(p->L_scube[i], 4 + i);  /* cube on units 4-7 */
     }
-    /* v117: how much of u_c[] is live, and whether its elements' locations
-     * run on from u_c[0], so a changed range can be sent by itself. A range
-     * past the live size would land on whatever uniform comes next. */
-    p->c_n = p->L_c >= 0 ? rb_uniform_vec4_len(id, "u_c", p->L_c) : 0;
+    rb_cbuf_slots(id);                 /* step 6.5: its constant buffers */
     p->ap_valid = 0;
-    p->vs_const_gen = 0;
     p->vs_present = 0xFFFFFFFFu;
     p->vs_ff_valid = 0;
     p->vs_mode = -1;
@@ -2218,6 +2212,14 @@ typedef struct {
     uint64_t lin;                     /* v313v: bytes passed through, wraps counted */
 } GlRing;
 static GlRing s_rv, s_rv2, s_ri;      /* CPU vertices, raw inputs, indices */
+/* Step 6.5: the vertex constants as a constant buffer. Each generation of the 192 (the port's
+ * Direct3D starts one at each write) is copied whole into the next slot of a ring and that range
+ * bound to slot RB_CB_VSCONST, which every program reads: once per generation for all programs,
+ * where each program used to be sent the constants changed since it last ran. */
+#define RD_CB_BYTES (8u << 20)
+static GlRing s_rc;
+static GLuint s_cbo;
+static uint32_t s_rc_gen;      /* the generation the bound range holds, 0 none */
 static int s_persist;
 static uint64_t s_n_ring_waits, s_n_ring_big;
 
@@ -2427,6 +2429,18 @@ static int init_gl(void)
         rb_bind_vbuf(s_vbo2);
         rb_buf_bind(GL_ELEMENT_ARRAY_BUFFER, s_ebo);
         rb_va_bind(s_vao); s_cur_attr_ok = 0;
+        /* step 6.5: the vertex constants' ring (mapped where the vertex rings are; else each
+           generation written into it with glBufferSubData) */
+        rb_buf_new(1, &s_cbo);
+        if (!s_persist || !ring_create(&s_rc, GL_UNIFORM_BUFFER, s_cbo, RD_CB_BYTES)) {
+            memset(&s_rc, 0, sizeof s_rc);
+            s_rc.size = RD_CB_BYTES;
+            s_rc.seg = s_rc.seg_lo = -1;
+            s_rc.buf = s_cbo;
+            rb_buf_bind(GL_UNIFORM_BUFFER, s_cbo);
+            rb_buf_data(GL_UNIFORM_BUFFER, RD_CB_BYTES, NULL, GL_STREAM_DRAW);
+            rb_errors_drain();
+        }
         /* What an input with no array reads: (0,0,0,1), as fetch_attr gives. */
         for (i = 0; i < 16; i++)
             rb_attr_const4f((GLuint)i, 0.0f, 0.0f, 0.0f, 1.0f); s_cur_attr_ok = 0;
@@ -5010,49 +5024,29 @@ int render_map_native(uint32_t k, const RdNatAttr *a, const float (*cval)[4],
     return 1;
 }
 
-static int s_full_consts;      /* RECOMP_GL_FULL_CONSTS=1: all 192 on any change */
 static uint64_t s_n_cvec;      /* constant vectors uploaded */
 /* The vertex shader's uniforms, sent only when they changed (per program). */
 static int s_see_replay;   /* v313x: drawing the held see-through halves */
 static void upload_vs(const RdVsState *vs)
 {
-    static int init;
-    if (!init) {
-        init = 1;
-        s_full_consts = getenv("RECOMP_GL_FULL_CONSTS") != NULL;
-    }
     if (vs->mode == RD_VS_FF && vs->present != P->vs_present) {
         rb_u1ui(u_present, vs->present);
         P->vs_present = vs->present;
     }
-    /* v313x: a held see-through half drawn later (s_see_replay) brings its own
-     * copy of the constants: all of them go, and the program is left marked
-     * so the next draw sends all of its own. v313v went by the generation
-     * (xor 1<<31), and the second held draw of one program got only the
-     * constants changed since some other point: stale ones, the HUD's
-     * screen offset among them -- its see-through pixels (letter edges,
-     * fading text) drawn where the 4:3 HUD would be (the ghost text). */
-    if (vs->consts && (vs->const_gen != P->vs_const_gen || s_see_replay)) {
-        /* v117: only the ones changed since this program last had them --
-         * usually a matrix or two of the 192. A program that has not run for
-         * 2^30 changes gets them all, so the generations cannot wrap past it. */
-        uint32_t lo = 0, hi = VSH_CONSTANTS;
-        if (P->c_n <= 0 || s_full_consts || s_see_replay) {
-            rb_u4fv(u_c, VSH_CONSTANTS, vs->consts);
-        } else {
-            if (P->vs_const_gen && (uint32_t)(vs->const_gen - P->vs_const_gen) < (1u << 30)) {
-                if (!vs->const_changed(P->vs_const_gen, &lo, &hi))
-                    lo = hi = 0;
-            }
-            if (hi > (uint32_t)P->c_n)
-                hi = (uint32_t)P->c_n;
-            if (hi > lo)
-                rb_u4fv(u_c + (GLint)lo, (GLsizei)(hi - lo), vs->consts + (size_t)lo * 4);
-            else
-                hi = lo;
+    /* the constants, once per generation: a held see-through half drawn later
+     * (s_see_replay) brings its own copy, and leaves the next draw to copy its own */
+    if (vs->consts && s_cbo && (vs->const_gen != s_rc_gen || s_see_replay)) {
+        const size_t bytes = VSH_CONSTANTS * 16;
+        size_t off = ring_alloc(&s_rc, bytes, (size_t)rb_caps()->cbuf_align);
+        if (s_rc.map)
+            memcpy(s_rc.map + off, vs->consts, bytes);
+        else {
+            rb_buf_bind(GL_UNIFORM_BUFFER, s_cbo);
+            rb_buf_sub(GL_UNIFORM_BUFFER, (intptr_t)off, (intptr_t)bytes, vs->consts);
         }
-        s_n_cvec += hi - lo;
-        P->vs_const_gen = s_see_replay ? 0 : vs->const_gen;
+        rb_cbuf_bind(RB_CB_VSCONST, s_cbo, (intptr_t)off, (intptr_t)bytes);
+        s_n_cvec += VSH_CONSTANTS;
+        s_rc_gen = s_see_replay ? 0 : vs->const_gen;
     }
     if (vs->mode == RD_VS_FF) {
         typedef struct RdFF FF;

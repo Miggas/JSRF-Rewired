@@ -295,7 +295,6 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     vs.mode = d->mode == 3 ? RD_VS_PROGRAM : d->mode;
     vs.present = present;
     vs.consts = d3dn_constants(&vs.const_gen);
-    vs.const_changed = d3dn_constants_changed;
     vs.fog_enable = d->fog_enable;
     vs.fog_mode = d->fog_mode;
     vs.fog_param[0] = d->fog_param[0];

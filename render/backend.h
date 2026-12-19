@@ -36,6 +36,15 @@ typedef struct {
 
 /* set for the draws that follow; the backend sends only what changed */
 void rb_fixed(const RbFixed *f);
+
+/* ── constant buffers ─────────────────────────────────────────────────── */
+/* A shader's constants come in blocks (GLSL: a std140 uniform block named for its slot), each read
+ * from a range of a buffer (made with rb_buf_new on the uniform-buffer target): the range bound to
+ * a slot is what the draws that follow read, as Direct3D's constant buffers. */
+enum { RB_CB_VSCONST, RB_CB_N };          /* the vertex program's 192 constants: block VsConst */
+void rb_cbuf_bind(int slot, uint32_t buf, intptr_t off, intptr_t size);
+/* a program's blocks are read from their slots (each program once, after it is built) */
+void rb_cbuf_slots(uint32_t prog);
 /* something outside rb_fixed changed that state: send it all next time */
 void rb_fixed_lost(void);
 
@@ -225,6 +234,7 @@ typedef struct {
     int aniso;                 /* anisotropic filtering */
     int attrib_binding;        /* vertex formats apart from buffers (GL: VAB + multi_bind) */
     int fp64;                  /* double precision in shaders (GL: ARB_gpu_shader_fp64) */
+    int cbuf_align;            /* a constant buffer's offset is a multiple of this */
 } RbCaps;
 /* The device (GL: an SDL window and a 3.3 core context, its functions
  * loaded). 0 when there is none; the log says why. */

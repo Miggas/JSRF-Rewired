@@ -104,7 +104,6 @@ typedef struct {
     uint32_t const_gen;
     /* The registers changed after generation `since`, as [*lo, *hi); 0 when
      * none did (the port's constants: d3d_constants.c). */
-    int (*const_changed)(uint32_t since, uint32_t *lo, uint32_t *hi);
     /* fixed function (mode 1) -- row-major, as the executor keeps them */
     struct RdFF {
         float    composite[16], mv[4][16], inv_mv0[16];

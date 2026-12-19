@@ -7,16 +7,14 @@
    0-767 are the 192 constants, 768-831 the 16 attributes.
 
    A draw is made within its call (d3d_native.c), so each write goes straight into the image the
-   draws read, with a generation per constant: the renderer sends a program only the constants
-   changed since it last ran (RdVsState.const_changed). */
+   draws read; a write to the constants starts a new generation, and the renderer copies the 192
+   into its constant buffer once per generation (render.c, upload_vs). */
 #include <stdlib.h>
 #include "d3d_native.h"
 
 #define WORDS (208 * 4)
 static float g_img[208][4];
-static uint32_t g_gen[192];
-static uint32_t g_now = 0x80000000u;        /* far from the renderer's other generations: a program
-                                               moving between the two is sent all of them */
+static uint32_t g_now = 1;                  /* the constants' generation (never 0: "none") */
 static uint32_t g_aever;                    /* the attributes given a value so far */
 
 int d3dn_constants_init(void)
@@ -35,13 +33,12 @@ void __cdecl port_d3d_constants_write(uint32_t first, const void *data, uint32_t
         return;
     if (first + n > WORDS)
         n = WORDS - first;
-    g_now++;
+    if (first < 192 * 4 && ++g_now == 0)
+        g_now = 1;
     for (i = 0; i < n; i++) {
         uint32_t d = first + i;
         ((uint32_t *)g_img)[d] = w[i];
-        if (d < 192 * 4)
-            g_gen[d >> 2] = g_now;
-        else
+        if (d >= 192 * 4)
             g_aever |= 1u << ((d - 192 * 4) >> 2);
     }
 }
@@ -50,19 +47,6 @@ const float *d3dn_constants(uint32_t *gen)
 {
     if (gen) *gen = g_now;
     return &g_img[0][0];
-}
-
-int d3dn_constants_changed(uint32_t since, uint32_t *lo, uint32_t *hi)
-{
-    uint32_t i, l = 192, h = 0;
-    for (i = 0; i < 192; i++)
-        if ((int32_t)(g_gen[i] - since) > 0) {
-            if (i < l) l = i;
-            h = i + 1;
-        }
-    *lo = l;
-    *hi = h;
-    return h > l;
 }
 
 /* The attributes' current values, and which were ever set (an input with neither an array nor a

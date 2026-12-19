@@ -3,6 +3,8 @@
 #ifndef RENDER_BACKEND_NAMES_H
 #define RENDER_BACKEND_NAMES_H
 #define rb_fixed RB_BACKEND_PREFIX(fixed)
+#define rb_cbuf_bind RB_BACKEND_PREFIX(cbuf_bind)
+#define rb_cbuf_slots RB_BACKEND_PREFIX(cbuf_slots)
 #define rb_fixed_lost RB_BACKEND_PREFIX(fixed_lost)
 #define rb_shader_options RB_BACKEND_PREFIX(shader_options)
 #define rb_program_build RB_BACKEND_PREFIX(program_build)
@@ -118,6 +120,8 @@
 #define rb_shader_cache_path RB_BACKEND_PREFIX(shader_cache_path)
 #define RB_OPS_TABLE(label) { label, \
     rb_fixed, \
+    rb_cbuf_bind, \
+    rb_cbuf_slots, \
     rb_fixed_lost, \
     rb_shader_options, \
     rb_program_build, \

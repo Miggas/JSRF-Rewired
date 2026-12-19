@@ -2265,6 +2265,7 @@ int rb_init(void)
     v = 0; glGetIntegerv(GL_MAX_SAMPLES, &v);                    s_rb_caps.max_samples = v;
     v = 0; glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &v);  s_rb_caps.vs_uniform_comps = v;
     s_rb_caps.persistent_buffers = GLAD_GL_ARB_buffer_storage && glad_glBufferStorage;
+    v = 256; glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &v);   s_rb_caps.cbuf_align = v > 0 ? v : 256;
     s_rb_caps.dxt = GLAD_GL_EXT_texture_compression_s3tc;
     s_rb_caps.aniso = GLAD_GL_ARB_texture_filter_anisotropic
                       || GLAD_GL_EXT_texture_filter_anisotropic;
@@ -2276,6 +2277,36 @@ int rb_init(void)
 }
 
 const RbCaps *rb_caps(void) { return &s_rb_caps; }
+
+/* constant buffers: glBindBufferRange on the uniform-buffer target; a program's blocks given the
+   slots of their names (GL 3.3 has no layout(binding) for blocks) */
+static const char *const s_cb_name[RB_CB_N] = { "VsConst" };
+typedef struct { GLuint slot, buf; GLintptr off; GLsizeiptr size; } CbBind;
+static void cbuf_bind_run(void *a)
+{
+    const CbBind *b = (const CbBind *)a;
+    glad_glBindBufferRange(GL_UNIFORM_BUFFER, b->slot, b->buf, b->off, b->size);
+}
+void rb_cbuf_bind(int slot, uint32_t buf, intptr_t off, intptr_t size)
+{
+    CbBind b;
+    b.slot = (GLuint)slot; b.buf = buf; b.off = (GLintptr)off; b.size = (GLsizeiptr)size;
+    gt_call(cbuf_bind_run, &b, sizeof b);
+}
+static void cbuf_slots_run(void *a)
+{
+    GLuint p = *(const GLuint *)a, i;
+    for (i = 0; i < RB_CB_N; i++) {
+        GLuint k = glad_glGetUniformBlockIndex(p, s_cb_name[i]);
+        if (k != GL_INVALID_INDEX)
+            glad_glUniformBlockBinding(p, k, i);
+    }
+}
+void rb_cbuf_slots(uint32_t prog)
+{
+    GLuint p = prog;
+    gt_call(cbuf_slots_run, &p, sizeof p);
+}
 
 void rb_init_state(int clip_planes)
 {

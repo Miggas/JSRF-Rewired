@@ -7,6 +7,8 @@
 typedef struct RbOps {
     const char *name;
     void (*fixed)(const RbFixed *f);
+    void (*cbuf_bind)(int slot, uint32_t buf, intptr_t off, intptr_t size);
+    void (*cbuf_slots)(uint32_t prog);
     void (*fixed_lost)(void);
     void (*shader_options)(const char *(*defs)(void), int (*salt)(const char **out, int max));
     uint32_t (*program_build)(const char *vsrc, const char *fsrc);

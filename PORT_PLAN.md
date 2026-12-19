@@ -1577,3 +1577,23 @@ a time, each checked against the old output:
   caches); dependencies Vulkan-Headers and volk (sources) and glslang (C++, library only, GLSL to
   SPIR-V at run time). The port's `render.c` still has the backend's pipelines-ahead wait. So the
   Vulkan step can bring that backend across instead of writing one under a reshaped interface.
+- (2026-12-19) Decided: 6.5 as planned, a Direct3D-shaped `backend.h`, then a new Vulkan backend
+  under it (the recomp's backend stays a reference). 6.5 in steps, by what Vulkan needs most:
+  (1) uniforms as constant buffers, a group at a time: the vertex program's constants, fixed
+  function's transforms and lights, the combiner, alpha and fog, the target's view and depth;
+  (2) the fixed state as state objects (`RbFixed` already sends blend, depth, stencil, cull and the
+  colour mask as one block: what's left is making it a whole pipeline description with the program
+  and vertex layout); (3) vertex layouts as objects; (4) textures and samplers; (5) targets as passes
+  with explicit copies and read-backs; (6) the GL-only calls gone.
+- (2026-12-19) p220, 6.5 (1a): the vertex constants are a constant buffer. `backend.h`: constant
+  buffer slots (`RB_CB_VSCONST`), `rb_cbuf_bind` (a buffer range for a slot; GL
+  `glBindBufferRange`), `rb_cbuf_slots` (a program's blocks to their slots; GL
+  `glUniformBlockBinding` by name), `RbCaps.cbuf_align`. The shaders' `u_c[192]` is
+  `layout(std140) uniform VsConst`. Each generation of the 192 (a new one at each constants write
+  in the port's Direct3D; attribute writes no longer start one) is copied whole (3 KB) into the
+  next slot of an 8 MB ring (mapped and fenced as the vertex rings; glBufferSubData without
+  persistent buffers) and bound for every program; until now each program was sent, by uniform
+  calls, the constants changed since it last ran. Gone: per-constant generations
+  (`d3dn_constants_changed`, `RdVsState.const_changed`), each program's `u_c` location and live
+  length, `RECOMP_GL_FULL_CONSTS`. Shaders checked with glslangValidator; their sources changed, so
+  the first run compiles them again.
