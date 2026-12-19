@@ -1563,3 +1563,17 @@ a time, each checked against the old output:
   the state (`d3dn_state`), the vertex layout (`d3dn_vertex`), gathering data and constants
   (`d3dn_draw` up to the renderer) and the renderer's call (`render_draw_raw`), timed with the
   performance counter.
+- (2026-12-19) p219's run (three minutes: title, garage, a stage, cutscenes 40-44): the game thread
+  spends 4.5-5.1 us a draw in the drawing path (5.5 s in the first minute's 1.08 M draws): state
+  0.22 us (4%), layout 0.14 (3%), data and constants into the rings 2.0 (40%), the renderer's call
+  2.7 (53%). Building the state only on change would save at most the 4%; 6.4 (5) dropped, 6.4 done.
+- (2026-12-19) Before 6.5: the recomp already had a native Vulkan backend behind this same interface
+  (`render/backend.h` is the recomp's `nv2a_rb.h`: the same 114 entry points and dispatch table,
+  `backend.c`'s `g_rb`), built as vk6-vk17b and merged as v312: state caching, rings, pipelines made
+  ahead, background shaders, a recording thread, targets as images; RX 6900 XT 1.3-1.6 us a draw
+  against OpenGL's 2.1-2.5 (`claude/jsrf-render-backends-plan.md`). The files are in the reference
+  worktree (xboxrecomp `src/kernel/`, MIT): `nv2a_rb_vk.c` (3444 lines, the backend), `glvk.c` (3148,
+  its Vulkan core), `nv2a_vk.c` (2037, device, swapchain on the game window, SPIR-V and pipeline
+  caches); dependencies Vulkan-Headers and volk (sources) and glslang (C++, library only, GLSL to
+  SPIR-V at run time). The port's `render.c` still has the backend's pipelines-ahead wait. So the
+  Vulkan step can bring that backend across instead of writing one under a reshaped interface.
