@@ -1701,3 +1701,17 @@ a time, each checked against the old output:
   `WaitForSingleObject(Ex)`: where an asynchronous load's time shows). `host/host_paths.cpp` gives
   those five in place of kernel32's (as the file functions), calling kernel32's own, and counts on
   the thread that presents frames.
+- (2026-12-21) p230, 6.5 (3): vertex layouts are backend objects. `backend.h` gains `RbLayoutDesc`
+  (per input: location, type `RB_VT_BGRA8/FLOAT/UNORM8/SHORT/CONST`, components, stream, offset; per
+  stream: stride), `rb_layout(desc)` (a handle, made at first use and kept) and
+  `rb_bind_vertex(layout, vbuf, offsets, ibuf, cval)`; `RbPipeDesc.layout`, so a Vulkan pipeline
+  takes its vertex input from it. The renderer describes the draw's layout before `apply_state` (the
+  stored-format streams of `render_map_native`, or the float copy: k FLOAT4s at i*16) and binds its
+  streams once the vertices are in the ring. The GL backend does what the renderer did by hand: a
+  vertex array object per layout with attribute binding (formats set once; moving the streams is one
+  `glBindVertexBuffers`), one shared object with pointers where that is missing or past its limits
+  (stride over 2048, offset over 2047), the bound object and index buffer tracked, constant inputs
+  sent only when their value changes. Gone from the renderer: v171's 64-entry cache, the binding,
+  pointer and float paths, `s_vao2`, `s_cur_vao`, its constant-value cache, `s_nat_ptr/stride/reset`,
+  `RECOMP_GL_VAO_CACHE` and `RECOMP_GL_VAB` (render.c about 300 lines shorter). Next: (4) textures
+  and samplers.

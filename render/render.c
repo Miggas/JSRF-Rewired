@@ -58,8 +58,6 @@ static uint64_t s_tm[4];               /* see render_times */
 /* v169: GL_ARRAY_BUFFER is context state (not the VAO's) and the GPU-vertex
  * draw bound it again on every draw: one driver call each. */
 /* v169: the generic inputs' current values as last sent (bit set = known) */
-static float s_cur_attr[16][4];
-static uint32_t s_cur_attr_ok;
 /* v312u: the see-through fix (before render_draw_raw) */
 static void see_drawn(const RdState *st);
 static void see_frame(void);
@@ -106,8 +104,8 @@ static GlProg s_p_old, s_p_ff;     /* passthrough, fixed function */
 static GlProg s_p_vsh[RD_VSH_PROGS];
 static uint32_t s_prog_clock;
 static int s_gpu_vs;               /* the GPU vertex shaders built */
-static GLuint s_vao2, s_vbo2;      /* raw vertex inputs (render_map_raw) */
-static int s_cur_vao = 1;
+static GLuint s_vbo2;              /* raw vertex inputs (render_map_raw) */
+static uint32_t s_draw_layout;     /* step 6.5: the draw's vertex layout (rb_layout) */
 
 static void use_prog(GlProg *p)
 {
@@ -2326,7 +2324,7 @@ static int init_gl(void)
     }
 
     rb_va_new(1, &s_vao);
-    rb_va_bind(s_vao); s_cur_attr_ok = 0;
+    rb_va_bind(s_vao);
     {
         const char *pe = getenv("RECOMP_GL_PERSIST");
         s_persist = rb_caps()->persistent_buffers && !(pe && pe[0] == '0');
@@ -2389,11 +2387,8 @@ static int init_gl(void)
     rb_tex_param(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     rb_tex_param(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 
-    /* v77: the raw-input VAO for the GPU vertex path. Same index buffer;
-     * its attribute arrays are pointed per batch (render_draw_raw). */
+    /* v77: the vertex ring of the GPU vertex path (its layouts are the backend's, step 6.5) */
     if (s_gpu_vs) {
-        rb_va_new(1, &s_vao2);
-        rb_va_bind(s_vao2);
         rb_buf_new(1, &s_vbo2);
         if (!s_persist || !ring_create(&s_rv2, GL_ARRAY_BUFFER, s_vbo2, RD_VB_BYTES)) {
             if (s_persist) {
@@ -2406,8 +2401,6 @@ static int init_gl(void)
             rb_buf_data(GL_ARRAY_BUFFER, RD_VB_BYTES, NULL, GL_STREAM_DRAW);
         }
         rb_bind_vbuf(s_vbo2);
-        rb_buf_bind(GL_ELEMENT_ARRAY_BUFFER, s_ebo);
-        rb_va_bind(s_vao); s_cur_attr_ok = 0;
         /* step 6.5: the vertex constants' ring (mapped where the vertex rings are; else each
            generation written into it with glBufferSubData) */
         rb_buf_new(1, &s_cbo);
@@ -2422,11 +2415,11 @@ static int init_gl(void)
         }
         /* What an input with no array reads: (0,0,0,1), as fetch_attr gives. */
         for (i = 0; i < 16; i++)
-            rb_attr_const4f((GLuint)i, 0.0f, 0.0f, 0.0f, 1.0f); s_cur_attr_ok = 0;
+            rb_attr_const4f((GLuint)i, 0.0f, 0.0f, 0.0f, 1.0f);
     }
     rb_init_state(old_clip() && !no_zcull() ? 3 : 0);   /* v103: the depth-range cull */
     use_prog(&s_p_old);
-    rb_va_bind(s_vao); s_cur_attr_ok = 0;
+    rb_va_bind(s_vao);
     {
         /* v172: from here on the GL calls are made on the GL thread
          * (not with the opt-in DXGI presentation, which stays as it was) */
@@ -4682,6 +4675,7 @@ static void apply_state(const RdState *st, const GlSurf *s)
         memset(&f, 0, sizeof f);
         memset(&y, 0, sizeof y);
         f.prog = P ? P->id : 0;
+        f.layout = s_draw_layout;
         f.depth_test = st->depth_test != 0;
         f.depth_func = st->depth_test ? wdepth_func(st->depth_func ? st->depth_func : GL_LESS) : 0;
         f.depth_mask = st->depth_mask != 0;
@@ -4932,14 +4926,10 @@ static int      s_raw_nat;
 static GLint    s_nat_base;           /* base vertex (one stream), else 0 */
 static uint32_t s_nat_ns;
 static RdNatAttr s_nat_a[16];
-static size_t   s_nat_ptr[16];        /* each input's offset in the ring */
-static uint32_t s_nat_stride[16];
 static float    s_nat_cval[16][4];    /* v149: values of the constant inputs */
-static int      s_nat_reset;          /* the float layout replaced the pointers */
 /* v169: per stream, for the attribute-binding path of several streams */
 static size_t   s_nat_at[16];
 static uint32_t s_nat_sstr[16];
-static int      s_vab_ok;             /* the binding path's formats are in place */
 
 int render_map_native(uint32_t k, const RdNatAttr *a, const float (*cval)[4],
                        uint32_t ns, const uint8_t *const *src, const uint32_t *len,
@@ -4976,14 +4966,8 @@ int render_map_native(uint32_t k, const RdNatAttr *a, const float (*cval)[4],
     }
     for (i = 0; i < k; i++) {
         s_nat_a[i] = a[i];
-        if (a[i].type == RD_NAT_CONST) {
-            s_nat_stride[i] = 0;
-            s_nat_ptr[i] = 0;
+        if (a[i].type == RD_NAT_CONST)
             memcpy(s_nat_cval[i], cval[i], sizeof s_nat_cval[i]);
-            continue;
-        }
-        s_nat_stride[i] = stride[a[i].stream];
-        s_nat_ptr[i] = (ns == 1 ? 0 : at[a[i].stream]) + a[i].rel;
     }
     s_nat_ns = ns;
     s_raw_k = k;
@@ -5155,134 +5139,6 @@ static void upload_vs(const RdVsState *vs)
         memcpy(&s_vsd_sent, &s_vsd, sizeof s_vsd);
         s_vsd_sent_ok = 1;
     }
-}
-
-/* v171: one vertex array object per vertex layout of the stored-format
- * path. Run 170 still made 1.3 glVertexAttribPointer and 0.6 enable/disable
- * calls a draw: consecutive objects alternate between a few layouts, and
- * every change re-pointed each input of the single VAO. Here each layout
- * (input formats and offsets, stream strides, which inputs are arrays) has
- * its own VAO, set up once with vertex attribute binding; changing layout is
- * one glBindVertexArray. One stream sits at offset 0 (the base vertex reaches
- * the batch), several are moved with one glBindVertexBuffers when they move.
- * 64 layouts, least recently used replaced. RECOMP_GL_VAO_CACHE=0 for the
- * single VAO. */
-#define NV_VAOC 64
-typedef struct {
-    GLuint vao;
-    uint32_t hash, k, ns, en, used;
-    RdNatAttr a[16];
-    uint32_t str[16];
-    GLintptr off[16];
-    int offs_ok;
-} NvVaoC;
-static NvVaoC s_vaoc[NV_VAOC];
-static uint32_t s_vaoc_tick;
-static int s_vaoc_on = -1;
-static uint64_t s_vaoc_miss;
-
-static int nat_vao_bind(uint32_t k, uint32_t en)
-{
-    RdNatAttr ka[16];
-    uint32_t i, h = 2166136261u, ns = s_nat_ns;
-    NvVaoC *e = NULL, *lru = NULL;
-    int idx;
-    if (s_vaoc_on < 0) {
-        const char *ev = getenv("RECOMP_GL_VAO_CACHE");
-        s_vaoc_on = !(ev && ev[0] == '0') && rb_caps()->attrib_binding;
-        fprintf(stderr, "[GL] vertex layouts: %s\n", s_vaoc_on
-                ? "one vertex array object each (RECOMP_GL_VAO_CACHE=0 for one shared)" : "one shared vertex array object");
-    }
-    if (!s_vaoc_on || !k || k > 16 || !ns || ns > 16)
-        return 0;
-    for (i = 0; i < ns; i++)
-        if (!s_nat_sstr[i] || s_nat_sstr[i] > 2048)
-            return 0;
-    memset(ka, 0, sizeof ka);
-    for (i = 0; i < k; i++) {
-        if (s_nat_a[i].type == RD_NAT_CONST) {
-            ka[i].loc = s_nat_a[i].loc;
-            ka[i].type = RD_NAT_CONST;
-        } else {
-            if (s_nat_a[i].rel > 2047 || s_nat_a[i].stream >= ns)
-                return 0;
-            ka[i] = s_nat_a[i];
-        }
-    }
-    {
-        const uint8_t *b = (const uint8_t *)ka;
-        size_t n = k * sizeof *ka;
-        for (i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u;
-        b = (const uint8_t *)s_nat_sstr;
-        for (i = 0; i < ns * sizeof *s_nat_sstr; i++) h = (h ^ b[i]) * 16777619u;
-        h = (h ^ k ^ (ns << 8) ^ (en << 16) ^ (en >> 16)) * 16777619u;
-    }
-    for (idx = 0; idx < NV_VAOC; idx++) {
-        NvVaoC *c = &s_vaoc[idx];
-        if (c->vao && c->hash == h && c->k == k && c->ns == ns && c->en == en
-                && !memcmp(c->a, ka, k * sizeof *ka) && !memcmp(c->str, s_nat_sstr, ns * sizeof *c->str)) {
-            e = c;
-            break;
-        }
-        if (!lru || !c->vao || (lru->vao && c->used < lru->used))
-            lru = c;
-    }
-    if (!e) {
-        uint32_t old_en;
-        e = lru;
-        idx = (int)(e - s_vaoc);
-        s_vaoc_miss++;
-        old_en = e->vao ? e->en : 0;
-        if (!e->vao)
-            rb_va_new(1, &e->vao);
-        rb_va_bind(e->vao);
-        s_cur_vao = 3 + idx;
-        rb_buf_bind(GL_ELEMENT_ARRAY_BUFFER, s_ebo);
-        for (i = 0; i < k; i++) {
-            const RdNatAttr *na = &ka[i];
-            if (na->type == RD_NAT_CONST)
-                continue;
-            switch (na->type) {
-            case 0:  rb_attr_format(na->loc, GL_BGRA, GL_UNSIGNED_BYTE, GL_TRUE, na->rel); break;
-            case 2:  rb_attr_format(na->loc, na->size, GL_FLOAT, GL_FALSE, na->rel); break;
-            case 4:  rb_attr_format(na->loc, na->size, GL_UNSIGNED_BYTE, GL_TRUE, na->rel); break;
-            default: rb_attr_format(na->loc, na->size, GL_SHORT, GL_FALSE, na->rel); break;
-            }
-            rb_attr_binding(na->loc, na->stream);
-        }
-        for (i = 0; i < 16; i++) {
-            uint32_t b = 1u << i;
-            if ((en & b) && !(old_en & b)) rb_attr_on(i);
-            else if (!(en & b) && (old_en & b)) rb_attr_off(i);
-        }
-        e->hash = h; e->k = k; e->ns = ns; e->en = en;
-        memcpy(e->a, ka, sizeof e->a);
-        memcpy(e->str, s_nat_sstr, sizeof e->str);
-        e->offs_ok = 0;
-    } else {
-        idx = (int)(e - s_vaoc);
-        if (s_cur_vao != 3 + idx) {
-            rb_va_bind(e->vao);
-            s_cur_vao = 3 + idx;
-        }
-    }
-    e->used = ++s_vaoc_tick;
-    {
-        GLuint bufs[16];
-        GLintptr offs[16];
-        GLsizei strs[16];
-        for (i = 0; i < ns; i++) {
-            bufs[i] = s_vbo2;
-            offs[i] = ns == 1 ? 0 : (GLintptr)s_nat_at[i];
-            strs[i] = (GLsizei)s_nat_sstr[i];
-        }
-        if (!e->offs_ok || memcmp(e->off, offs, ns * sizeof *offs)) {
-            rb_vbufs(0, (GLsizei)ns, bufs, offs, strs);
-            memcpy(e->off, offs, ns * sizeof *offs);
-            e->offs_ok = 1;
-        }
-    }
-    return 1;
 }
 
 /* v142: where render_draw_raw's time goes (RECOMP_PROFILE): program,
@@ -5663,8 +5519,8 @@ typedef struct {
     int         nat;
     size_t      off;                   /* not native: the vertices' place in the ring */
     RdNatAttr a[16];
-    size_t      ptr[16], at[16];
-    uint32_t    stride[16], sstr[16], ns;
+    size_t      at[16];
+    uint32_t    sstr[16], ns;
     float       cval[16][4];
     GLint       base;
     long        consts, prog;          /* in s_seeh_ar, or -1 */
@@ -5769,9 +5625,7 @@ static int see_hold(const RdState *st, const RdVsState *vs, const uint8_t *slots
     h->off = nat ? 0 : (size_t)base * (size_t)k * 16;
     if (nat) {
         memcpy(h->a, s_nat_a, sizeof h->a);
-        memcpy(h->ptr, s_nat_ptr, sizeof h->ptr);
         memcpy(h->at, s_nat_at, sizeof h->at);
-        memcpy(h->stride, s_nat_stride, sizeof h->stride);
         memcpy(h->sstr, s_nat_sstr, sizeof h->sstr);
         memcpy(h->cval, s_nat_cval, sizeof h->cval);
         h->ns = s_nat_ns;
@@ -5789,19 +5643,18 @@ static int see_hold(const RdState *st, const RdVsState *vs, const uint8_t *slots
 static void see_flush(int why)
 {
     /* the globals of a draw possibly being mapped, kept */
-    int k_mapped = s_raw_mapped, k_nat = s_raw_nat, k_direct = s_raw_direct, k_reset = s_nat_reset;
+    int k_mapped = s_raw_mapped, k_nat = s_raw_nat, k_direct = s_raw_direct;
     uint32_t k_n = s_raw_n, k_k = s_raw_k, k_ns = s_nat_ns, i;
     size_t k_off = s_raw_off;
     GLint k_base = s_nat_base;
     RdNatAttr k_a[16];
-    size_t k_ptr[16], k_at[16];
-    uint32_t k_stride[16], k_sstr[16];
+    size_t k_at[16];
+    uint32_t k_sstr[16];
     float k_cval[16][4];
     if (!s_seeh_n || s_see_replay)
         return;
     if (s_state == 1) {
-        memcpy(k_a, s_nat_a, sizeof k_a); memcpy(k_ptr, s_nat_ptr, sizeof k_ptr);
-        memcpy(k_at, s_nat_at, sizeof k_at); memcpy(k_stride, s_nat_stride, sizeof k_stride);
+        memcpy(k_a, s_nat_a, sizeof k_a); memcpy(k_at, s_nat_at, sizeof k_at);
         memcpy(k_sstr, s_nat_sstr, sizeof k_sstr); memcpy(k_cval, s_nat_cval, sizeof k_cval);
         s_see_replay = 1;
         for (i = 0; i < s_seeh_n; i++) {
@@ -5813,12 +5666,10 @@ static void see_flush(int why)
             s_raw_k = h->k;
             s_raw_mapped = 1;
             if (h->nat) {
-                memcpy(s_nat_a, h->a, sizeof h->a); memcpy(s_nat_ptr, h->ptr, sizeof h->ptr);
-                memcpy(s_nat_at, h->at, sizeof h->at); memcpy(s_nat_stride, h->stride, sizeof h->stride);
+                memcpy(s_nat_a, h->a, sizeof h->a); memcpy(s_nat_at, h->at, sizeof h->at);
                 memcpy(s_nat_sstr, h->sstr, sizeof h->sstr); memcpy(s_nat_cval, h->cval, sizeof h->cval);
                 s_nat_ns = h->ns;
                 s_nat_base = h->base;
-                s_nat_reset = 1;
                 s_raw_nat = 1;
                 s_raw_direct = 0;
             } else {
@@ -5831,13 +5682,11 @@ static void see_flush(int why)
             if (h->q) rb_query_end();
         }
         s_see_replay = 0;
-        memcpy(s_nat_a, k_a, sizeof k_a); memcpy(s_nat_ptr, k_ptr, sizeof k_ptr);
-        memcpy(s_nat_at, k_at, sizeof k_at); memcpy(s_nat_stride, k_stride, sizeof k_stride);
+        memcpy(s_nat_a, k_a, sizeof k_a); memcpy(s_nat_at, k_at, sizeof k_at);
         memcpy(s_nat_sstr, k_sstr, sizeof k_sstr); memcpy(s_nat_cval, k_cval, sizeof k_cval);
-        s_nat_ns = k_ns; s_nat_base = k_base; s_nat_reset = 1;
+        s_nat_ns = k_ns; s_nat_base = k_base;
         s_raw_mapped = k_mapped; s_raw_nat = k_nat; s_raw_direct = k_direct;
         s_raw_n = k_n; s_raw_k = k_k; s_raw_off = k_off;
-        (void)k_reset;
     }
     if (why >= 0 && why < 4) s_seeh_c_flush_x[why]++;
     s_seeh_n = 0;
@@ -5906,12 +5755,10 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
                       const uint8_t *slots, uint32_t k,
                       const uint32_t *idx, uint32_t n_idx)
 {
-    static uint8_t l_slots[16];
-    static uint32_t l_k, l_enabled;
     GlSurf *s;
     size_t ib = (size_t)n_idx * 4, stride = (size_t)k * 16, bytes;
     GLint base;
-    uint32_t i, en = 0;
+    uint32_t i;
     uint64_t t0 = TM_NOW();
     RdState solid;
     int see, see_nat;
@@ -5960,6 +5807,40 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
     if (!s)
         return;
     TD_MARK(1);
+    {
+        RbLayoutDesc ld;
+        memset(&ld, 0, sizeof ld);
+        ld.nattr = k;
+        if (s_raw_nat) {
+            for (i = 0; i < k; i++) {
+                const RdNatAttr *na = &s_nat_a[i];
+                RbVertexAttr *a = &ld.a[i];
+                a->loc = na->loc;
+                a->size = na->size;
+                if (na->type == RD_NAT_CONST) {
+                    a->type = RB_VT_CONST;
+                    continue;
+                }
+                a->type = na->type == 0 ? RB_VT_BGRA8 : na->type == 2 ? RB_VT_FLOAT
+                        : na->type == 4 ? RB_VT_UNORM8 : RB_VT_SHORT;
+                a->stream = na->stream;
+                a->offset = na->rel;
+            }
+            ld.nstream = s_nat_ns;
+            for (i = 0; i < s_nat_ns; i++)
+                ld.stride[i] = s_nat_sstr[i];
+        } else {
+            for (i = 0; i < k; i++) {
+                ld.a[i].loc = slots[i];
+                ld.a[i].type = RB_VT_FLOAT;
+                ld.a[i].size = 4;
+                ld.a[i].offset = i * 16;
+            }
+            ld.nstream = 1;
+            ld.stride[0] = (uint32_t)stride;
+        }
+        s_draw_layout = rb_layout(&ld);
+    }
     apply_state(st, s);
     TD_MARK(2);
     /* Vertices: behind the last batch, at a multiple of this stride so the
@@ -5984,150 +5865,23 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
     base = (GLint)(s_vb2_off / stride);
     s_vb2_off += bytes;
     }
-    for (i = 0; i < k; i++)
-        en |= 1u << slots[i];
-    if (s_raw_nat) {
-        /* v149: constant inputs are not arrays; GL's current value is theirs */
-        /* v169: GL keeps a disabled input's current value, so it is only
-         * sent when it changed (1.75 calls a draw before). The cache for an
-         * input is dropped whenever it is drawn from an array (its value is
-         * then the driver's business) and when the other VAO is used. */
-        for (i = 0; i < k; i++)
-            if (s_nat_a[i].type == RD_NAT_CONST) {
-                uint32_t loc = s_nat_a[i].loc & 15u;
-                en &= ~(1u << loc);
-                if (!(s_cur_attr_ok & (1u << loc))
-                        || memcmp(s_cur_attr[loc], s_nat_cval[i], sizeof s_cur_attr[loc])) {
-                    rb_attr_const4fv(s_nat_a[i].loc, s_nat_cval[i]);
-                    memcpy(s_cur_attr[loc], s_nat_cval[i], sizeof s_cur_attr[loc]);
-                    s_cur_attr_ok |= 1u << loc;
-                }
-            }
-    }
-    /* v171: a vertex array object per layout (see nat_vao_bind) */
-    if (s_raw_nat && nat_vao_bind(k, en)) {
+    /* step 6.5: the streams for the draw's layout (described before apply_state, which binds it
+     * into the pipeline): the stored-format streams where render_map_native put them (one stream
+     * at 0, the base vertex reaching it), or the floats at the base vertex */
+    {
+        intptr_t offs[16];
+        uint32_t q;
+        offs[0] = 0;
+        if (s_raw_nat)
+            for (q = 0; q < s_nat_ns; q++)
+                offs[q] = s_nat_ns == 1 ? 0 : (intptr_t)s_nat_at[q];
+        if (!s_draw_layout) {
+            s_raw_nat = 0;
+            return;
+        }
+        rb_bind_vertex(s_draw_layout, s_vbo2, offs, s_ebo, s_raw_nat ? (const float (*)[4])s_nat_cval : NULL);
         s_raw_nat = 0;
-        l_k = 0;                       /* vao2's float layout is set again next time */
-        s_cur_attr_ok &= ~en;
-        goto arrays_set;
     }
-    if (s_cur_vao != 2) {
-        rb_va_bind(s_vao2);
-        s_cur_vao = 2;
-    }
-    if (s_raw_nat) {
-        /* v147: the stored formats; with one stream the pointers repeat from
-         * batch to batch and are only set when the layout changes */
-        static RdNatAttr l_a[16];
-        static size_t l_p[16];
-        static uint32_t l_s[16], l_nk;
-        /* v169: with several streams the pointers move every batch (k
-         * glVertexAttribPointer calls a draw). With vertex attribute binding
-         * the formats stay and one glBindVertexBuffers moves all the streams.
-         * RECOMP_GL_VAB=0 for the pointers. */
-        static int vab = -1;
-        int use_vab = 0;
-        if (vab < 0) {
-            const char *e = getenv("RECOMP_GL_VAB");
-            vab = !(e && e[0] == '0') && rb_caps()->attrib_binding;
-            fprintf(stderr, "[GL] several vertex streams: %s\n",
-                    vab ? "attribute binding (RECOMP_GL_VAB=0 for pointers)" : "attribute pointers");
-        }
-        if (vab && s_nat_ns > 1) {
-            use_vab = 1;
-            for (i = 0; i < s_nat_ns; i++)
-                if (!s_nat_sstr[i] || s_nat_sstr[i] > 2048)
-                    use_vab = 0;
-            for (i = 0; i < k; i++)
-                if (s_nat_a[i].type != RD_NAT_CONST && s_nat_a[i].rel > 2047)
-                    use_vab = 0;
-        }
-        if (use_vab) {
-            static RdNatAttr b_a[16];
-            static uint32_t b_nk, b_ns, b_str[16];
-            static GLintptr b_off[16];
-            GLuint bufs[16];
-            GLintptr offs[16];
-            GLsizei strs[16];
-            uint32_t q;
-            int fsame = s_vab_ok && b_nk == k && b_ns == s_nat_ns
-                        && !memcmp(b_a, s_nat_a, k * sizeof *b_a)
-                        && !memcmp(b_str, s_nat_sstr, s_nat_ns * sizeof *b_str);
-            if (!fsame) {
-                for (i = 0; i < k; i++) {
-                    const RdNatAttr *na = &s_nat_a[i];
-                    if (na->type == RD_NAT_CONST)
-                        continue;
-                    switch (na->type) {
-                    case 0:  rb_attr_format(na->loc, GL_BGRA, GL_UNSIGNED_BYTE, GL_TRUE, na->rel); break;
-                    case 2:  rb_attr_format(na->loc, na->size, GL_FLOAT, GL_FALSE, na->rel); break;
-                    case 4:  rb_attr_format(na->loc, na->size, GL_UNSIGNED_BYTE, GL_TRUE, na->rel); break;
-                    default: rb_attr_format(na->loc, na->size, GL_SHORT, GL_FALSE, na->rel); break;
-                    }
-                    rb_attr_binding(na->loc, na->stream);
-                }
-                memcpy(b_a, s_nat_a, k * sizeof *b_a);
-                memcpy(b_str, s_nat_sstr, s_nat_ns * sizeof *b_str);
-                b_nk = k;
-                b_ns = s_nat_ns;
-                s_vab_ok = 1;
-            }
-            for (q = 0; q < s_nat_ns; q++) {
-                bufs[q] = s_vbo2;
-                offs[q] = (GLintptr)s_nat_at[q];
-                strs[q] = (GLsizei)s_nat_sstr[q];
-            }
-            if (!fsame || memcmp(b_off, offs, s_nat_ns * sizeof *offs)) {
-                rb_vbufs(0, (GLsizei)s_nat_ns, bufs, offs, strs);
-                memcpy(b_off, offs, s_nat_ns * sizeof *offs);
-            }
-            l_nk = 0;                  /* the pointer layout is set again next time */
-        }
-        int same = use_vab || (!s_nat_reset && l_nk == k && !memcmp(l_a, s_nat_a, k * sizeof *l_a)
-                   && !memcmp(l_p, s_nat_ptr, k * sizeof *l_p)
-                   && !memcmp(l_s, s_nat_stride, k * sizeof *l_s));
-        if (!same) {
-            s_vab_ok = 0;              /* v169: pointers replace the bindings */
-            for (i = 0; i < k; i++) {
-                const RdNatAttr *na = &s_nat_a[i];
-                GLsizei st2 = (GLsizei)s_nat_stride[i];
-                void *ptr = (void *)(uintptr_t)s_nat_ptr[i];
-                if (na->type == RD_NAT_CONST)
-                    continue;
-                switch (na->type) {
-                case 0:  rb_attr_pointer(na->loc, GL_BGRA, GL_UNSIGNED_BYTE, GL_TRUE, st2, ptr); break;
-                case 2:  rb_attr_pointer(na->loc, na->size, GL_FLOAT, GL_FALSE, st2, ptr); break;
-                case 4:  rb_attr_pointer(na->loc, na->size, GL_UNSIGNED_BYTE, GL_TRUE, st2, ptr); break;
-                default: rb_attr_pointer(na->loc, na->size, GL_SHORT, GL_FALSE, st2, ptr); break;
-                }
-            }
-            memcpy(l_a, s_nat_a, k * sizeof *l_a);
-            memcpy(l_p, s_nat_ptr, k * sizeof *l_p);
-            memcpy(l_s, s_nat_stride, k * sizeof *l_s);
-            l_nk = k;
-            s_nat_reset = 0;
-        }
-        l_k = 0;                       /* the float layout is set again next time */
-        s_raw_nat = 0;
-    } else if (k != l_k || memcmp(slots, l_slots, k)) {
-        for (i = 0; i < k; i++)
-            rb_attr_pointer(slots[i], 4, GL_FLOAT, GL_FALSE, (GLsizei)stride,
-                                  (void *)(uintptr_t)(i * 16));
-        s_vab_ok = 0;
-        memcpy(l_slots, slots, k);
-        l_k = k;
-        s_nat_reset = 1;
-    }
-    s_cur_attr_ok &= ~en;            /* v169: drawn from arrays */
-    if (en != l_enabled) {
-        for (i = 0; i < 16; i++) {
-            uint32_t b = 1u << i;
-            if ((en & b) && !(l_enabled & b)) rb_attr_on(i);
-            else if (!(en & b) && (l_enabled & b)) rb_attr_off(i);
-        }
-        l_enabled = en;
-    }
-arrays_set:
     TD_MARK(3);
     upload_vs(vs);
     TD_MARK(4);

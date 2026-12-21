@@ -6,6 +6,8 @@
 /* one backend: every rb_* call */
 typedef struct RbOps {
     const char *name;
+    uint32_t (*layout)(const RbLayoutDesc *d);
+    void (*bind_vertex)(uint32_t layout, uint32_t vbuf, const intptr_t *offset, uint32_t ibuf, const float (*cval)[4]);
     uint32_t (*pipeline)(const RbPipeDesc *d);
     void (*bind_pipeline)(uint32_t pipe, const RbDynamic *dyn);
     void (*cbuf_bind)(int slot, uint32_t buf, intptr_t off, intptr_t size);

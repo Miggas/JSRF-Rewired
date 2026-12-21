@@ -39,8 +39,33 @@ typedef struct {
  * depth, stencil's test and ops and masks, blending's factors and equation, the colour mask,
  * culling, whether the depth bias is on. The rest is set with it at each bind (RbDynamic). The
  * backend makes a pipeline at its first use and keeps it; the handle stays valid for the run. */
+/* ── vertex layouts (step 6.5) ─────────────────────────────────────────────
+ * A layout is the vertex input a pipeline reads: each input's location, type, component count,
+ * stream and byte offset within it, and each stream's stride. An input of type RB_VT_CONST has one
+ * value for the whole draw, given at the bind (Vulkan: a stream of stride 0). The backend makes a
+ * layout at its first use and keeps it; the handle stays valid for the run. */
+enum {
+    RB_VT_BGRA8,                     /* 4 unsigned bytes, B G R A, normalised (a D3DCOLOR) */
+    RB_VT_FLOAT,                     /* size 32-bit floats */
+    RB_VT_UNORM8,                    /* size unsigned bytes, normalised */
+    RB_VT_SHORT,                     /* size signed 16-bit integers, as they are */
+    RB_VT_CONST = 0xFF               /* not an array: the bind's value */
+};
+typedef struct { uint8_t loc, type, size, stream; uint32_t offset; } RbVertexAttr;
+typedef struct {
+    uint32_t     nattr, nstream;
+    RbVertexAttr a[16];
+    uint32_t     stride[16];
+} RbLayoutDesc;                      /* unused entries zero: the description is compared whole */
+uint32_t rb_layout(const RbLayoutDesc *d);
+/* for the draws that follow: the layout, its streams in buffer vbuf at offset[] (one per stream),
+ * the indices in ibuf, and the values of its RB_VT_CONST inputs (cval[i] for input i) */
+void rb_bind_vertex(uint32_t layout, uint32_t vbuf, const intptr_t *offset, uint32_t ibuf,
+                    const float (*cval)[4]);
+
 typedef struct {
     uint32_t prog;
+    uint32_t layout;                 /* rb_layout's handle */
     uint8_t  depth_test, depth_mask, stencil_test, blend, cull, poly_offset, cmask, pad_;
     uint32_t depth_func;
     uint32_t stencil_func, stencil_mask, stencil_wmask;

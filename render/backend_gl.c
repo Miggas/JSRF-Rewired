@@ -2221,15 +2221,198 @@ void rb_fence_delete(void *f) { glDeleteSync((GLsync)f); }
 int rb_fence_signaled(void *f) { (void)f; return 0; }
 void rb_finish(void) { glFinish(); }
 void rb_va_new(int n, uint32_t *ids) { glGenVertexArrays(n, ids); }
-void rb_va_bind(uint32_t va) { glBindVertexArray(va); }
+static RbCaps s_rb_caps;
+static GLuint s_va_bound;                  /* the vertex array object in use */
+static uint32_t s_const_ok;                /* the inputs whose current value s_const holds */
+/* (the renderer's own arrays draw from here: constant inputs' current values sent again after) */
+void rb_va_bind(uint32_t va) { glBindVertexArray(va); s_va_bound = va; s_const_ok = 0; }
 void rb_attr_on(uint32_t loc) { glEnableVertexAttribArray(loc); }
 void rb_attr_off(uint32_t loc) { glDisableVertexAttribArray(loc); }
 void rb_attr_pointer(uint32_t loc, int size, uint32_t type, int norm, int stride, const void *ptr) { glVertexAttribPointer(loc, size, type, norm ? GL_TRUE : GL_FALSE, stride, ptr); }
 void rb_attr_format(uint32_t loc, int size, uint32_t type, int norm, uint32_t rel) { glVertexAttribFormat(loc, size, type, norm ? GL_TRUE : GL_FALSE, rel); }
 void rb_attr_binding(uint32_t loc, uint32_t stream) { glVertexAttribBinding(loc, stream); }
 void rb_vbufs(uint32_t first, int n, const uint32_t *bufs, const intptr_t *offs, const int *strides) { glBindVertexBuffers(first, n, bufs, (const GLintptr *)offs, (const GLsizei *)strides); }
-void rb_attr_const4fv(uint32_t loc, const float *v) { glVertexAttrib4fv(loc, v); }
-void rb_attr_const4f(uint32_t loc, float x, float y, float z, float w) { glVertexAttrib4f(loc, x, y, z, w); }
+static float s_const[16][4];
+void rb_attr_const4fv(uint32_t loc, const float *v) { glVertexAttrib4fv(loc, v); s_const_ok &= ~(1u << (loc & 15)); }
+void rb_attr_const4f(uint32_t loc, float x, float y, float z, float w) { glVertexAttrib4f(loc, x, y, z, w); s_const_ok &= ~(1u << (loc & 15)); }
+
+/* Vertex layouts. With vertex attribute binding (GL 4.3 / ARB_vertex_attrib_binding and multi
+ * bind) each layout gets a vertex array object of its own, its formats set once: changing layout
+ * is one glBindVertexArray and moving its streams one glBindVertexBuffers (v171's cache, moved
+ * here). Without it, or past its limits (a stride over 2048, an offset over 2047), one shared
+ * object takes pointers at each bind. A constant input is GL's current value for the location,
+ * sent when it differs from what was last sent (an array drawn on a location leaves it unknown). */
+#define RB_LAYOUTS 4096
+typedef struct {
+    RbLayoutDesc d;
+    uint32_t     hash, en, vbuf, ibuf;
+    GLuint       vao;
+    int          own, offs_ok;
+    GLintptr     off[16];
+} RbLayoutGL;
+static RbLayoutGL s_lay[RB_LAYOUTS];
+static uint32_t s_lay_hash[RB_LAYOUTS];
+static unsigned s_lays;
+static GLuint s_va_shared;
+static uint32_t s_shared_en, s_shared_key;   /* the shared object's enabled inputs, last layout */
+static GLintptr s_shared_off[16];
+static GLuint s_shared_vbuf, s_shared_ibuf;
+
+static GLenum vt_gl(uint8_t t, int *size, GLboolean *norm)
+{
+    switch (t) {
+    case RB_VT_BGRA8:  *size = GL_BGRA; *norm = GL_TRUE; return GL_UNSIGNED_BYTE;
+    case RB_VT_FLOAT:  *norm = GL_FALSE; return GL_FLOAT;
+    case RB_VT_UNORM8: *norm = GL_TRUE; return GL_UNSIGNED_BYTE;
+    default:           *norm = GL_FALSE; return GL_SHORT;
+    }
+}
+
+uint32_t rb_layout(const RbLayoutDesc *d)
+{
+    const uint8_t *p = (const uint8_t *)d;
+    uint32_t h = 2166136261u, i, n;
+    size_t b;
+    for (b = 0; b < sizeof *d; b++)
+        h = (h ^ p[b]) * 16777619u;
+    if (!h) h = 1;
+    i = h & (RB_LAYOUTS - 1);
+    for (n = 0; n < RB_LAYOUTS; n++, i = (i + 1) & (RB_LAYOUTS - 1)) {
+        if (!s_lay_hash[i]) {
+            RbLayoutGL *L = &s_lay[i];
+            uint32_t k;
+            if (s_lays >= RB_LAYOUTS * 3 / 4) {
+                static int said;
+                if (!said++)
+                    fprintf(stderr, "[GL] vertex layouts: table full (%u)\n", s_lays);
+                return 0;                          /* the draw is skipped */
+            }
+            memset(L, 0, sizeof *L);
+            L->d = *d;
+            L->hash = h;
+            L->own = s_rb_caps.attrib_binding && d->nattr <= 16 && d->nstream >= 1 && d->nstream <= 16;
+            for (k = 0; k < d->nstream && L->own; k++)
+                if (!d->stride[k] || d->stride[k] > 2048)
+                    L->own = 0;
+            for (k = 0; k < d->nattr; k++) {
+                if (d->a[k].type == RB_VT_CONST)
+                    continue;
+                L->en |= 1u << (d->a[k].loc & 15);
+                if (d->a[k].offset > 2047 || d->a[k].stream >= d->nstream)
+                    L->own = 0;
+            }
+            s_lay_hash[i] = h;
+            s_lays++;
+            return i + 1;
+        }
+        if (s_lay_hash[i] == h && !memcmp(&s_lay[i].d, d, sizeof *d))
+            return i + 1;
+    }
+    return 0;
+}
+
+void rb_bind_vertex(uint32_t layout, uint32_t vbuf, const intptr_t *offset, uint32_t ibuf,
+                    const float (*cval)[4])
+{
+    RbLayoutGL *L;
+    const RbLayoutDesc *d;
+    uint32_t k, en;
+    if (!layout || layout > RB_LAYOUTS || !s_lay_hash[layout - 1])
+        return;
+    L = &s_lay[layout - 1];
+    d = &L->d;
+    en = L->en;
+    if (L->own) {
+        GLuint bufs[16];
+        GLsizei strs[16];
+        if (!L->vao) {
+            glGenVertexArrays(1, &L->vao);
+            glBindVertexArray(L->vao);
+            for (k = 0; k < d->nattr; k++) {
+                const RbVertexAttr *a = &d->a[k];
+                int size = a->size;
+                GLboolean norm;
+                GLenum type;
+                if (a->type == RB_VT_CONST)
+                    continue;
+                type = vt_gl(a->type, &size, &norm);
+                glVertexAttribFormat(a->loc, size, type, norm, a->offset);
+                glVertexAttribBinding(a->loc, a->stream);
+                glEnableVertexAttribArray(a->loc);
+            }
+            L->ibuf = 0;
+            L->offs_ok = 0;
+        } else if (s_va_bound != L->vao) {
+            glBindVertexArray(L->vao);
+        }
+        s_va_bound = L->vao;
+        if (L->ibuf != ibuf) {
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibuf);
+            L->ibuf = ibuf;
+        }
+        if (!L->offs_ok || L->vbuf != vbuf || memcmp(L->off, offset, d->nstream * sizeof *L->off)) {
+            for (k = 0; k < d->nstream; k++) {
+                bufs[k] = vbuf;
+                strs[k] = (GLsizei)d->stride[k];
+                L->off[k] = (GLintptr)offset[k];
+            }
+            glBindVertexBuffers(0, (GLsizei)d->nstream, bufs, L->off, strs);
+            L->vbuf = vbuf;
+            L->offs_ok = 1;
+        }
+    } else {
+        if (!s_va_shared) {
+            glGenVertexArrays(1, &s_va_shared);
+            s_shared_en = 0;
+            s_shared_key = 0;
+            s_shared_ibuf = 0;
+        }
+        if (s_va_bound != s_va_shared)
+            glBindVertexArray(s_va_shared);
+        s_va_bound = s_va_shared;
+        if (s_shared_ibuf != ibuf) {
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibuf);
+            s_shared_ibuf = ibuf;
+        }
+        if (s_shared_key != layout || s_shared_vbuf != vbuf
+                || memcmp(s_shared_off, offset, d->nstream * sizeof *s_shared_off)) {
+            glBindBuffer(GL_ARRAY_BUFFER, vbuf);
+            for (k = 0; k < d->nattr; k++) {
+                const RbVertexAttr *a = &d->a[k];
+                int size = a->size;
+                GLboolean norm;
+                GLenum type;
+                if (a->type == RB_VT_CONST)
+                    continue;
+                type = vt_gl(a->type, &size, &norm);
+                glVertexAttribPointer(a->loc, size, type, norm, (GLsizei)d->stride[a->stream],
+                                      (const void *)(uintptr_t)(offset[a->stream] + a->offset));
+            }
+            for (k = 0; k < 16; k++) {
+                uint32_t bit = 1u << k;
+                if ((en & bit) && !(s_shared_en & bit)) glEnableVertexAttribArray(k);
+                else if (!(en & bit) && (s_shared_en & bit)) glDisableVertexAttribArray(k);
+            }
+            s_shared_en = en;
+            s_shared_key = layout;
+            s_shared_vbuf = vbuf;
+            memcpy(s_shared_off, offset, d->nstream * sizeof *s_shared_off);
+            rb_vbuf_bound_set(vbuf);
+        }
+    }
+    s_const_ok &= ~en;                      /* drawn from arrays: their current values unknown */
+    for (k = 0; k < d->nattr; k++) {
+        const RbVertexAttr *a = &d->a[k];
+        uint32_t loc = a->loc & 15u;
+        if (a->type != RB_VT_CONST || !cval)
+            continue;
+        if (!(s_const_ok & (1u << loc)) || memcmp(s_const[loc], cval[k], sizeof s_const[loc])) {
+            glVertexAttrib4fv(loc, cval[k]);
+            memcpy(s_const[loc], cval[k], sizeof s_const[loc]);
+            s_const_ok |= 1u << loc;
+        }
+    }
+}
 void rb_draw_elements(uint32_t mode, int count, uint32_t type, const void *off, int base) { glDrawElementsBaseVertex(mode, count, type, off, base); }
 void rb_draw_arrays(uint32_t mode, int first, int count) { glDrawArrays(mode, first, count); }
 
@@ -2293,7 +2476,6 @@ int rb_read_depth(uint32_t fbo, int x, int y, float *z)
 /* ── start-up (moved from the renderer's init_gl) ─────────────────────────── */
 
 static SDL_GLContext s_rb_ctx;
-static RbCaps s_rb_caps;
 
 int rb_init(void)
 {

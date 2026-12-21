@@ -2,6 +2,8 @@
  * For a backend file, before backend.h: #define RB_BACKEND_PREFIX(n) rbgl_##n */
 #ifndef RENDER_BACKEND_NAMES_H
 #define RENDER_BACKEND_NAMES_H
+#define rb_layout RB_BACKEND_PREFIX(layout)
+#define rb_bind_vertex RB_BACKEND_PREFIX(bind_vertex)
 #define rb_pipeline RB_BACKEND_PREFIX(pipeline)
 #define rb_bind_pipeline RB_BACKEND_PREFIX(bind_pipeline)
 #define rb_cbuf_bind RB_BACKEND_PREFIX(cbuf_bind)
@@ -121,6 +123,8 @@
 #define rb_shader_cache_on RB_BACKEND_PREFIX(shader_cache_on)
 #define rb_shader_cache_path RB_BACKEND_PREFIX(shader_cache_path)
 #define RB_OPS_TABLE(label) { label, \
+    rb_layout, \
+    rb_bind_vertex, \
     rb_pipeline, \
     rb_bind_pipeline, \
     rb_cbuf_bind, \
