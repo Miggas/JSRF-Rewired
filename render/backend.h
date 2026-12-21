@@ -34,8 +34,27 @@ typedef struct {
     uint32_t cull_face, front_face;
 } RbFixed;
 
-/* set for the draws that follow; the backend sends only what changed */
-void rb_fixed(const RbFixed *f);
+/* ── pipelines (step 6.5) ─────────────────────────────────────────────────
+ * A pipeline is a program with the state a draw fixes when it's made (Vulkan bakes it in):
+ * depth, stencil's test and ops and masks, blending's factors and equation, the colour mask,
+ * culling, whether the depth bias is on. The rest is set with it at each bind (RbDynamic). The
+ * backend makes a pipeline at its first use and keeps it; the handle stays valid for the run. */
+typedef struct {
+    uint32_t prog;
+    uint8_t  depth_test, depth_mask, stencil_test, blend, cull, poly_offset, cmask, pad_;
+    uint32_t depth_func;
+    uint32_t stencil_func, stencil_mask, stencil_wmask;
+    uint32_t stencil_fail, stencil_zfail, stencil_zpass;
+    uint32_t blend_src, blend_dst, blend_eq;
+    uint32_t cull_face, front_face;
+} RbPipeDesc;
+typedef struct {
+    uint32_t stencil_ref;
+    float    blend_color[4];
+    float    poly_factor, poly_units;
+} RbDynamic;
+uint32_t rb_pipeline(const RbPipeDesc *d);
+void rb_bind_pipeline(uint32_t pipe, const RbDynamic *dyn);
 
 /* ── constant buffers ─────────────────────────────────────────────────── */
 /* A shader's constants come in blocks (GLSL: a std140 uniform block named for its slot), each read

@@ -6,7 +6,8 @@
 /* one backend: every rb_* call */
 typedef struct RbOps {
     const char *name;
-    void (*fixed)(const RbFixed *f);
+    uint32_t (*pipeline)(const RbPipeDesc *d);
+    void (*bind_pipeline)(uint32_t pipe, const RbDynamic *dyn);
     void (*cbuf_bind)(int slot, uint32_t buf, intptr_t off, intptr_t size);
     void (*cbuf_slots)(uint32_t prog);
     void (*fixed_lost)(void);

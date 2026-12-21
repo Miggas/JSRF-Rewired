@@ -46,8 +46,10 @@ static int s_rbf_valid;
 
 void rb_fixed_lost(void) { s_rbf_valid = 0; }
 
+static GLuint s_gl_prog;              /* the program in use (rb_use_program, rb_bind_pipeline) */
+
 #define RBF_CH(a, b) (all || memcmp(&f->a, &s_rbf.a, sizeof f->a) || (b))
-void rb_fixed(const RbFixed *f)
+static void rb_fixed(const RbFixed *f)
 {
     int all = !s_rbf_valid;
     if (all || f->depth_test != s_rbf.depth_test || f->depth_func != s_rbf.depth_func
@@ -341,7 +343,70 @@ void rb_program_stats(unsigned *hits, unsigned *misses, uint64_t *ticks)
 
 /* ── uniforms ───────────────────────────────────────────────────────────── */
 
-void rb_use_program(uint32_t p) { glUseProgram(p); }
+void rb_use_program(uint32_t p) { glUseProgram(p); s_gl_prog = p; }
+
+/* Pipelines: GL has no such object, so a pipeline is its description, kept in a table (open
+ * addressing on its hash); binding one sends the program if it differs and the state through
+ * rb_fixed, which sends only what changed. */
+#define RB_PIPES 16384
+static RbPipeDesc s_pipe[RB_PIPES];
+static uint32_t s_pipe_hash[RB_PIPES];        /* 0: empty */
+static unsigned s_pipes;
+
+static uint32_t pipe_hash(const RbPipeDesc *d)
+{
+    const uint8_t *p = (const uint8_t *)d;
+    uint32_t h = 2166136261u;
+    size_t i;
+    for (i = 0; i < sizeof *d; i++)
+        h = (h ^ p[i]) * 16777619u;
+    return h ? h : 1;
+}
+
+uint32_t rb_pipeline(const RbPipeDesc *d)
+{
+    uint32_t h = pipe_hash(d), i = h & (RB_PIPES - 1), n;
+    for (n = 0; n < RB_PIPES; n++, i = (i + 1) & (RB_PIPES - 1)) {
+        if (!s_pipe_hash[i]) {
+            if (s_pipes >= RB_PIPES * 3 / 4) {          /* full: start again (handles are slots) */
+                memset(s_pipe_hash, 0, sizeof s_pipe_hash);
+                s_pipes = 0;
+                i = h & (RB_PIPES - 1);
+            }
+            s_pipe[i] = *d;
+            s_pipe_hash[i] = h;
+            s_pipes++;
+            return i + 1;
+        }
+        if (s_pipe_hash[i] == h && !memcmp(&s_pipe[i], d, sizeof *d))
+            return i + 1;
+    }
+    return 0;
+}
+
+void rb_bind_pipeline(uint32_t pipe, const RbDynamic *dyn)
+{
+    const RbPipeDesc *d;
+    RbFixed f;
+    if (!pipe || pipe > RB_PIPES)
+        return;
+    d = &s_pipe[pipe - 1];
+    if (d->prog != s_gl_prog) {
+        glUseProgram(d->prog);
+        s_gl_prog = d->prog;
+    }
+    memset(&f, 0, sizeof f);
+    f.depth_test = d->depth_test; f.depth_mask = d->depth_mask; f.depth_func = d->depth_func;
+    f.stencil_test = d->stencil_test; f.stencil_func = d->stencil_func;
+    f.stencil_ref = dyn->stencil_ref; f.stencil_mask = d->stencil_mask; f.stencil_wmask = d->stencil_wmask;
+    f.stencil_fail = d->stencil_fail; f.stencil_zfail = d->stencil_zfail; f.stencil_zpass = d->stencil_zpass;
+    f.blend = d->blend; f.blend_src = d->blend_src; f.blend_dst = d->blend_dst; f.blend_eq = d->blend_eq;
+    memcpy(f.blend_color, dyn->blend_color, sizeof f.blend_color);
+    f.cmask = d->cmask;
+    f.poly_offset = d->poly_offset; f.poly_factor = dyn->poly_factor; f.poly_units = dyn->poly_units;
+    f.cull = d->cull; f.cull_face = d->cull_face; f.front_face = d->front_face;
+    rb_fixed(&f);
+}
 void rb_program_delete(uint32_t p) { glDeleteProgram(p); }
 int rb_uniform_loc(uint32_t p, const char *name) { return glGetUniformLocation(p, name); }
 

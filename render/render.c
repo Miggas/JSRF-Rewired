@@ -4672,19 +4672,23 @@ static void apply_state(const RdState *st, const GlSurf *s)
     GLint isc[4], tv[4];
     float tsc[4][2];
 
-    /* Fixed-function state, through the backend, which sends only what
-     * changed (v152: the whole set used to go whenever any of it changed). */
+    /* The pipeline: the draw's program (P, picked by render_draw_raw) with the
+     * state a pipeline fixes, and the values set with it (stencil reference,
+     * blend colour, depth bias) */
     {
         static int direct = -1;
-        RbFixed f;
+        RbPipeDesc f;
+        RbDynamic y;
         memset(&f, 0, sizeof f);
+        memset(&y, 0, sizeof y);
+        f.prog = P ? P->id : 0;
         f.depth_test = st->depth_test != 0;
         f.depth_func = st->depth_test ? wdepth_func(st->depth_func ? st->depth_func : GL_LESS) : 0;
         f.depth_mask = st->depth_mask != 0;
         f.stencil_test = st->stencil_test != 0;
         if (st->stencil_test) {
             f.stencil_func = st->stencil_func ? st->stencil_func : GL_ALWAYS;
-            f.stencil_ref = st->stencil_ref & 0xFF;
+            y.stencil_ref = st->stencil_ref & 0xFF;
             f.stencil_mask = st->stencil_mask & 0xFF;
             /* 0 is GL_ZERO for the ops, a real op, so they pass as they are. */
             f.stencil_fail = st->stencil_fail;
@@ -4697,7 +4701,7 @@ static void apply_state(const RdState *st, const GlSurf *s)
             f.blend_src = st->blend_sfactor;
             f.blend_dst = st->blend_dfactor;
             f.blend_eq = st->blend_equation ? st->blend_equation : GL_FUNC_ADD;
-            unpack(st->blend_color, f.blend_color);
+            unpack(st->blend_color, y.blend_color);
         }
         f.cmask = (uint8_t)(((st->color_mask & 0x00010000u) ? 1 : 0) | ((st->color_mask & 0x00000100u) ? 2 : 0)
                   | ((st->color_mask & 0x00000001u) ? 4 : 0)
@@ -4717,15 +4721,16 @@ static void apply_state(const RdState *st, const GlSurf *s)
         }
         if (!(direct && !st->zdirect_off) && st->poly_offset) {
             f.poly_offset = 1;
-            f.poly_factor = st->poly_factor;
-            f.poly_units = st->poly_units;
+            y.poly_factor = st->poly_factor;
+            y.poly_units = st->poly_units;
         }
         f.cull = st->cull_enable != 0;
         if (st->cull_enable) {
             f.cull_face = st->cull_face ? st->cull_face : GL_BACK;
             f.front_face = st->front_face ? st->front_face : GL_CCW;
         }
-        rb_fixed(&f);
+        /* step 6.5: the program and this state as one pipeline (made at its first use) */
+        rb_bind_pipeline(rb_pipeline(&f), &y);
     }
 
     /* Step 6.5: the draw's constants for both stages (CbVsDraw's part, CbPsDraw), made
@@ -5948,7 +5953,7 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
         }
         if (!pr || !pr->id)
             return;
-        use_prog(pick_prog(pr, st));
+        P = pick_prog(pr, st);           /* bound with the state, as one pipeline (apply_state) */
     }
     TD_MARK(0);
     s = bind_surface(st);

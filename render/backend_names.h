@@ -2,7 +2,8 @@
  * For a backend file, before backend.h: #define RB_BACKEND_PREFIX(n) rbgl_##n */
 #ifndef RENDER_BACKEND_NAMES_H
 #define RENDER_BACKEND_NAMES_H
-#define rb_fixed RB_BACKEND_PREFIX(fixed)
+#define rb_pipeline RB_BACKEND_PREFIX(pipeline)
+#define rb_bind_pipeline RB_BACKEND_PREFIX(bind_pipeline)
 #define rb_cbuf_bind RB_BACKEND_PREFIX(cbuf_bind)
 #define rb_cbuf_slots RB_BACKEND_PREFIX(cbuf_slots)
 #define rb_fixed_lost RB_BACKEND_PREFIX(fixed_lost)
@@ -120,7 +121,8 @@
 #define rb_shader_cache_on RB_BACKEND_PREFIX(shader_cache_on)
 #define rb_shader_cache_path RB_BACKEND_PREFIX(shader_cache_path)
 #define RB_OPS_TABLE(label) { label, \
-    rb_fixed, \
+    rb_pipeline, \
+    rb_bind_pipeline, \
     rb_cbuf_bind, \
     rb_cbuf_slots, \
     rb_fixed_lost, \

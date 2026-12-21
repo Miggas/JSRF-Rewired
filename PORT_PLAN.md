@@ -1677,3 +1677,14 @@ a time, each checked against the old output:
   thread's time in the drawing path, the shaders compiled in it and their time, those loaded from
   the cache and their time (`rb_program_load_ticks`, new: loads weren't timed), and the rest (the
   game's own work: update, file reads, loading).
+- (2026-12-21) Back to 6.5 on p227 (the slow-frame lines stay in the logs).
+- (2026-12-21) p228, 6.5 (2): pipelines. `backend.h`: `RbPipeDesc` (the program and the state a
+  pipeline fixes: depth test, mask and func; stencil test, func, masks and ops; blend on, factors and
+  equation; the colour mask; culling and faces; the depth bias on) and `RbDynamic` (what's set at
+  each bind: the stencil reference, the blend colour, the depth bias's factor and units);
+  `rb_pipeline` (the handle for a description, made at its first use and kept) and
+  `rb_bind_pipeline`. `rb_fixed` leaves the interface (the GL backend's own now). The GL backend
+  keeps descriptions in a 16384-slot table and binds by sending the program if it differs (it now
+  tracks the program in use, `s_gl_prog`; its own passes restore theirs) and the state through
+  rb_fixed's diff. The renderer picks a draw's program without binding it (`P`), and apply_state
+  binds program and state as one pipeline. The vertex layout joins the description in (3).
