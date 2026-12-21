@@ -1658,3 +1658,13 @@ a time, each checked against the old output:
   each program's applied copies (`ap_*`, `vs_present`, `vs_fog`), the per-field change tests.
   Checked: the vertex templates, the fragment shader and a specialised one with glslangValidator,
   the offsets with its reflection against `CbVsDraw` / `CbPsDraw`.
+- (2026-12-21) p225's run: right (HUD scale tried 1.0-1.3). Draw time 10.6 us a draw and the GL
+  thread busy 17.6 s of 85 in the first minute, after the new shader sources were compiled.
+  Reported: with the `shader_cache` folder the game stutters and has long black screens after
+  loading; with the folder deleted it runs smooth. The recomp found the same on an RX 9060 XT
+  (`claude/jsrf-vulkan-plan.md`: loading a program binary 190-215 ms median, compiling from source
+  5.5 ms). The driver does a loaded binary's work at its first use, on the GL thread; v79's opposite
+  finding (run 78) was an older driver. 6.5 (1c) done.
+- (2026-12-21) p226: our program-binary cache is off unless `RECOMP_GL_SHADER_CACHE=1` (was on
+  unless `RECOMP_GL_NO_SHADER_CACHE`); shaders compile from source and the driver keeps its own
+  cache. The build-ahead list (`recipes.bin`) is tied to it and goes off with it.

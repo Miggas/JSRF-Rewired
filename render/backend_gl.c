@@ -162,7 +162,11 @@ static GLuint rbg_compile(GLenum type, const char *src)
  * one-off stutters). With the cache, a program compiled once is loaded in
  * about a millisecond on every later run. Keyed by the GL renderer and
  * version and both shader sources, so a driver update just rebuilds.
- * RECOMP_GL_NO_SHADER_CACHE=1 turns it off. */
+ * p226: off unless RECOMP_GL_SHADER_CACHE=1. On the RX 6900 XT with driver 26.11 (and the
+ * recomp's RX 9060 XT player before it) loading the binaries is what stutters: the driver does
+ * its work at a loaded program's first use, on the GL thread (p225: busy 17.6 s of 85, long black
+ * screens after loading), while compiling from source is a few milliseconds and the driver keeps
+ * its own cache of what it compiled. With the folder gone the game ran smooth. */
 static unsigned s_cache_hits, s_cache_misses;
 static uint64_t s_tm_compile;          /* ticks spent compiling and linking */
 
@@ -172,7 +176,8 @@ static int shader_cache_on(void)
     if (on < 0) {
         GLint nf = 0;
         on = 0;
-        if (!getenv("RECOMP_GL_NO_SHADER_CACHE") && glad_glProgramBinary && glad_glGetProgramBinary
+        const char *e = getenv("RECOMP_GL_SHADER_CACHE");
+        if (e && e[0] == '1' && glad_glProgramBinary && glad_glGetProgramBinary
                 && glad_glProgramParameteri) {
             glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &nf);
             on = nf > 0;
@@ -182,8 +187,8 @@ static int shader_cache_on(void)
 #else
         if (on) mkdir("shader_cache", 0755);
 #endif
-        fprintf(stderr, "[GL] shader cache %s\n", on ? "on (shader_cache)" :
-                "off (no program binaries, or RECOMP_GL_NO_SHADER_CACHE)");
+        fprintf(stderr, "[GL] shader cache %s\n", on ? "on (shader_cache, RECOMP_GL_SHADER_CACHE)" :
+                "off: shaders compiled from source, the driver keeps its own (RECOMP_GL_SHADER_CACHE=1 for ours)");
     }
     return on;
 }
