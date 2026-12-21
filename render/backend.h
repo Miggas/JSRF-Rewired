@@ -82,6 +82,7 @@ void rb_pipes_ahead(unsigned *made, unsigned *total);
 uint32_t rb_shader_compile(int vertex, const char *src);
 /* programs loaded from the cache, built, and the time building took (TM ticks) */
 void rb_program_stats(unsigned *hits, unsigned *misses, uint64_t *ticks);
+void rb_program_load_ticks(uint64_t *ticks);   /* time spent loading programs from the cache */
 
 /* the program draws use from now on; a program no longer needed */
 void rb_use_program(uint32_t p);

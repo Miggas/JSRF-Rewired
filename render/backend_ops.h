@@ -18,6 +18,7 @@ typedef struct RbOps {
     void (*pipes_ahead)(unsigned *made, unsigned *total);
     uint32_t (*shader_compile)(int vertex, const char *src);
     void (*program_stats)(unsigned *hits, unsigned *misses, uint64_t *ticks);
+    void (*program_load_ticks)(uint64_t *ticks);
     void (*use_program)(uint32_t p);
     void (*program_delete)(uint32_t p);
     int (*uniform_loc)(uint32_t p, const char *name);

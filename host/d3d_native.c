@@ -168,6 +168,8 @@ void render_watch_counts(uint64_t *skipped, uint64_t *hashed);   /* render/rende
 int render_surface_counts(char *b, int n);
 void render_constant_counts(uint64_t *ranges, uint64_t *rows);
 int render_gl_stats(char *b, size_t n, uint64_t draws);
+void rb_program_stats(unsigned *hits, unsigned *misses, uint64_t *ticks);   /* render/backend.h */
+void rb_program_load_ticks(uint64_t *ticks);
 
 /* The counts, once a minute of frames: closing the window ends the process without atexit */
 uint64_t d3dn_time[D3DN_T_N];
@@ -177,6 +179,48 @@ uint64_t d3dn_ticks(void)
     LARGE_INTEGER c;
     QueryPerformanceCounter(&c);
     return (uint64_t)c.QuadPart;
+}
+
+/* Each frame longer than 50 ms, with where its time went: the drawing path (the game thread's
+   time in it), the shaders compiled in it (cache misses, on the GL thread, waited for), and the rest
+   (the game's own work: its update, file reads, loading). At most 400 lines. */
+static void slow_frames(void)
+{
+    static uint64_t last_t, last_draws, last_time[D3DN_T_N], last_ct, last_lt;
+    static unsigned last_hits, last_miss;
+    static int left = 400;
+    static double tick_ms;
+    uint64_t t = d3dn_ticks(), ct, lt, path = 0;
+    unsigned hits, miss;
+    int i;
+    if (tick_ms == 0.0) {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        tick_ms = 1000.0 / (double)f.QuadPart;
+    }
+    rb_program_stats(&hits, &miss, &ct);
+    rb_program_load_ticks(&lt);
+    for (i = 0; i < D3DN_T_N; i++)
+        path += d3dn_time[i] - last_time[i];
+    if (last_t && left > 0) {
+        double ms = (double)(t - last_t) * tick_ms;
+        if (ms > 50.0) {
+            double pm = (double)path * tick_ms, cm = (double)(ct - last_ct) * tick_ms;
+            left--;
+            port_log("slow frame: %.0f ms at swap %lu: %llu draws, drawing %.0f ms; %u shaders compiled"
+                     " (%.0f ms), %u loaded from the cache (%.0f ms); the rest %.0f ms\n", ms, g_flips,
+                     (unsigned long long)(g_draws - last_draws), pm, miss - last_miss, cm,
+                     hits - last_hits, (double)(lt - last_lt) * tick_ms, ms - pm > 0.0 ? ms - pm : 0.0);
+        }
+    }
+    last_t = t;
+    last_draws = g_draws;
+    for (i = 0; i < D3DN_T_N; i++)
+        last_time[i] = d3dn_time[i];
+    last_ct = ct;
+    last_lt = lt;
+    last_hits = hits;
+    last_miss = miss;
 }
 
 static void report(void)
@@ -461,6 +505,7 @@ void __cdecl port_native_present(void *dev)
         return;
     if (++g_flips % 3600 == 0)
         report();
+    slow_frames();
     if (g_log_left)
         port_log("[DRAWLOG]        swap %lu\n", g_flips);
     draw_log_key();

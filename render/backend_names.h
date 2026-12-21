@@ -14,6 +14,7 @@
 #define rb_pipes_ahead RB_BACKEND_PREFIX(pipes_ahead)
 #define rb_shader_compile RB_BACKEND_PREFIX(shader_compile)
 #define rb_program_stats RB_BACKEND_PREFIX(program_stats)
+#define rb_program_load_ticks RB_BACKEND_PREFIX(program_load_ticks)
 #define rb_use_program RB_BACKEND_PREFIX(use_program)
 #define rb_program_delete RB_BACKEND_PREFIX(program_delete)
 #define rb_uniform_loc RB_BACKEND_PREFIX(uniform_loc)
@@ -131,6 +132,7 @@
     rb_pipes_ahead, \
     rb_shader_compile, \
     rb_program_stats, \
+    rb_program_load_ticks, \
     rb_use_program, \
     rb_program_delete, \
     rb_uniform_loc, \

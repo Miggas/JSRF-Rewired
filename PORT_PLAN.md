@@ -1668,3 +1668,12 @@ a time, each checked against the old output:
 - (2026-12-21) p226: our program-binary cache is off unless `RECOMP_GL_SHADER_CACHE=1` (was on
   unless `RECOMP_GL_NO_SHADER_CACHE`); shaders compile from source and the driver keeps its own
   cache. The build-ahead list (`recipes.bin`) is tied to it and goes off with it.
+- (2026-12-21) p226's run: still stutters and long black screens without our cache, so the binaries'
+  loading wasn't the cause; and each vertex program took 23-36 ms to compile at its first use
+  (30 programs, 3.8 s) where the cache gives 0. p225's busy GL thread is explained by its changed
+  shader sources: every shader compiled again (as at the first run of p218, p220, p223, p225).
+- (2026-12-21) p227: the cache on again by default (`RECOMP_GL_NO_SHADER_CACHE=1` off, as before
+  p226). Each frame over 50 ms is logged (`slow frame:`, at most 400): its draws and the game
+  thread's time in the drawing path, the shaders compiled in it and their time, those loaded from
+  the cache and their time (`rb_program_load_ticks`, new: loads weren't timed), and the rest (the
+  game's own work: update, file reads, loading).

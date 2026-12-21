@@ -162,13 +162,12 @@ static GLuint rbg_compile(GLenum type, const char *src)
  * one-off stutters). With the cache, a program compiled once is loaded in
  * about a millisecond on every later run. Keyed by the GL renderer and
  * version and both shader sources, so a driver update just rebuilds.
- * p226: off unless RECOMP_GL_SHADER_CACHE=1. On the RX 6900 XT with driver 26.11 (and the
- * recomp's RX 9060 XT player before it) loading the binaries is what stutters: the driver does
- * its work at a loaded program's first use, on the GL thread (p225: busy 17.6 s of 85, long black
- * screens after loading), while compiling from source is a few milliseconds and the driver keeps
- * its own cache of what it compiled. With the folder gone the game ran smooth. */
+ * RECOMP_GL_NO_SHADER_CACHE=1 turns it off. (p226 had it off by default, taking the stutters
+ * for the binaries' loading: they stayed, and each vertex program took 23-36 ms to compile at its
+ * first use instead of 0; p227 has it on again.) */
 static unsigned s_cache_hits, s_cache_misses;
 static uint64_t s_tm_compile;          /* ticks spent compiling and linking */
+static uint64_t s_tm_load;             /* ...and loading from the cache */
 
 static int shader_cache_on(void)
 {
@@ -176,8 +175,7 @@ static int shader_cache_on(void)
     if (on < 0) {
         GLint nf = 0;
         on = 0;
-        const char *e = getenv("RECOMP_GL_SHADER_CACHE");
-        if (e && e[0] == '1' && glad_glProgramBinary && glad_glGetProgramBinary
+        if (!getenv("RECOMP_GL_NO_SHADER_CACHE") && glad_glProgramBinary && glad_glGetProgramBinary
                 && glad_glProgramParameteri) {
             glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &nf);
             on = nf > 0;
@@ -187,8 +185,8 @@ static int shader_cache_on(void)
 #else
         if (on) mkdir("shader_cache", 0755);
 #endif
-        fprintf(stderr, "[GL] shader cache %s\n", on ? "on (shader_cache, RECOMP_GL_SHADER_CACHE)" :
-                "off: shaders compiled from source, the driver keeps its own (RECOMP_GL_SHADER_CACHE=1 for ours)");
+        fprintf(stderr, "[GL] shader cache %s\n", on ? "on (shader_cache)" :
+                "off (no program binaries, or RECOMP_GL_NO_SHADER_CACHE)");
     }
     return on;
 }
@@ -279,8 +277,10 @@ GLuint rb_program_build(const char *vsrc, const char *fsrc)
     char path[64];
     int cache = shader_cache_on();
     if (cache) {
+        uint64_t tl = TM_NOW();
         cache_path(path, sizeof path, vsrc, fsrc);
         pr = cache_load(path);
+        s_tm_load += TM_NOW() - tl;
         if (pr) {
             s_cache_hits++;
             return pr;
@@ -329,6 +329,8 @@ uint32_t rb_program_build_async(const char *vsrc, const char *fsrc, uint32_t lik
 int rb_program_ready(uint32_t *id) { (void)id; return 1; }
 uint32_t rb_program_gen(void) { return 0; }
 void rb_pipes_ahead(unsigned *made, unsigned *total) { *made = *total = 0; }
+
+void rb_program_load_ticks(uint64_t *ticks) { *ticks = s_tm_load; }
 
 void rb_program_stats(unsigned *hits, unsigned *misses, uint64_t *ticks)
 {
