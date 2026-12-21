@@ -170,6 +170,8 @@ void render_constant_counts(uint64_t *ranges, uint64_t *rows);
 int render_gl_stats(char *b, size_t n, uint64_t draws);
 void rb_program_stats(unsigned *hits, unsigned *misses, uint64_t *ticks);   /* render/backend.h */
 void rb_program_load_ticks(uint64_t *ticks);
+void host_io_thread(void);                 /* host/host_paths.cpp */
+void host_io_stats(uint64_t out[8]);
 
 /* The counts, once a minute of frames: closing the window ends the process without atexit */
 uint64_t d3dn_time[D3DN_T_N];
@@ -186,7 +188,8 @@ uint64_t d3dn_ticks(void)
    (the game's own work: its update, file reads, loading). At most 400 lines. */
 static void slow_frames(void)
 {
-    static uint64_t last_t, last_draws, last_time[D3DN_T_N], last_ct, last_lt;
+    static uint64_t last_t, last_draws, last_time[D3DN_T_N], last_ct, last_lt, last_io[8];
+    uint64_t io[8];
     static unsigned last_hits, last_miss;
     static int left = 400;
     static double tick_ms;
@@ -197,7 +200,9 @@ static void slow_frames(void)
         LARGE_INTEGER f;
         QueryPerformanceFrequency(&f);
         tick_ms = 1000.0 / (double)f.QuadPart;
+        host_io_thread();                  /* this is the game's thread */
     }
+    host_io_stats(io);
     rb_program_stats(&hits, &miss, &ct);
     rb_program_load_ticks(&lt);
     for (i = 0; i < D3DN_T_N; i++)
@@ -211,6 +216,12 @@ static void slow_frames(void)
                      " (%.0f ms), %u loaded from the cache (%.0f ms); the rest %.0f ms\n", ms, g_flips,
                      (unsigned long long)(g_draws - last_draws), pm, miss - last_miss, cm,
                      hits - last_hits, (double)(lt - last_lt) * tick_ms, ms - pm > 0.0 ? ms - pm : 0.0);
+            port_log("  of the rest: %llu files opened (%.0f ms), %llu reads of %llu KB (%.0f ms),"
+                     " %llu sleeps and waits (%.0f ms)\n",
+                     (unsigned long long)(io[0] - last_io[0]), (double)(io[1] - last_io[1]) * tick_ms,
+                     (unsigned long long)(io[2] - last_io[2]), (unsigned long long)((io[3] - last_io[3]) >> 10),
+                     (double)(io[4] - last_io[4]) * tick_ms, (unsigned long long)(io[5] - last_io[5]),
+                     (double)(io[6] - last_io[6]) * tick_ms);
         }
     }
     last_t = t;
@@ -219,6 +230,7 @@ static void slow_frames(void)
         last_time[i] = d3dn_time[i];
     last_ct = ct;
     last_lt = lt;
+    memcpy(last_io, io, sizeof io);
     last_hits = hits;
     last_miss = miss;
 }

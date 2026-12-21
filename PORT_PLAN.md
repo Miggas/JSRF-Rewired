@@ -1688,3 +1688,16 @@ a time, each checked against the old output:
   tracks the program in use, `s_gl_prog`; its own passes restore theirs) and the state through
   rb_fixed's diff. The renderer picks a draw's program without binding it (`P`), and apply_state
   binds program and state as one pipeline. The vertex layout joins the description in (3).
+- (2026-12-21) p228's run (the cache folder emptied before it): right. Slow frames: 2321 ms at swap 4
+  (start-up: no draws, no shaders), 301 ms at the title (43 shaders compiled, 238 ms), 75 ms in the
+  menus (11, 56 ms), 154 ms loading the stage (20, 123 ms), 144 and 122 ms in the stage (no shaders,
+  drawing 2-3 ms; near the sound library failing to open the missing `djv022` DJ files), 943 ms
+  after the cutscene was skipped (2 draws). So the shader frames are a first run's compiling, gone
+  with the cache filled; the long black screens are the game's own time. 6.5 (2) done.
+- (2026-12-21) p229: the game thread's file and wait time in each slow frame (`  of the rest:` under
+  `slow frame:`): files opened and their time (`CreateFileA`, already ours), reads and bytes and the
+  time in them (`ReadFile`, `ReadFileEx`: MUSASHI's AsyncFile issues its loads with ReadFileEx and is
+  called back in an alertable wait), sleeps and waits and their time (`Sleep`, `SleepEx`,
+  `WaitForSingleObject(Ex)`: where an asynchronous load's time shows). `host/host_paths.cpp` gives
+  those five in place of kernel32's (as the file functions), calling kernel32's own, and counts on
+  the thread that presents frames.

@@ -11,6 +11,7 @@
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdint.h>
 #include "port_log.h"
 #include "host.h"
 
@@ -122,7 +123,80 @@ static int Translate(const char *xbox, int readOnly, WCHAR *out, int outLen) {
 	extern "C" void *port_imp_##name __asm__("__imp__" #name "@" #decorated) = (void *)port_##name; \
 	extern "C" ret WINAPI port_##name params
 
+/* Where the game thread's time goes outside drawing (d3d_native.c's slow-frame lines): opening
+   files, reading them (the synchronous reads, and issuing the asynchronous ones: MUSASHI's
+   AsyncFile reads with ReadFileEx and is called back in an alertable wait), and sleeping or waiting
+   (where an asynchronous load's time shows). Counted on the thread that presents frames. */
+static volatile DWORD g_ioThread;
+static uint64_t g_io[8];              /* opens, open ticks, reads, read bytes, read ticks, waits, wait ticks */
+static uint64_t IoNow(void) { LARGE_INTEGER c; QueryPerformanceCounter(&c); return (uint64_t)c.QuadPart; }
+static int IoMine(void) { return g_ioThread && GetCurrentThreadId() == g_ioThread; }
+extern "C" void host_io_thread(void) { g_ioThread = GetCurrentThreadId(); }
+extern "C" void host_io_stats(uint64_t out[8]) { memcpy(out, g_io, sizeof g_io); }
+static FARPROC Real(const char *name) { return GetProcAddress(GetModuleHandleW(L"kernel32.dll"), name); }
+static HANDLE port_open(LPCSTR name, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD disposition, DWORD flags, HANDLE tmpl);
+
 PORT_WIN32(HANDLE, CreateFileA, 28, (LPCSTR name, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD disposition, DWORD flags, HANDLE tmpl)) {
+	uint64_t t0 = IoMine() ? IoNow() : 0;
+	HANDLE h = port_open(name, access, share, sa, disposition, flags, tmpl);
+	if (t0) { g_io[0]++; g_io[1] += IoNow() - t0; }
+	return h;
+}
+
+PORT_WIN32(BOOL, ReadFile, 20, (HANDLE h, LPVOID buf, DWORD n, LPDWORD got, LPOVERLAPPED ov)) {
+	static BOOL (WINAPI *real)(HANDLE, LPVOID, DWORD, LPDWORD, LPOVERLAPPED);
+	if (!real) real = (BOOL (WINAPI *)(HANDLE, LPVOID, DWORD, LPDWORD, LPOVERLAPPED))Real("ReadFile");
+	uint64_t t0 = IoMine() ? IoNow() : 0;
+	BOOL r = real(h, buf, n, got, ov);
+	if (t0) { g_io[2]++; g_io[3] += n; g_io[4] += IoNow() - t0; }
+	return r;
+}
+
+PORT_WIN32(BOOL, ReadFileEx, 20, (HANDLE h, LPVOID buf, DWORD n, LPOVERLAPPED ov, LPOVERLAPPED_COMPLETION_ROUTINE done)) {
+	static BOOL (WINAPI *real)(HANDLE, LPVOID, DWORD, LPOVERLAPPED, LPOVERLAPPED_COMPLETION_ROUTINE);
+	if (!real) real = (BOOL (WINAPI *)(HANDLE, LPVOID, DWORD, LPOVERLAPPED, LPOVERLAPPED_COMPLETION_ROUTINE))Real("ReadFileEx");
+	uint64_t t0 = IoMine() ? IoNow() : 0;
+	BOOL r = real(h, buf, n, ov, done);
+	if (t0) { g_io[2]++; g_io[3] += n; g_io[4] += IoNow() - t0; }
+	return r;
+}
+
+PORT_WIN32(void, Sleep, 4, (DWORD ms)) {
+	static void (WINAPI *real)(DWORD);
+	if (!real) real = (void (WINAPI *)(DWORD))Real("Sleep");
+	uint64_t t0 = IoMine() ? IoNow() : 0;
+	real(ms);
+	if (t0) { g_io[5]++; g_io[6] += IoNow() - t0; }
+}
+
+PORT_WIN32(DWORD, SleepEx, 8, (DWORD ms, BOOL alertable)) {
+	static DWORD (WINAPI *real)(DWORD, BOOL);
+	if (!real) real = (DWORD (WINAPI *)(DWORD, BOOL))Real("SleepEx");
+	uint64_t t0 = IoMine() ? IoNow() : 0;
+	DWORD r = real(ms, alertable);
+	if (t0) { g_io[5]++; g_io[6] += IoNow() - t0; }
+	return r;
+}
+
+PORT_WIN32(DWORD, WaitForSingleObject, 8, (HANDLE h, DWORD ms)) {
+	static DWORD (WINAPI *real)(HANDLE, DWORD);
+	if (!real) real = (DWORD (WINAPI *)(HANDLE, DWORD))Real("WaitForSingleObject");
+	uint64_t t0 = IoMine() ? IoNow() : 0;
+	DWORD r = real(h, ms);
+	if (t0) { g_io[5]++; g_io[6] += IoNow() - t0; }
+	return r;
+}
+
+PORT_WIN32(DWORD, WaitForSingleObjectEx, 12, (HANDLE h, DWORD ms, BOOL alertable)) {
+	static DWORD (WINAPI *real)(HANDLE, DWORD, BOOL);
+	if (!real) real = (DWORD (WINAPI *)(HANDLE, DWORD, BOOL))Real("WaitForSingleObjectEx");
+	uint64_t t0 = IoMine() ? IoNow() : 0;
+	DWORD r = real(h, ms, alertable);
+	if (t0) { g_io[5]++; g_io[6] += IoNow() - t0; }
+	return r;
+}
+
+static HANDLE port_open(LPCSTR name, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD disposition, DWORD flags, HANDLE tmpl) {
 	WCHAR w[MAX_PATH * 2];
 	int readOnly = !(access & (GENERIC_WRITE | GENERIC_ALL | FILE_WRITE_DATA | FILE_APPEND_DATA | DELETE)) && disposition == OPEN_EXISTING;
 	if (!Translate(name, readOnly, w, MAX_PATH * 2)) { SetLastError(ERROR_PATH_NOT_FOUND); return INVALID_HANDLE_VALUE; }
