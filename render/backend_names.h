@@ -15,7 +15,6 @@
 #define rb_tex_from_target RB_BACKEND_PREFIX(tex_from_target)
 #define rb_sampler RB_BACKEND_PREFIX(sampler)
 #define rb_tex_bind RB_BACKEND_PREFIX(tex_bind)
-#define rb_fixed_lost RB_BACKEND_PREFIX(fixed_lost)
 #define rb_shader_options RB_BACKEND_PREFIX(shader_options)
 #define rb_program_build RB_BACKEND_PREFIX(program_build)
 #define rb_program_build_async RB_BACKEND_PREFIX(program_build_async)
@@ -27,32 +26,26 @@
 #define rb_program_load_ticks RB_BACKEND_PREFIX(program_load_ticks)
 #define rb_use_program RB_BACKEND_PREFIX(use_program)
 #define rb_program_delete RB_BACKEND_PREFIX(program_delete)
-#define rb_bind_draw RB_BACKEND_PREFIX(bind_draw)
-#define rb_draw_bound RB_BACKEND_PREFIX(draw_bound)
-#define rb_draw_bound_set RB_BACKEND_PREFIX(draw_bound_set)
-#define rb_viewport RB_BACKEND_PREFIX(viewport)
+#define rb_target_make RB_BACKEND_PREFIX(target_make)
+#define rb_target_free RB_BACKEND_PREFIX(target_free)
+#define rb_depth_make RB_BACKEND_PREFIX(depth_make)
+#define rb_depth_free RB_BACKEND_PREFIX(depth_free)
+#define rb_pass RB_BACKEND_PREFIX(pass)
 #define rb_scissor RB_BACKEND_PREFIX(scissor)
-#define rb_scissor_get RB_BACKEND_PREFIX(scissor_get)
-#define rb_scissor_once RB_BACKEND_PREFIX(scissor_once)
-#define rb_bindings_lost RB_BACKEND_PREFIX(bindings_lost)
+#define rb_clear RB_BACKEND_PREFIX(clear)
+#define rb_target_write RB_BACKEND_PREFIX(target_write)
+#define rb_target_read RB_BACKEND_PREFIX(target_read)
+#define rb_read_start RB_BACKEND_PREFIX(read_start)
+#define rb_read_map RB_BACKEND_PREFIX(read_map)
+#define rb_read_done RB_BACKEND_PREFIX(read_done)
+#define rb_target_boost RB_BACKEND_PREFIX(target_boost)
 #define rb_bind_vbuf RB_BACKEND_PREFIX(bind_vbuf)
 #define rb_vbuf_lost RB_BACKEND_PREFIX(vbuf_lost)
 #define rb_vbuf_bound_set RB_BACKEND_PREFIX(vbuf_bound_set)
-#define rb_copy_target RB_BACKEND_PREFIX(copy_target)
-#define rb_present_aa RB_BACKEND_PREFIX(present_aa)
-#define rb_ms_upscale RB_BACKEND_PREFIX(ms_upscale)
-#define rb_boost_fx RB_BACKEND_PREFIX(boost_fx)
 #define rb_window_present RB_BACKEND_PREFIX(window_present)
 #define rb_set_overlay RB_BACKEND_PREFIX(set_overlay)
 #define rb_gpu_frame_stats RB_BACKEND_PREFIX(gpu_frame_stats)
 #define rb_window_stats RB_BACKEND_PREFIX(window_stats)
-#define rb_target_shape RB_BACKEND_PREFIX(target_shape)
-#define rb_depth_make RB_BACKEND_PREFIX(depth_make)
-#define rb_target_depth RB_BACKEND_PREFIX(target_depth)
-#define rb_surface_upload RB_BACKEND_PREFIX(surface_upload)
-#define rb_read_pixels RB_BACKEND_PREFIX(read_pixels)
-#define rb_resolve RB_BACKEND_PREFIX(resolve)
-#define rb_target_scaled RB_BACKEND_PREFIX(target_scaled)
 #define rb_buf_bind RB_BACKEND_PREFIX(buf_bind)
 #define rb_buf_data RB_BACKEND_PREFIX(buf_data)
 #define rb_buf_sub RB_BACKEND_PREFIX(buf_sub)
@@ -75,14 +68,10 @@
 #define rb_attr_const4f RB_BACKEND_PREFIX(attr_const4f)
 #define rb_draw_elements RB_BACKEND_PREFIX(draw_elements)
 #define rb_draw_arrays RB_BACKEND_PREFIX(draw_arrays)
-#define rb_clear RB_BACKEND_PREFIX(clear)
 #define rb_query_new RB_BACKEND_PREFIX(query_new)
 #define rb_query_begin RB_BACKEND_PREFIX(query_begin)
 #define rb_query_end RB_BACKEND_PREFIX(query_end)
 #define rb_query_result RB_BACKEND_PREFIX(query_result)
-#define rb_read_pixels_buf RB_BACKEND_PREFIX(read_pixels_buf)
-#define rb_read_pixel RB_BACKEND_PREFIX(read_pixel)
-#define rb_read_depth RB_BACKEND_PREFIX(read_depth)
 #define rb_init RB_BACKEND_PREFIX(init)
 #define rb_caps RB_BACKEND_PREFIX(caps)
 #define rb_init_state RB_BACKEND_PREFIX(init_state)
@@ -112,7 +101,6 @@
     rb_tex_from_target, \
     rb_sampler, \
     rb_tex_bind, \
-    rb_fixed_lost, \
     rb_shader_options, \
     rb_program_build, \
     rb_program_build_async, \
@@ -124,32 +112,26 @@
     rb_program_load_ticks, \
     rb_use_program, \
     rb_program_delete, \
-    rb_bind_draw, \
-    rb_draw_bound, \
-    rb_draw_bound_set, \
-    rb_viewport, \
+    rb_target_make, \
+    rb_target_free, \
+    rb_depth_make, \
+    rb_depth_free, \
+    rb_pass, \
     rb_scissor, \
-    rb_scissor_get, \
-    rb_scissor_once, \
-    rb_bindings_lost, \
+    rb_clear, \
+    rb_target_write, \
+    rb_target_read, \
+    rb_read_start, \
+    rb_read_map, \
+    rb_read_done, \
+    rb_target_boost, \
     rb_bind_vbuf, \
     rb_vbuf_lost, \
     rb_vbuf_bound_set, \
-    rb_copy_target, \
-    rb_present_aa, \
-    rb_ms_upscale, \
-    rb_boost_fx, \
     rb_window_present, \
     rb_set_overlay, \
     rb_gpu_frame_stats, \
     rb_window_stats, \
-    rb_target_shape, \
-    rb_depth_make, \
-    rb_target_depth, \
-    rb_surface_upload, \
-    rb_read_pixels, \
-    rb_resolve, \
-    rb_target_scaled, \
     rb_buf_bind, \
     rb_buf_data, \
     rb_buf_sub, \
@@ -172,14 +154,10 @@
     rb_attr_const4f, \
     rb_draw_elements, \
     rb_draw_arrays, \
-    rb_clear, \
     rb_query_new, \
     rb_query_begin, \
     rb_query_end, \
     rb_query_result, \
-    rb_read_pixels_buf, \
-    rb_read_pixel, \
-    rb_read_depth, \
     rb_init, \
     rb_caps, \
     rb_init_state, \

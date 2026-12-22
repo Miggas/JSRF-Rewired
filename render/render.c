@@ -47,7 +47,6 @@
 static int s_state = -1;              /* -1 untried, 0 failed/off, 1 active */
 static int s_scale = 1;               /* v87: internal resolution, see SC() */
 static int s_msaa  = 1;               /* multisampled colour/depth (1 = off) */
-static GLuint s_resolve_fbo;
 static GLuint s_vao, s_vbo, s_ebo;
 static uint32_t s_white2d, s_whitecube, s_white_samp;   /* what a stage without a texture reads */
 static uint64_t s_n_draws, s_n_tris, s_n_uploads, s_n_readbacks, s_n_texup;
@@ -2568,9 +2567,7 @@ typedef struct {
     uint32_t va, pitch, bpp, w, h;
     int      alpha;
     uint8_t *host;
-    GLuint   tex, fbo;
-    GLuint   ms_tex;          /* multisampled colour texture (0 = off) */
-    GLuint   ds;              /* depth-stencil renderbuffer attached */
+    uint32_t target;          /* the backend's target drawn into, 0: a free entry */
     int      dirty;           /* GPU holds newer pixels than guest memory */
     uint32_t draws;           /* draws and clears into it, for render_present */
     uint64_t hash;            /* guest bytes as of the last upload/readback */
@@ -2582,12 +2579,6 @@ static GlSurf s_surf[RD_SURFS];
 static GlSurf *s_cur;
 static uint32_t s_use_clock;
 
-/* Redundant-state filters. Only this file touches GL, so what it last set is
- * known: per texture unit the bound 2D and cube textures, the bound draw
- * framebuffer, viewport and scissor, and (apply_state) the pipeline state.
- * Surface uploads and creation bind on unit 15, which the stages never use,
- * so they leave the stage bindings alone. */
-
 /* v87: internal resolution scale. Every render target, its depth buffer, the
  * viewport and the scissor are RECOMP_GL_SCALE times the guest's size; the
  * guest keeps seeing its own resolution wherever it reads pixels back
@@ -2597,25 +2588,7 @@ static uint32_t s_use_clock;
  * stays the guest size. 1 = off. */
 #define SC(v) ((int)(v) * s_scale)
 
-/* MSAA: draw a single-sampled image into a multisample framebuffer. A
- * single->multi glBlitFramebuffer is invalid, so the frame goes in through
- * a fullscreen triangle with the image as a texture (the LINEAR sampler
- * also does the RECOMP_GL_SCALE upscale). Runs on the GL thread. */
-static void surf_resolve(GlSurf *s);
-
-/* Copy a whole surface between two framebuffers with no scissor or masks in
- * the way; restores the draw binding. */
-
-/* A framebuffer holding `fbo`'s image at w x h (the guest size): `fbo`
- * itself unscaled, else a scaled-down copy. For reading pixels back. */
-static GLuint guest_res_fbo(GLuint fbo, uint32_t w, uint32_t h)
-{
-    if (s_scale == 1)
-        return fbo;
-    return rb_target_scaled(fbo, SC(w), SC(h), (int)w, (int)h);
-}
-
-typedef struct { uint32_t key, w, h; GLuint rb; int is_tex; } GlZeta;
+typedef struct { uint32_t key, w, h, depth; } GlZeta;    /* depth: the backend's depth buffer */
 static GlZeta s_zeta[8];
 
 static uint32_t *s_scratch;
@@ -2660,7 +2633,7 @@ static void surf_upload(GlSurf *s)
             }
         }
     }
-    rb_surface_upload(s->fbo, s->tex, (int)s->w, (int)s->h, SC(s->w), SC(s->h), px, s_msaa);
+    rb_target_write(s->target, (int)s->w, (int)s->h, px);
     xbox_gw_mark(s->va, (uint32_t)surf_bytes(s), &s->wm);
     s->hash = hash_bytes(s->host, surf_bytes(s));
     s_n_uploads++;
@@ -2695,10 +2668,7 @@ static void surf_readback(GlSurf *s, int why)
     if (!px)
         return;
     uint64_t t0 = TM_NOW();
-    if (s_msaa > 1)
-        surf_resolve(s);            /* glReadPixels can't read multisamples */
-    rb_read_pixels(guest_res_fbo(s_msaa > 1 ? s_resolve_fbo : s->fbo, s->w, s->h),
-                   (int)s->w, (int)s->h, px);
+    rb_target_read(s->target, (int)s->w, (int)s->h, px);
     surf_store(s, px);
     s_n_readbacks++;
     s_tm[1] += TM_NOW() - t0;
@@ -2731,30 +2701,27 @@ static void surf_store(GlSurf *s, const uint32_t *px)
     textures_invalidate_range(s->va, (uint32_t)surf_bytes(s));
 }
 
-/* Resolve the multisampled colour buffer into the single-sampled texture. */
-static void surf_resolve(GlSurf *s)
+/* the depth buffer for a guest one (key) of this size */
+static uint32_t zeta_depth(uint32_t key, uint32_t w, uint32_t h)
 {
-    see_flush(2);                              /* v313v: the held glass first */
-    if (s_msaa <= 1 || !s || !s->ms_tex)
-        return;
-    s_resolve_fbo = rb_resolve(s->fbo, s->tex, SC(s->w), SC(s->h));
-}
-
-static GLuint zeta_rb(uint32_t key, uint32_t w, uint32_t h)
-{
+    RbDepthDesc d;
     int i, lru = 0;
     for (i = 0; i < 8; i++)
-        if (s_zeta[i].rb && s_zeta[i].key == key && s_zeta[i].w == w
+        if (s_zeta[i].depth && s_zeta[i].key == key && s_zeta[i].w == w
                 && s_zeta[i].h == h)
-            return s_zeta[i].rb;
+            return s_zeta[i].depth;
     for (i = 0; i < 8; i++)
-        if (!s_zeta[i].rb) { lru = i; break; }
+        if (!s_zeta[i].depth) { lru = i; break; }
     if (i == 8)
         lru = (int)(s_use_clock % 8);       /* rare: evict something */
-    rb_depth_make(&s_zeta[lru].rb, &s_zeta[lru].is_tex, (int)w, (int)h, s_msaa,
-                  wdepth(), wdepth() ? 0.0 : 1.0);
+    rb_depth_free(s_zeta[lru].depth);
+    /* starts at "far", as the software one does */
+    d.w = w; d.h = h; d.samples = (uint32_t)s_msaa;
+    d.float32 = wdepth() ? 1 : 0;
+    d.clear = wdepth() ? 0.0f : 1.0f;
+    s_zeta[lru].depth = rb_depth_make(&d);
     s_zeta[lru].key = key; s_zeta[lru].w = w; s_zeta[lru].h = h;
-    return s_zeta[lru].rb;
+    return s_zeta[lru].depth;
 }
 
 static void present_finish_if(GlSurf *s);
@@ -2767,28 +2734,34 @@ static GlSurf *surf_get(const RdState *st)
 
     for (i = 0; i < RD_SURFS; i++) {
         GlSurf *c = &s_surf[i];
-        if (c->fbo && c->va == st->surf_va && c->pitch == st->pitch
+        if (c->target && c->va == st->surf_va && c->pitch == st->pitch
                 && c->bpp == st->bpp && c->w == st->width && c->h == st->height
                 && c->alpha == st->surf_has_alpha) {
             s = c;
             break;
         }
-        if (!c->fbo || c->used < victim->used)
+        if (!c->target || c->used < victim->used)
             victim = c;
     }
     if (!s) {
         /* A surface at the same address in another shape is the same memory:
          * write it back before reusing the address. */
         for (i = 0; i < RD_SURFS; i++)
-            if (s_surf[i].fbo && s_surf[i].va == st->surf_va)
+            if (s_surf[i].target && s_surf[i].va == st->surf_va)
                 surf_readback(&s_surf[i], RB_RESHAPE);
         s = victim;
         present_finish_if(s);
         surf_readback(s, RB_EVICT);
+        if (!s->target || s->w != st->width || s->h != st->height || s->alpha != st->surf_has_alpha) {
+            RbTargetDesc d;
+            rb_target_free(s->target);
+            d.w = (uint32_t)SC(st->width); d.h = (uint32_t)SC(st->height);
+            d.alpha = st->surf_has_alpha ? 1 : 0;
+            d.samples = (uint32_t)s_msaa;
+            s->target = rb_target_make(&d);
+        }
         s->va = st->surf_va; s->pitch = st->pitch; s->bpp = st->bpp;
         s->w = st->width; s->h = st->height; s->alpha = st->surf_has_alpha;
-        s->ds = 0;
-        rb_target_shape(&s->fbo, &s->tex, &s->ms_tex, SC(s->w), SC(s->h), s->alpha, s_msaa);
         s->hash = ~0ull;                /* force the first upload */
         s->wm.ok = 0;
         s->dirty = 0;
@@ -2798,12 +2771,14 @@ static GlSurf *surf_get(const RdState *st)
     return s;
 }
 
-/* Make `st`'s surface the GL target, bringing guest memory in if it changed
+/* The scissor of the last bind_surface (GL rows), for a clear to be cut to */
+static int s_clip[4];
+
+/* Make `st`'s surface the target of the draws that follow, bringing guest memory in if it changed
  * since the GPU last saw it. Returns NULL when there is nowhere to draw. */
 static GlSurf *bind_surface(const RdState *st)
 {
     GlSurf *s;
-    GLuint rb;
 
     if (!st->surf_va || !st->width || !st->height
             || (st->bpp != 2 && st->bpp != 4))
@@ -2822,25 +2797,7 @@ static GlSurf *bind_surface(const RdState *st)
     if (!s->dirty && s->host
             && !guest_same(s->va, s->host, (uint32_t)surf_bytes(s), &s->wm, s->hash))
         surf_upload(s);
-    /* zeta_rb may bind a framebuffer of its own to clear a new buffer, so
-     * it goes before this surface's is bound. */
-    rb = zeta_rb(st->zeta_key, (uint32_t)SC(s->w), (uint32_t)SC(s->h));
-    rb_bind_draw(s->fbo);
-    if (rb != s->ds) {
-        int zi, is_tex = 0;
-        uint32_t fs;
-        for (zi = 0; zi < 8; zi++)
-            if (s_zeta[zi].rb == rb) { is_tex = s_zeta[zi].is_tex; break; }
-        fs = rb_target_depth(s->fbo, rb, is_tex);
-        s->ds = rb;
-        if (fs) {
-            static int said;
-            if (said++ < 4)
-                fprintf(stderr, "[GL] framebuffer for surface %08X (%ux%u, %ubpp)"
-                        " incomplete: 0x%X\n", s->va, s->w, s->h, s->bpp, fs);
-        }
-    }
-    rb_viewport(SC(s->w), SC(s->h));
+    rb_pass(s->target, zeta_depth(st->zeta_key, (uint32_t)SC(s->w), (uint32_t)SC(s->h)));
     {
         int x = (int)st->clip_x, y = (int)st->clip_y;
         int w = (int)st->clip_w, h = (int)st->clip_h;
@@ -2858,6 +2815,7 @@ static GlSurf *bind_surface(const RdState *st)
             int x0 = x > a ? x : a, x1 = x + w < b ? x + w : b;
             x = x0; w = x1 > x0 ? x1 - x0 : 0;
         }
+        s_clip[0] = x; s_clip[1] = sy; s_clip[2] = w; s_clip[3] = h;
         rb_scissor(x, sy, w, h);
     }
     return s;
@@ -2871,8 +2829,7 @@ static GlSurf *bind_surface(const RdState *st)
  * previous flip started, which by then has arrived. One frame of latency.
  * A surface drawn again before its read is collected stays GPU-side.
  * RECOMP_GL_SYNC_PRESENT=1 restores the synchronous path. */
-static struct { GLuint pbo; size_t bytes; GlSurf *surf; uint32_t draws; int win;
-                uint32_t pw, ph; } s_pend;
+static struct { GlSurf *surf; uint32_t draws; int win; uint32_t pw, ph; } s_pend;
 
 /* v67: the finished frame goes from the pixel-pack buffer straight to the
  * window, not into guest memory first. Storing it there (16-bit conversion,
@@ -2915,10 +2872,7 @@ static void present_collect(void)
         return;
     s_pend.surf = NULL;
     t0 = TM_NOW();
-    rb_buf_bind(GL_PIXEL_PACK_BUFFER, s_pend.pbo);
-    px = (const uint32_t *)rb_buf_map(GL_PIXEL_PACK_BUFFER, 0,
-                                            (GLsizeiptr)((size_t)s_pend.pw * s_pend.ph * 4),
-                                            GL_MAP_READ_BIT);
+    px = rb_read_map();
     /* Not if it was read back synchronously after more drawing: guest
      * memory is newer than this. */
     if (px && s_pend.win) {
@@ -2928,9 +2882,7 @@ static void present_collect(void)
         if (s->draws == s_pend.draws)
             s->dirty = 0;                 /* nothing drawn since: guest is current */
     }
-    if (px)
-        rb_buf_unmap(GL_PIXEL_PACK_BUFFER);
-    rb_buf_bind(GL_PIXEL_PACK_BUFFER, 0);
+    rb_read_done();
     s_n_present_reads++;
     s_tm[1] += TM_NOW() - t0;
 }
@@ -2963,13 +2915,7 @@ static void start_present_read(GlSurf *s, int win);
 static int gl_window_present(GlSurf *s)
 {
     see_flush(2);                              /* v313v: the held glass first */
-    RbFrame f;
-    f.fbo = s->fbo; f.tex = s->tex;
-    f.resolve = s_msaa > 1 ? s_resolve_fbo : 0;
-    f.w = SC(s->w); f.h = SC(s->h);
-    f.rowk = s_rf_k;
-    surf_resolve(s);
-    return rb_window_present(&f);
+    return rb_window_present(s->target, s_rf_k);
 }
 
 static GlSurf *s_last_win;   /* v252: the frame last shown in the game window */
@@ -3033,8 +2979,7 @@ static void photo_save(GlSurf *s)
         free(j);
         return;
     }
-    surf_resolve(s);
-    rb_read_pixels(s_msaa > 1 ? s_resolve_fbo : s->fbo, w, h, px);
+    rb_target_read(s->target, w, h, px);
     for (y = 0; y < h; y++) {
         const uint32_t *src = px + (size_t)(h - 1 - y) * w;      /* GL rows: bottom-up */
         unsigned char *dst = j->rgb + (size_t)y * w * 3;
@@ -3096,7 +3041,7 @@ uint32_t render_present(uint32_t surf_va)
     if (sync < 0)
         sync = getenv("RECOMP_GL_SYNC_PRESENT") != NULL;
     for (i = 0; i < RD_SURFS; i++)
-        if (s_surf[i].fbo && s_surf[i].va == surf_va)
+        if (s_surf[i].target && s_surf[i].va == surf_va)
             s = &s_surf[i];
     photo_frame(s);                       /* v313 */
     {
@@ -3280,19 +3225,12 @@ void render_prebuild_hold(void)
  * (boost_fx.h); the HUD is drawn over it after. strength 0..1. */
 void render_boost_fx(float strength)
 {
-    static GLuint tfbo, ttex, tms;
-    static int tw, th, said;
+    static int said;
     static unsigned frames;
     GlSurf *c = s_cur;
-    int w, h;
     float cy;
-    if (s_state != 1 || !c || !c->fbo || c->w < 320 || c->h < 240 || strength <= 0.0f)
+    if (s_state != 1 || !c || !c->target || c->w < 320 || c->h < 240 || strength <= 0.0f)
         return;
-    w = SC(c->w); h = SC(c->h);
-    if (w != tw || h != th) {
-        rb_target_shape(&tfbo, &ttex, &tms, w, h, c->alpha, 1);
-        tw = w; th = h;
-    }
     {   /* the clear centre's height: RECOMP_BOOST_CENTER_Y (0 top .. 1 bottom
          * of the picture), the player's place by default */
         static float y = -1.0f;
@@ -3304,9 +3242,8 @@ void render_boost_fx(float strength)
         cy = 1.0f - y;                  /* GL's texture rows go up */
     }
     if (!said++)
-        fprintf(stderr, "[BOOST] the new boost effect drawn (%dx%d)\n", w, h);
-    rb_boost_fx(c->fbo, tfbo, ttex, w, h, strength > 1.0f ? 1.0f : strength,
-                (float)(frames++) / 60.0f, 0.5f, cy);
+        fprintf(stderr, "[BOOST] the new boost effect drawn (%dx%d)\n", SC(c->w), SC(c->h));
+    rb_target_boost(c->target, strength > 1.0f ? 1.0f : strength, (float)(frames++) / 60.0f, 0.5f, cy);
     c->dirty = 1;
     c->draws++;
 }
@@ -3316,20 +3253,8 @@ static void start_present_read(GlSurf *s, int win)
     see_flush(2);                              /* v313v: the held glass first */
     {
         uint32_t pw = win ? (uint32_t)SC(s->w) : s->w, ph = win ? (uint32_t)SC(s->h) : s->h;
-        size_t bytes = (size_t)pw * ph * 4;
-        if (!s_pend.pbo)
-            rb_buf_new(1, &s_pend.pbo);
-        rb_buf_bind(GL_PIXEL_PACK_BUFFER, s_pend.pbo);
-        if (s_pend.bytes < bytes) {
-            rb_buf_data(GL_PIXEL_PACK_BUFFER, (GLsizeiptr)bytes, NULL, GL_STREAM_READ);
-            s_pend.bytes = bytes;
-        }
         /* the window takes the full-size frame; guest memory its own size */
-        if (s_msaa > 1)
-            surf_resolve(s);            /* glReadPixels can't read multisamples */
-        rb_read_pixels_buf(win ? (s_msaa > 1 ? s_resolve_fbo : s->fbo)
-                               : guest_res_fbo(s_msaa > 1 ? s_resolve_fbo : s->fbo, s->w, s->h),
-                           (int)pw, (int)ph, s_pend.pbo);
+        rb_read_start(s->target, (int)pw, (int)ph);
         s_pend.surf = s;
         s_pend.draws = s->draws;
         s_pend.win = win;
@@ -3352,7 +3277,7 @@ typedef struct {
     int      mips;       /* its other levels hold level 0's mips */
     int      rewritten;  /* seen changing between two binds of one frame */
     int      from_gpu;   /* contents copied from a render target on the GPU */
-    GLuint   src_fbo;    /* ...from this surface */
+    uint32_t src_target; /* ...from this one */
     uint32_t src_draws;  /* ...as of this many draws into it */
     int      comp;       /* v80: uploaded as S3TC with the guest's mip chain */
     int      standin;    /* v310i: a bigger stand-in went up: mips whatever the filter */
@@ -4090,23 +4015,13 @@ static void tex_copy_from_surface(GlTex *e, const RdTexture *t, GlSurf *g)
         small_native = !(v && v[0] == 's');
     }
     native = small_native && s_scale > 1 && g->w <= 128 && g->h <= 128;
-    /* v277: with MSAA the surface's samples are resolved first: a copy out
-     * of a multisampled framebuffer may not flip or move (GL), so the
-     * game's frame-as-texture effects (the boost blur, the garage previews)
-     * would read nothing */
-    if (s_msaa > 1)
-        surf_resolve(g);
     /* at the scaled size (v87), or the guest's */
     tex_shape(e, t->color == 0x1E ? RB_TF_BGRX8 : RB_TF_BGRA8, 0,
               native ? t->width : (uint32_t)SC(t->width),
               native ? t->height : (uint32_t)SC(t->height), 1);
-    if (native)
-        rb_tex_from_target(e->id, guest_res_fbo(s_msaa > 1 ? s_resolve_fbo : g->fbo, g->w, g->h),
-                           (int)g->h);
-    else
-        rb_tex_from_target(e->id, s_msaa > 1 ? s_resolve_fbo : g->fbo, SC(g->h));
+    rb_tex_from_target(e->id, g->target, native ? (int)g->w : SC(g->w), native ? (int)g->h : SC(g->h));
     e->from_gpu = 1;
-    e->src_fbo = g->fbo;
+    e->src_target = g->target;
     e->src_draws = g->draws;
     e->hash = 0;            /* guest bytes are not what it holds */
     e->wm.ok = 0;
@@ -4157,7 +4072,7 @@ void render_cpu_access(uint32_t va, uint32_t bytes)
         return;
     for (k = 0; k < RD_SURFS; k++) {
         GlSurf *g = &s_surf[k];
-        if (g->fbo && g->dirty && g->va < va + bytes && va < g->va + (uint32_t)surf_bytes(g)
+        if (g->target && g->dirty && g->va < va + bytes && va < g->va + (uint32_t)surf_bytes(g)
                 && !surf_overwritten(g)) {
             present_finish_if(g);
             surf_readback(g, RB_LOCK);
@@ -4253,7 +4168,7 @@ static void bind_texture(int stage, const RdTexture *t)
         e->color = t->color; e->palette = t->palette; e->cube = (uint32_t)t->cube;
         e->pitch = t->pitch; e->bytes = t->bytes;
         e->hash = 0; e->checked_frame = 0; e->mips = 0; e->rewritten = 0;
-        e->from_gpu = 0; e->src_fbo = 0; e->src_draws = 0;
+        e->from_gpu = 0; e->src_target = 0; e->src_draws = 0;
         e->comp = 0; e->standin = 0;
         e->wm.ok = e->wmp.ok = 0; e->w_streak = 0; e->w_ban = 0;
     }
@@ -4274,7 +4189,7 @@ static void bind_texture(int stage, const RdTexture *t)
         GlSurf *only = NULL;
         for (k = 0; k < RD_SURFS; k++) {
             GlSurf *g = &s_surf[k];
-            if (g->fbo && g->dirty && g->va < t->offset + t->bytes
+            if (g->target && g->dirty && g->va < t->offset + t->bytes
                     && t->offset < g->va + (uint32_t)surf_bytes(g)
                     && !surf_overwritten(g)) {
                 n++;
@@ -4282,13 +4197,13 @@ static void bind_texture(int stage, const RdTexture *t)
             }
         }
         if (n == 1 && tex_from_surface_ok(only, t)) {
-            if (!e->from_gpu || e->src_fbo != only->fbo || e->src_draws != only->draws)
+            if (!e->from_gpu || e->src_target != only->target || e->src_draws != only->draws)
                 tex_copy_from_surface(e, t, only);
             gpu_now = 1;
         } else if (n) {
             for (k = 0; k < RD_SURFS; k++) {
                 GlSurf *g = &s_surf[k];
-                if (g->fbo && g->dirty && g->va < t->offset + t->bytes
+                if (g->target && g->dirty && g->va < t->offset + t->bytes
                         && t->offset < g->va + (uint32_t)surf_bytes(g))
                 {
                     static int said;
@@ -5871,8 +5786,8 @@ void render_clear(const RdState *st, uint32_t param, uint32_t argb,
     see_flush(1);                              /* v313v */
     see_clear(st->surf_va, param);             /* v312u */
     GlSurf *s;
-    GLbitfield bits = 0;
-    float c[4];
+    RbClear c;
+    int r[4];
 
     if (s_state != 1)
         return;
@@ -5883,45 +5798,40 @@ void render_clear(const RdState *st, uint32_t param, uint32_t argb,
      * into tiles of one 1024x1024 target, clearing just the tile before each;
      * clearing the whole surface every time left only the last tile, the XL
      * one, and the other four came out black (run 62). The rectangle is
-     * intersected with the clip the scissor already holds. */
+     * intersected with the clip. */
     {
-        int sc[4], x0, y0b, x1, y1b;
-        rb_scissor_get(sc);
-        x0 = sc[0]; y0b = sc[1];
-        x1 = x0 + sc[2]; y1b = y0b + sc[3];  /* exclusive, GL y-up */
-        int rx0 = SC(s_clr_rect[0]), rx1 = SC(s_clr_rect[1] + 1);
+        int x0 = s_clip[0], y0 = s_clip[1], x1 = x0 + s_clip[2], y1 = y0 + s_clip[3];
+        int rx0 = SC(s_clr_rect[0]), rx1 = SC(s_clr_rect[1] + 1);      /* exclusive, GL y-up */
         int ry0 = SC((int)s->h - (s_clr_rect[3] + 1)), ry1 = SC((int)s->h - s_clr_rect[2]);
         if (rx0 > x0) x0 = rx0;
         if (rx1 < x1) x1 = rx1;
-        if (ry0 > y0b) y0b = ry0;
-        if (ry1 < y1b) y1b = ry1;
-        if (x1 <= x0 || y1b <= y0b)
+        if (ry0 > y0) y0 = ry0;
+        if (ry1 < y1) y1 = ry1;
+        if (x1 <= x0 || y1 <= y0)
             return;
-        if (x0 != sc[0] || y0b != sc[1] || x1 - x0 != sc[2] || y1b - y0b != sc[3])
-            rb_scissor_once(x0, y0b, x1 - x0, y1b - y0b);
+        r[0] = x0; r[1] = y0; r[2] = x1 - x0; r[3] = y1 - y0;
     }
-    {
-        /* The software clear writes every channel whenever any colour bit is
-         * set; match it (alpha only on a surface that has it). */
-        double zd = 1.0;
-        if (param & 0xF0) {
-            unpack(argb, c);
-            if (!s->alpha) c[3] = 1.0f;
-            bits |= GL_COLOR_BUFFER_BIT;
-        }
-        if (param & 0x01) {
-            double d = st->zmax > 0.0f ? zclear / st->zmax : 1.0;
-            zd = wdepth() ? (d >= 0.999999 ? 0.0 : st->bg_far == 2 ? 1.0 - d   /* v207b */
-                                                    : 1.0 - 0.5 * d) : d;
-            bits |= GL_DEPTH_BUFFER_BIT;
-        }
-        if (param & 0x02)
-            bits |= GL_STENCIL_BUFFER_BIT;
-        if (bits)
-            rb_clear((param & 0xF0) != 0, c, s->alpha, (param & 0x01) != 0, zd,
-                     (param & 0x02) != 0, (int)(sclear & 0xFF));
+    memset(&c, 0, sizeof c);
+    /* The software clear writes every channel whenever any colour bit is
+     * set; match it (alpha only on a surface that has it). */
+    if (param & 0xF0) {
+        c.color = 1;
+        c.alpha = s->alpha != 0;
+        unpack(argb, c.rgba);
+        if (!s->alpha) c.rgba[3] = 1.0f;
     }
-    if (bits & GL_COLOR_BUFFER_BIT) {
+    if (param & 0x01) {
+        double d = st->zmax > 0.0f ? zclear / st->zmax : 1.0;
+        c.depth = 1;
+        c.z = wdepth() ? (d >= 0.999999 ? 0.0 : st->bg_far == 2 ? 1.0 - d   /* v207b */
+                                              : 1.0 - 0.5 * d) : d;
+    }
+    if (param & 0x02) {
+        c.stencil = 1;
+        c.sval = (uint8_t)(sclear & 0xFF);
+    }
+    rb_clear(r, &c);
+    if (c.color) {
         s->dirty = 1;
         s->draws++;
     }

@@ -113,8 +113,9 @@ void rb_tex_free(uint32_t tex);
 /* a level (of a cube's face) written: 0 when the driver refused the format */
 int  rb_tex_write(uint32_t tex, int face, int level, uint32_t size, const void *data);
 void rb_tex_mips(uint32_t tex);                /* its other levels made from level 0 */
-/* the bottom of a target sh high into the texture, flipped (a target's rows run bottom-up) */
-void rb_tex_from_target(uint32_t tex, uint32_t src_target, int sh);
+/* the top left of a target's picture, taken at w x h (scaled when that isn't its size), into the
+ * texture: as much of it as the texture is big */
+void rb_tex_from_target(uint32_t tex, uint32_t target, int w, int h);
 
 enum { RB_FILTER_NEAREST, RB_FILTER_LINEAR };
 enum { RB_MIP_NONE, RB_MIP_NEAREST, RB_MIP_LINEAR };
@@ -129,8 +130,6 @@ uint32_t rb_sampler(const RbSamplerDesc *d);   /* a handle, valid for the run */
 /* what a texture stage reads: a 2D texture and a cube, a slot each */
 enum { RB_TS_2D = 0, RB_TS_CUBE = 4, RB_TS_N = 8 };
 void rb_tex_bind(int slot, uint32_t tex, uint32_t sampler);
-/* something outside rb_fixed changed that state: send it all next time */
-void rb_fixed_lost(void);
 
 /* ── programs ──────────────────────────────────────────────────────────── */
 /* The renderer's say over the shader text and the program cache: lines to
@@ -165,49 +164,49 @@ void rb_program_load_ticks(uint64_t *ticks);   /* time spent loading programs fr
 void rb_use_program(uint32_t p);
 void rb_program_delete(uint32_t p);
 
-/* ── bindings ──────────────────────────────────────────────────────────── */
-/* Targets are framebuffer handles (0: the window). The backend caches what
- * is bound; rb_bindings_lost / rb_vbuf_lost when something else changed it. */
-void     rb_bind_draw(uint32_t target);
-uint32_t rb_draw_bound(void);                 /* (uint32_t)-1: not known */
-void     rb_draw_bound_set(uint32_t target);
-void     rb_viewport(int w, int h);
-void     rb_scissor(int x, int y, int w, int h);
-void     rb_scissor_get(int sc[4]);
-void     rb_scissor_once(int x, int y, int w, int h);
-void     rb_bindings_lost(void);
+/* ── targets and passes (step 6.5) ────────────────────────────────────── */
+/* A target is a colour image drawn into, a depth buffer one drawn with; each has its shape for
+ * life. With samples > 1 the backend resolves a target by itself wherever its picture is read. A
+ * pass is the draws and clears between one rb_pass and the next; the calls below that read or
+ * write a target's picture stand outside passes: the pass goes on after them as it was. Rows run
+ * bottom-up in a target and in the pixels written to and read from it (B G R A bytes). */
+typedef struct { uint32_t w, h, alpha, samples; } RbTargetDesc;
+typedef struct { uint32_t w, h, samples, float32; float clear; } RbDepthDesc;   /* starts at clear, stencil 0 */
+uint32_t rb_target_make(const RbTargetDesc *d);
+void     rb_target_free(uint32_t target);
+uint32_t rb_depth_make(const RbDepthDesc *d);
+void     rb_depth_free(uint32_t depth);
+
+/* the draws and clears that follow go into target, with depth (the viewport: all of it) */
+void rb_pass(uint32_t target, uint32_t depth);
+void rb_scissor(int x, int y, int w, int h);
+/* rect (x, y, w, h) of the pass's target: colour (alpha only when asked), depth, stencil */
+typedef struct { uint8_t color, alpha, depth, stencil, sval; float rgba[4]; double z; } RbClear;
+void rb_clear(const int rect[4], const RbClear *c);
+
+/* a w x h picture into the target, scaled to its size */
+void rb_target_write(uint32_t target, int w, int h, const uint32_t *px);
+/* its picture at w x h, waited for */
+void rb_target_read(uint32_t target, int w, int h, uint32_t *px);
+/* the same without waiting, one at a time: started, then its pixels (waits if they aren't there
+ * yet; NULL: they can't be had), then given back */
+void rb_read_start(uint32_t target, int w, int h);
+const uint32_t *rb_read_map(void);
+void rb_read_done(void);
+/* v312e: the new boost effect over the target's picture (boost_fx.h): strength 0..1, t in seconds
+ * (the speed lines), the clear centre in 0..1 of the picture, from the bottom */
+void rb_target_boost(uint32_t target, float strength, float t, float cx, float cy);
+
+/* the vertex buffer writes go to (rb_vbuf_lost when something else changed it) */
 void     rb_bind_vbuf(uint32_t b);
 void     rb_vbuf_lost(void);
 void     rb_vbuf_bound_set(uint32_t b);
-/* a whole image from one target to another, scaled, no scissor or masks */
-void     rb_copy_target(uint32_t src, int sw, int sh, uint32_t dst, int dw, int dh, uint32_t filter);
-
-/* ── anti-aliasing and MSAA (v238) ─────────────────────────────────────── */
-/* the finished frame (texture src, w x h; src_fbo: a single-sampled target
- * holding it -- the resolved copy with MSAA) through FXAA / SMAA
- * (RECOMP_GL_AA): the target holding the result, or 0 when AA is off */
-uint32_t rb_present_aa(uint32_t src, uint32_t src_fbo, int w, int h);
-/* a single-sampled image into a multisampled target, scaled to w x h */
-void     rb_ms_upscale(uint32_t src_tex, uint32_t dst_target, int w, int h);
-/* v312e: the new boost effect over the target's picture (w x h), through a
- * single-sampled copy (tmp_target / tmp_tex, same size): strength 0..1,
- * t in seconds (the speed lines), the clear centre in texture coordinates
- * (boost_fx.h) */
-void     rb_boost_fx(uint32_t dst_target, uint32_t tmp_target, uint32_t tmp_tex, int w, int h,
-                     float strength, float t, float cx, float cy);
 
 /* ── the window ────────────────────────────────────────────────────────── */
-/* a finished frame for the window: its target and texture (and the target
- * the multisampled frame was resolved into, else 0), at its rendered size,
- * with the side fill of wide menus (v217b; 0 = none) */
-typedef struct {
-    uint32_t fbo, tex, resolve;
-    int w, h;
-    double rowk;
-} RbFrame;
-/* shown in the game window, fitted (4:3 or widescreen); 0: the window path
- * can't (yet), the caller shows it another way */
-int  rb_window_present(const RbFrame *f);
+/* a target's picture shown in the game window, anti-aliased (RECOMP_GL_AA) and fitted (4:3 or
+ * widescreen), with the side fill of wide menus (v217b; 0 = none); 0: the window path can't (yet),
+ * the caller shows it another way */
+int  rb_window_present(uint32_t target, double rowk);
 /* drawn over each shown frame: our menus (flip: rows top-down, DXGI) */
 void rb_set_overlay(void (*fn)(int cw, int ch, int flip));
 /* Linux: the SDL window the GL context was made with */
@@ -216,16 +215,6 @@ int  rb_gpu_frame_stats(char *buf, size_t n);
 /* v89: the window's pacing since the last call (render_window_stats) */
 void rb_window_stats(uint64_t *frames, double *behind_avg, uint64_t *behind_max,
                      uint64_t *behind2, double *iv_max_ms, uint64_t *iv20, uint64_t *iv34);
-
-/* ── render targets ────────────────────────────────────────────────────── */
-void     rb_target_shape(uint32_t *fbo, uint32_t *tex, uint32_t *ms_tex, int w, int h, int alpha, int samples);
-void     rb_depth_make(uint32_t *buf, int *is_tex, int w, int h, int samples, int depth32f, double clear_depth);
-uint32_t rb_target_depth(uint32_t fbo, uint32_t buf, int is_tex);
-void     rb_surface_upload(uint32_t fbo, uint32_t tex, int gw, int gh, int sw, int sh,
-                           const uint32_t *px, int samples);
-void     rb_read_pixels(uint32_t fbo, int w, int h, uint32_t *px);
-uint32_t rb_resolve(uint32_t fbo, uint32_t tex, int w, int h);
-uint32_t rb_target_scaled(uint32_t fbo, int sw, int sh, int gw, int gh);
 
 /* ── vertex data, fences, draws ────────────────────────────────────────── */
 void rb_buf_bind(uint32_t target, uint32_t b);
@@ -253,20 +242,11 @@ void rb_attr_const4f(uint32_t loc, float x, float y, float z, float w);
 void rb_draw_elements(uint32_t mode, int count, uint32_t type, const void *off, int base);
 void rb_draw_arrays(uint32_t mode, int first, int count);
 
-/* ── clearing ── */
-void rb_clear(int color, const float rgba[4], int alpha, int depth, double zval, int stencil, int sval);
-
 /* ── occlusion queries ── */
 void rb_query_new(int n, uint32_t *ids);
 void rb_query_begin(uint32_t id);
 void rb_query_end(void);
 void rb_query_result(uint32_t id, uint32_t *v);
-
-/* ── reading pixels ── */
-void rb_read_pixels_buf(uint32_t fbo, int w, int h, uint32_t buf);
-void rb_read_pixel(uint32_t fbo, int x, int y, uint32_t *c);
-int  rb_read_depth(uint32_t fbo, int x, int y, float *z);
-
 
 /* ── start-up ─────────────────────────────────────────────────────────── */
 typedef struct {

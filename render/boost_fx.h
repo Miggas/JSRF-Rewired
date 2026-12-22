@@ -149,12 +149,3 @@ static void boost_run(void *p)
     glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)rfbo);
     rb_fixed_lost();
 }
-
-void rb_boost_fx(uint32_t dst_target, uint32_t tmp_target, uint32_t tmp_tex, int w, int h,
-                 float strength, float t, float cx, float cy)
-{
-    BoostArgs a;
-    a.dst_fbo = dst_target; a.tmp_fbo = tmp_target; a.tmp_tex = tmp_tex;
-    a.w = w; a.h = h; a.s = strength; a.t = t; a.cx = cx; a.cy = cy;
-    gt_call_sync(boost_run, &a);
-}

@@ -44,7 +44,7 @@ int _stricmp(const char *a, const char *b);   /* platform/win32_compat.c (v311g-
 static RbFixed s_rbf;                /* what GL has now */
 static int s_rbf_valid;
 
-void rb_fixed_lost(void) { s_rbf_valid = 0; }
+static void rb_fixed_lost(void) { s_rbf_valid = 0; }
 
 static GLuint s_gl_prog;              /* the program in use (rb_use_program, rb_bind_pipeline) */
 
@@ -423,7 +423,8 @@ static GLuint s_unit2d[16], s_unitcube[16];
 static int    s_active_unit = -1;
 static GLuint s_bound_fbo = (GLuint)-1;
 static int    s_bound_vp[2] = {-1, -1}, s_bound_sc[4] = {-1, -1, -1, -1};
-void rb_copy_target(uint32_t src, int sw, int sh, uint32_t dst, int dw, int dh, GLenum filter)
+static void rb_bind_draw(uint32_t fbo);
+static void rb_copy_target(uint32_t src, int sw, int sh, uint32_t dst, int dw, int dh, GLenum filter)
 {
     /* v172: no glIsEnabled / glGetBooleanv (each one a wait for the GL
      * thread): the scissor test is always on outside these copies, and the
@@ -469,7 +470,7 @@ static void tex_name_free(GLuint id)
     gt_call(tex_free_run, &id, sizeof id);
 }
 
-void rb_bind_draw(uint32_t fbo)
+static void rb_bind_draw(uint32_t fbo)
 {
     if (s_bound_fbo != fbo) {
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
@@ -478,13 +479,13 @@ void rb_bind_draw(uint32_t fbo)
 }
 
 
-uint32_t rb_draw_bound(void) { return s_bound_fbo; }        /* (GLuint)-1: not known */
-void rb_draw_bound_set(uint32_t fbo) { s_bound_fbo = fbo; }  /* bound by other means */
+static uint32_t rb_draw_bound(void) { return s_bound_fbo; }        /* (GLuint)-1: not known */
+static void rb_draw_bound_set(uint32_t fbo) { s_bound_fbo = fbo; }  /* bound by other means */
 void rb_vbuf_lost(void) { s_bound_ab = (GLuint)-1; }
 void rb_vbuf_bound_set(uint32_t b) { s_bound_ab = b; }
 
 /* the viewport at the origin, w x h */
-void rb_viewport(int w, int h)
+static void rb_viewport(int w, int h)
 {
     if (s_bound_vp[0] != w || s_bound_vp[1] != h) {
         glViewport(0, 0, (GLsizei)w, (GLsizei)h);
@@ -492,8 +493,7 @@ void rb_viewport(int w, int h)
     }
 }
 
-/* the scissor (GL rows: y from the bottom); rb_scissor_once: for one
- * operation, the next rb_scissor sends its own again */
+/* the scissor (GL rows: y from the bottom) */
 void rb_scissor(int x, int y, int w, int h)
 {
     if (s_bound_sc[0] != x || s_bound_sc[1] != y || s_bound_sc[2] != w || s_bound_sc[3] != h) {
@@ -501,16 +501,9 @@ void rb_scissor(int x, int y, int w, int h)
         s_bound_sc[0] = x; s_bound_sc[1] = y; s_bound_sc[2] = w; s_bound_sc[3] = h;
     }
 }
-void rb_scissor_get(int sc[4]) { memcpy(sc, s_bound_sc, sizeof s_bound_sc); }
-void rb_scissor_once(int x, int y, int w, int h)
-{
-    glScissor(x, y, w, h);
-    s_bound_sc[0] = s_bound_sc[1] = s_bound_sc[2] = s_bound_sc[3] = -1;
-}
-
 /* something bound framebuffers, set the viewport or the scissor behind
  * these caches' back */
-void rb_bindings_lost(void)
+static void rb_bindings_lost(void)
 {
     s_bound_fbo = (GLuint)-1;
     s_bound_vp[0] = s_bound_vp[1] = -1;
@@ -823,7 +816,7 @@ static int aa_setup(void)
 /* the frame in `src` / `src_fbo` (w x h) through the anti-aliasing; returns
  * the framebuffer to read the result from, or 0 (off, or not possible: read
  * the frame itself) */
-uint32_t rb_present_aa(uint32_t src, uint32_t src_fbo, int w, int h)
+static uint32_t rb_present_aa(uint32_t src, uint32_t src_fbo, int w, int h)
 {
     GLint prog, vao, unit, tex0, tex1, tex2, samp0, samp1, samp2, dfbo, rfbo, vp[4], align;
     GLfloat cc[4];
@@ -1069,7 +1062,7 @@ static void ms_up_run(void *p)
 /* a single-sampled image (texture src, w x h, any size: the sampler scales)
  * into a multisampled target: a single to multi blit is invalid, so a
  * fullscreen triangle, on the GL thread */
-void rb_ms_upscale(uint32_t src_tex, uint32_t dst_target, int w, int h)
+static void rb_ms_upscale(uint32_t src_tex, uint32_t dst_target, int w, int h)
 {
     MsUpArgs a;
     a.src_tex = src_tex; a.dst_fbo = dst_target; a.w = w; a.h = h;
@@ -1082,6 +1075,9 @@ void rb_ms_upscale(uint32_t src_tex, uint32_t dst_target, int w, int h)
 /* ── the window: presenting (moved from the renderer) ──────────────────────────
  * WGL (the game window's DC), DXGI flip model (RECOMP_GL_PRESENT=dxgi) and
  * SDL (Linux); on the GL thread when that is on; the GPU timing of frames. */
+
+/* a finished frame: its framebuffer and texture, and with MSAA the framebuffer it was resolved into */
+typedef struct { GLuint fbo, tex, resolve; int w, h; double rowk; } GlFrame;
 
 static void (*s_rb_overlay)(int cw, int ch, int flip);   /* our menus, over the frame */
 static SDL_Window *s_rb_win;                               /* Linux: the GL context's window */
@@ -1498,7 +1494,7 @@ static int dxp_init(HWND hwnd, int cw, int ch)
 
 #if defined(_WIN32)
 /* Present s through DXGI; 0 = not available (caller falls back). */
-static int dxp_present(const RbFrame *f, HWND hwnd, int cw, int ch, int dx, int dy, int dw, int dh)
+static int dxp_present(const GlFrame *f, HWND hwnd, int cw, int ch, int dx, int dy, int dw, int dh)
 {
     ID3D11Texture2D *bb = NULL;
     if (s_dx.state < 0)
@@ -1568,7 +1564,7 @@ static void gw_vsync(void)
     }
 }
 
-static int gl_window_present_impl(const RbFrame *f)
+static int gl_window_present_impl(const GlFrame *f)
 {
     RECT cr;
     int cw, ch, dw, dh, dx, dy;
@@ -1722,14 +1718,14 @@ static int gl_window_present_impl(const RbFrame *f)
 /* v172: with the GL thread, a frame into the game window once that is set
  * up: the blit and SwapBuffers on the GL thread (queued); the caches of
  * what is bound are dropped here, where they are kept */
-typedef struct { RbFrame fr; uint64_t queued; } GwFrame;
+typedef struct { GlFrame fr; uint64_t queued; } GwFrame;
 /* v172b: how long a finished frame waited in the queue before SwapBuffers --
  * the delay the GL thread adds to what the player sees */
 static volatile uint64_t s_gt_lat_sum, s_gt_lat_max, s_gt_lat_n;
 static void gw_present_gl(void *arg)
 {
     const GwFrame *gf = (const GwFrame *)arg;
-    const RbFrame *f = &gf->fr;
+    const GlFrame *f = &gf->fr;
     RECT cr;
     int cw, ch, dw, dh, dx, dy;
     if (!GetClientRect(s_gw.hwnd, &cr))
@@ -1770,13 +1766,13 @@ static void gw_present_gl(void *arg)
     s_gw.make(s_gw.own_hdc, s_gw.ctx);
     glEnable(GL_SCISSOR_TEST);
 }
-typedef struct { const RbFrame *f; int r; } GwSync;
+typedef struct { const GlFrame *f; int r; } GwSync;
 static void gw_present_sync(void *arg)
 {
     GwSync *a = (GwSync *)arg;
     a->r = gl_window_present_impl(a->f);
 }
-int rb_window_present(const RbFrame *fr)
+static int window_present(const GlFrame *fr)
 {
     if (s_gt_on && t_gt_mode == 1) {
         if (s_gw.state == 1) {
@@ -1803,7 +1799,7 @@ int rb_window_present(const RbFrame *fr)
  * the first frame, window.c handles its events); each finished frame
  * is blitted into it, fitted, and swapped -- on the GL thread when that is
  * on, as on Windows. */
-typedef struct { RbFrame fr; uint64_t queued; } GwFrame;
+typedef struct { GlFrame fr; uint64_t queued; } GwFrame;
 static volatile uint64_t s_gt_lat_sum, s_gt_lat_max, s_gt_lat_n;
 static int s_sdlw_state;               /* 0 not shown yet, 1 shown */
 extern void window_Attach(void *sdl_window);   /* window.c */
@@ -1811,7 +1807,7 @@ extern void window_Pump(void);
 static void gw_present_sdl(void *arg)
 {
     const GwFrame *gf = (const GwFrame *)arg;
-    const RbFrame *f = &gf->fr;
+    const GlFrame *f = &gf->fr;
     int cw = 0, ch = 0, dw, dh, dx, dy;
     SDL_GL_GetDrawableSize(s_rb_win, &cw, &ch);
     if (cw <= 0 || ch <= 0)
@@ -1850,7 +1846,7 @@ static void gw_present_sdl(void *arg)
     gw_timing_swap();
     glEnable(GL_SCISSOR_TEST);
 }
-int rb_window_present(const RbFrame *fr)
+static int window_present(const GlFrame *fr)
 {
     GwFrame f;
     if (!s_rb_win)
@@ -1888,216 +1884,248 @@ static void ms_tex_create_cb(void *p)
     glTexImage2DMultisample(a->target, a->samples, a->internalformat, a->w, a->h, a->fixed);
 }
 
-/* (re)make a target for a w x h surface: its colour texture (RGBA8, or RGB8
- * without alpha), and with samples > 1 a multisampled colour image drawn
- * into instead (resolved into the texture); the depth buffer is attached
- * later (rb_target_depth). *fbo / *tex are made when 0, *ms_tex replaced. */
-void rb_target_shape(uint32_t *fbo, uint32_t *tex, uint32_t *ms_tex, int w, int h, int alpha, int samples)
+/* A target: its colour texture (RGBA8, or RGB8 without alpha) and the framebuffer drawn into. With
+ * samples > 1 that framebuffer holds a multisampled image instead, and the texture has one of its
+ * own (rfbo), which the image is resolved into wherever the picture is read. Handles carry a count,
+ * so one given back is never taken for the target made in its place. */
+#define RB_TARGETS 64
+#define RB_DEPTHS 32
+typedef struct {
+    RbTargetDesc d;
+    uint32_t     handle;                   /* 0: a free entry */
+    GLuint       fbo, tex, ms_tex, rfbo;
+    uint32_t     depth;                    /* the depth buffer attached (its handle) */
+} RbTargetGL;
+typedef struct {
+    RbDepthDesc d;
+    uint32_t    handle;
+    GLuint      id;                        /* a renderbuffer, or with samples > 1 a texture */
+} RbDepthGL;
+static RbTargetGL s_tg[RB_TARGETS];
+static RbDepthGL s_dp[RB_DEPTHS];
+static uint32_t s_made;                    /* targets and depth buffers made so far */
+
+static RbTargetGL *target_of(uint32_t h)
 {
-    if (!*fbo) {
-        glGenFramebuffers(1, fbo);
-        glGenTextures(1, tex);
-    }
-    /* clear any stale attachments */
-    rb_bind_draw(*fbo);
-    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                           samples > 1 ? GL_TEXTURE_2D_MULTISAMPLE : GL_TEXTURE_2D, 0, 0);
-    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
-                           samples > 1 ? GL_TEXTURE_2D_MULTISAMPLE : GL_TEXTURE_2D, 0, 0);
-    glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, 0);
-    glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, 0);
-    if (*ms_tex)
-        tex_name_free(*ms_tex);         /* the previous shape's */
-    *ms_tex = 0;
-    rb_unit_bind(RD_SCRATCH_UNIT, GL_TEXTURE_2D, *tex); rb_active_unit(RD_SCRATCH_UNIT);
-    glTexImage2D(GL_TEXTURE_2D, 0, alpha ? GL_RGBA8 : GL_RGB8, (GLsizei)w, (GLsizei)h, 0, GL_BGRA,
+    RbTargetGL *x = &s_tg[(h & 0xFF) % RB_TARGETS];
+    return h && x->handle == h ? x : NULL;
+}
+static RbDepthGL *depth_of(uint32_t h)
+{
+    RbDepthGL *x = &s_dp[(h & 0xFF) % RB_DEPTHS];
+    return h && x->handle == h ? x : NULL;
+}
+static uint32_t new_handle(uint32_t i) { return (++s_made & 0xFFFFFFu) << 8 | i; }
+
+static void ms_tex_make(GLuint *id, GLenum format, uint32_t w, uint32_t h, uint32_t samples)
+{
+    MsTexCreateArgs a;
+    glGenTextures(1, id);
+    a.tex = *id;
+    a.target = GL_TEXTURE_2D_MULTISAMPLE;
+    a.samples = (GLsizei)samples;
+    a.internalformat = format;
+    a.w = (GLsizei)w;
+    a.h = (GLsizei)h;
+    a.fixed = GL_TRUE;
+    gt_call_sync(ms_tex_create_cb, &a);
+}
+
+/* a framebuffer given back: what was bound for drawing is not known then */
+static void fbo_free(GLuint *fbo)
+{
+    if (!*fbo)
+        return;
+    if (s_bound_fbo == *fbo)
+        s_bound_fbo = (GLuint)-1;
+    glDeleteFramebuffers(1, fbo);
+    *fbo = 0;
+}
+
+uint32_t rb_target_make(const RbTargetDesc *d)
+{
+    uint32_t i;
+    RbTargetGL *x;
+    GLenum format = d->alpha ? GL_RGBA8 : GL_RGB8;
+    GLuint prev = rb_draw_bound();
+    for (i = 0; i < RB_TARGETS && s_tg[i].handle; i++) {}
+    if (i == RB_TARGETS)
+        return 0;
+    x = &s_tg[i];
+    memset(x, 0, sizeof *x);
+    x->d = *d;
+    glGenFramebuffers(1, &x->fbo);
+    glGenTextures(1, &x->tex);
+    rb_unit_bind(RD_SCRATCH_UNIT, GL_TEXTURE_2D, x->tex); rb_active_unit(RD_SCRATCH_UNIT);
+    glTexImage2D(GL_TEXTURE_2D, 0, (GLint)format, (GLsizei)d->w, (GLsizei)d->h, 0, GL_BGRA,
                  GL_UNSIGNED_INT_8_8_8_8_REV, NULL);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    if (samples > 1) {
-        MsTexCreateArgs ma;
-        glGenTextures(1, ms_tex);
-        ma.tex = *ms_tex;
-        ma.target = GL_TEXTURE_2D_MULTISAMPLE;
-        ma.samples = samples;
-        ma.internalformat = alpha ? GL_RGBA8 : GL_RGB8;
-        ma.w = (GLsizei)w;
-        ma.h = (GLsizei)h;
-        ma.fixed = GL_TRUE;
-        gt_call_sync(ms_tex_create_cb, &ma);
-    }
-    rb_bind_draw(*fbo);
-    if (samples > 1) {
+    if (d->samples > 1) {
+        ms_tex_make(&x->ms_tex, format, d->w, d->h, d->samples);
+        glGenFramebuffers(1, &x->rfbo);
+        rb_bind_draw(x->rfbo);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, x->tex, 0);
+        rb_bind_draw(x->fbo);
         glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                               GL_TEXTURE_2D_MULTISAMPLE, *ms_tex, 0);
+                               GL_TEXTURE_2D_MULTISAMPLE, x->ms_tex, 0);
     } else {
-        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                               GL_TEXTURE_2D, *tex, 0);
+        rb_bind_draw(x->fbo);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, x->tex, 0);
     }
+    rb_bind_draw(prev == (GLuint)-1 ? 0 : prev);
+    return x->handle = new_handle(i);
 }
 
-/* (re)make a depth-stencil buffer, w x h (D24S8, or D32F S8 with
- * depth32f; with samples > 1 a multisampled image, *is_tex 1), cleared to
- * clear_depth and stencil 0; *buf made when 0, or of the other kind */
-void rb_depth_make(uint32_t *buf, int *is_tex, int w, int h, int samples, int depth32f, double clear_depth)
+void rb_target_free(uint32_t target)
 {
-    if (samples > 1) {
-        /* evict: free a prior name of the other kind before (re)creating */
-        if (*buf && !*is_tex) {
-            glDeleteRenderbuffers(1, buf);
-            *buf = 0;
-        }
-        if (!*buf)
-            glGenTextures(1, buf);
-        *is_tex = 1;
-        {
-            MsTexCreateArgs za;
-            za.tex = *buf;
-            za.target = GL_TEXTURE_2D_MULTISAMPLE;
-            za.samples = samples;
-            za.internalformat = depth32f ? GL_DEPTH32F_STENCIL8 : GL_DEPTH24_STENCIL8;
-            za.w = (GLsizei)w;
-            za.h = (GLsizei)h;
-            za.fixed = GL_TRUE;
-            gt_call_sync(ms_tex_create_cb, &za);
-        }
-    } else {
-        if (!*buf)
-            glGenRenderbuffers(1, buf);
-        *is_tex = 0;
-        glBindRenderbuffer(GL_RENDERBUFFER, *buf);
-        glRenderbufferStorage(GL_RENDERBUFFER, depth32f ? GL_DEPTH32F_STENCIL8 : GL_DEPTH24_STENCIL8,
-                              (GLsizei)w, (GLsizei)h);
-    }
-    /* A new depth buffer starts at "far" with stencil 0, as the software
-     * one does. */
-    {
-        GLuint tmp;
-        glGenFramebuffers(1, &tmp);
-        rb_bind_draw(tmp);
-        if (*is_tex)
-            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
-                                   GL_TEXTURE_2D_MULTISAMPLE, *buf, 0);
-        else
-            glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
-                                      GL_RENDERBUFFER, *buf);
-        glDisable(GL_SCISSOR_TEST);
-        glDepthMask(GL_TRUE);
-        glStencilMask(0xFF);
-        glClearDepth(clear_depth);
-        glClearStencil(0);
-        glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-        glEnable(GL_SCISSOR_TEST);
-        rb_bind_draw(0);
-        glDeleteFramebuffers(1, &tmp);
-        rb_fixed_lost();             /* depth and stencil masks changed */
-    }
+    RbTargetGL *x = target_of(target);
+    if (!x)
+        return;
+    fbo_free(&x->fbo);
+    fbo_free(&x->rfbo);
+    if (x->ms_tex)
+        tex_name_free(x->ms_tex);
+    tex_name_free(x->tex);
+    x->handle = 0;
 }
 
-/* a depth-stencil buffer onto a target (bound for drawing after): 0, or
- * OpenGL's status when the target can't be drawn into */
-uint32_t rb_target_depth(uint32_t fbo, uint32_t buf, int is_tex)
+/* a depth buffer onto the framebuffer bound for drawing (NULL: none) */
+static void depth_attach(const RbDepthGL *z)
 {
-    GLenum fs;
-    rb_bind_draw(fbo);
-    if (is_tex)
+    if (z && z->d.samples > 1)
         glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
-                               GL_TEXTURE_2D_MULTISAMPLE, buf, 0);
+                               GL_TEXTURE_2D_MULTISAMPLE, z->id, 0);
     else
         glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
-                                  GL_RENDERBUFFER, buf);
-    fs = s_gt_on ? GL_FRAMEBUFFER_COMPLETE : glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER);
-    return fs == GL_FRAMEBUFFER_COMPLETE ? 0 : fs;
+                                  GL_RENDERBUFFER, z ? z->id : 0);
 }
 
-/* ── surfaces: uploads, read-backs, resolves ───────────────────────────── */
+/* D24S8, or D32F S8 with float32 */
+uint32_t rb_depth_make(const RbDepthDesc *d)
+{
+    uint32_t i;
+    RbDepthGL *z;
+    GLenum format = d->float32 ? GL_DEPTH32F_STENCIL8 : GL_DEPTH24_STENCIL8;
+    GLuint tmp, prev = rb_draw_bound();
+    for (i = 0; i < RB_DEPTHS && s_dp[i].handle; i++) {}
+    if (i == RB_DEPTHS)
+        return 0;
+    z = &s_dp[i];
+    memset(z, 0, sizeof *z);
+    z->d = *d;
+    if (d->samples > 1) {
+        ms_tex_make(&z->id, format, d->w, d->h, d->samples);
+    } else {
+        glGenRenderbuffers(1, &z->id);
+        glBindRenderbuffer(GL_RENDERBUFFER, z->id);
+        glRenderbufferStorage(GL_RENDERBUFFER, format, (GLsizei)d->w, (GLsizei)d->h);
+    }
+    /* cleared through a framebuffer of its own */
+    glGenFramebuffers(1, &tmp);
+    rb_bind_draw(tmp);
+    depth_attach(z);
+    glDisable(GL_SCISSOR_TEST);
+    glDepthMask(GL_TRUE);
+    glStencilMask(0xFF);
+    glClearDepth(d->clear);
+    glClearStencil(0);
+    glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+    glEnable(GL_SCISSOR_TEST);
+    fbo_free(&tmp);
+    rb_fixed_lost();                       /* depth and stencil masks changed */
+    rb_bind_draw(prev == (GLuint)-1 ? 0 : prev);
+    return z->handle = new_handle(i);
+}
+
+/* (not one of the calls the GL thread forwards) */
+static void rbo_free_run(void *a) { glad_glDeleteRenderbuffers(1, (const GLuint *)a); }
+void rb_depth_free(uint32_t depth)
+{
+    RbDepthGL *z = depth_of(depth);
+    if (!z)
+        return;
+    if (z->d.samples > 1)
+        tex_name_free(z->id);
+    else
+        gt_call(rbo_free_run, &z->id, sizeof z->id);
+    z->handle = 0;
+}
+
+void rb_pass(uint32_t target, uint32_t depth)
+{
+    RbTargetGL *x = target_of(target);
+    if (!x)
+        return;
+    rb_bind_draw(x->fbo);
+    if (x->depth != depth) {
+        depth_attach(depth_of(depth));
+        x->depth = depth;
+        if (!s_gt_on) {                    /* asking waits for the GL thread */
+            static int said;
+            GLenum fs = glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER);
+            if (fs != GL_FRAMEBUFFER_COMPLETE && said++ < 4)
+                fprintf(stderr, "[GL] a %ux%u target can't be drawn into: 0x%X\n", x->d.w, x->d.h, fs);
+        }
+    }
+    rb_viewport((int)x->d.w, (int)x->d.h);
+}
+
+void rb_clear(const int r[4], const RbClear *c)
+{
+    GLbitfield bits = 0;
+    if (c->color) {
+        glClearColor(c->rgba[0], c->rgba[1], c->rgba[2], c->rgba[3]);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, c->alpha ? GL_TRUE : GL_FALSE);
+        bits |= GL_COLOR_BUFFER_BIT;
+    }
+    if (c->depth) {
+        glDepthMask(GL_TRUE);
+        glClearDepth(c->z);
+        bits |= GL_DEPTH_BUFFER_BIT;
+    }
+    if (c->stencil) {
+        glStencilMask(0xFF);
+        glClearStencil((GLint)c->sval);
+        bits |= GL_STENCIL_BUFFER_BIT;
+    }
+    if (!bits)
+        return;
+    rb_scissor(r[0], r[1], r[2], r[3]);    /* the draws after set their own (rb_scissor) */
+    glClear(bits);
+    rb_fixed_lost();                       /* masks changed above */
+}
+
+/* ── targets: written, read, resolved ──────────────────────────────────── */
 
 static GLuint s_dn_fbo, s_dn_rb, s_up_fbo, s_up_tex;
 static uint32_t s_dn_w, s_dn_h, s_up_w, s_up_h;
 
-/* guest pixels (gw x gh, BGRA, rows bottom-up) into a target drawn at sw x sh:
- * straight into its texture, or scaled up through a staging texture; with
- * samples > 1 into its multisampled image through a draw */
-void rb_surface_upload(uint32_t fbo, uint32_t tex, int gw, int gh, int sw, int sh,
-                       const uint32_t *px, int samples)
+/* the framebuffer to read a target's picture from: its own, or resolved into its texture's */
+static GLuint target_read_fbo(const RbTargetGL *x)
 {
-    if (sw == gw && sh == gh) {
-        rb_unit_bind(RD_SCRATCH_UNIT, GL_TEXTURE_2D, tex); rb_active_unit(RD_SCRATCH_UNIT);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, (GLsizei)gw, (GLsizei)gh,
-                        GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, px);
-        if (samples > 1) {
-            /* single -> multi goes through a draw: a single to multi
-             * glBlitFramebuffer is invalid */
-            rb_ms_upscale(tex, fbo, sw, sh);
-        }
-    } else {
-        /* guest size into a staging texture, then scaled up into the surface */
-        if (!s_up_fbo) {
-            glGenFramebuffers(1, &s_up_fbo);
-            glGenTextures(1, &s_up_tex);
-        }
-        rb_unit_bind(RD_SCRATCH_UNIT, GL_TEXTURE_2D, s_up_tex); rb_active_unit(RD_SCRATCH_UNIT);
-        if (s_up_w != (uint32_t)gw || s_up_h != (uint32_t)gh) {
-            GLuint prev = rb_draw_bound();
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)gw, (GLsizei)gh, 0,
-                         GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, px);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-            rb_bind_draw(s_up_fbo);
-            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                                   GL_TEXTURE_2D, s_up_tex, 0);
-            rb_bind_draw(prev == (GLuint)-1 ? 0 : prev);
-            s_up_w = (uint32_t)gw; s_up_h = (uint32_t)gh;
-        } else {
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, (GLsizei)gw, (GLsizei)gh,
-                            GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, px);
-        }
-        if (samples > 1) {
-            /* the LINEAR sampler of the upsample draw does the upscale */
-            rb_ms_upscale(s_up_tex, fbo, sw, sh);
-        } else {
-            rb_copy_target(s_up_fbo, gw, gh, fbo, sw, sh, GL_LINEAR);
-        }
-    }
-}
-
-/* a target's image (gw x gh, BGRA, rows bottom-up) into memory */
-void rb_read_pixels(uint32_t fbo, int w, int h, uint32_t *px)
-{
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
-    glReadPixels(0, 0, (GLsizei)w, (GLsizei)h, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, px);
-}
-
-/* Resolve a multisampled target's colour into its single-sampled texture
- * (w x h): the target that holds it, for reading */
-uint32_t rb_resolve(uint32_t fbo, uint32_t tex, int w, int h)
-{
-    static GLuint s_resolve_fbo;
-    GLuint prev_draw, prev_read;
-    if (!s_resolve_fbo)
-        glGenFramebuffers(1, &s_resolve_fbo);
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, (GLint *)&prev_draw);
-    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, (GLint *)&prev_read);
-    rb_bind_draw(s_resolve_fbo);
-    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                           GL_TEXTURE_2D, tex, 0);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
+    GLuint prev = rb_draw_bound();
+    GLsizei w = (GLsizei)x->d.w, h = (GLsizei)x->d.h;
+    if (x->d.samples <= 1)
+        return x->fbo;
+    rb_bind_draw(x->rfbo);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, x->fbo);
     glDisable(GL_SCISSOR_TEST);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glBlitFramebuffer(0, 0, w, h, 0, 0, w, h,
-                      GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glEnable(GL_SCISSOR_TEST);
     rb_fixed_lost();
-    rb_bind_draw(prev_draw == (GLuint)-1 ? 0 : prev_draw);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, prev_read);
-    return s_resolve_fbo;
+    rb_bind_draw(prev == (GLuint)-1 ? 0 : prev);
+    return x->rfbo;
 }
 
-/* A target holding `fbo`'s image (sw x sh) at gw x gh: a scaled-down copy,
- * for reading pixels back at the guest's size */
-uint32_t rb_target_scaled(uint32_t fbo, int sw, int sh, int gw, int gh)
+/* the same at gw x gh: a scaled copy when that isn't its size */
+static GLuint target_read_fbo_at(const RbTargetGL *x, int gw, int gh)
 {
     uint32_t w = (uint32_t)gw, h = (uint32_t)gh;
+    GLuint src = target_read_fbo(x);
+    if (w == x->d.w && h == x->d.h)
+        return src;
     if (!s_dn_fbo) {
         glGenFramebuffers(1, &s_dn_fbo);
         glGenRenderbuffers(1, &s_dn_rb);
@@ -2112,8 +2140,141 @@ uint32_t rb_target_scaled(uint32_t fbo, int sw, int sh, int gw, int gh)
         rb_bind_draw(prev == (GLuint)-1 ? 0 : prev);
         s_dn_w = w; s_dn_h = h;
     }
-    rb_copy_target(fbo, sw, sh, s_dn_fbo, (int)w, (int)h, GL_LINEAR);
+    rb_copy_target(src, (int)x->d.w, (int)x->d.h, s_dn_fbo, gw, gh, GL_LINEAR);
     return s_dn_fbo;
+}
+
+/* straight into its texture, or scaled up through a staging one; with samples > 1 into its
+ * multisampled image through a draw (a single to multi glBlitFramebuffer is invalid) */
+void rb_target_write(uint32_t target, int gw, int gh, const uint32_t *px)
+{
+    RbTargetGL *x = target_of(target);
+    int sw, sh;
+    if (!x)
+        return;
+    sw = (int)x->d.w; sh = (int)x->d.h;
+    if (sw == gw && sh == gh) {
+        rb_unit_bind(RD_SCRATCH_UNIT, GL_TEXTURE_2D, x->tex); rb_active_unit(RD_SCRATCH_UNIT);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, (GLsizei)gw, (GLsizei)gh,
+                        GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, px);
+        if (x->d.samples > 1)
+            rb_ms_upscale(x->tex, x->fbo, sw, sh);
+        return;
+    }
+    if (!s_up_fbo) {
+        glGenFramebuffers(1, &s_up_fbo);
+        glGenTextures(1, &s_up_tex);
+    }
+    rb_unit_bind(RD_SCRATCH_UNIT, GL_TEXTURE_2D, s_up_tex); rb_active_unit(RD_SCRATCH_UNIT);
+    if (s_up_w != (uint32_t)gw || s_up_h != (uint32_t)gh) {
+        GLuint prev = rb_draw_bound();
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)gw, (GLsizei)gh, 0,
+                     GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, px);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        rb_bind_draw(s_up_fbo);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                               GL_TEXTURE_2D, s_up_tex, 0);
+        rb_bind_draw(prev == (GLuint)-1 ? 0 : prev);
+        s_up_w = (uint32_t)gw; s_up_h = (uint32_t)gh;
+    } else {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, (GLsizei)gw, (GLsizei)gh,
+                        GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, px);
+    }
+    if (x->d.samples > 1)
+        rb_ms_upscale(s_up_tex, x->fbo, sw, sh);     /* its LINEAR sampler does the upscale */
+    else
+        rb_copy_target(s_up_fbo, gw, gh, x->fbo, sw, sh, GL_LINEAR);
+}
+
+void rb_target_read(uint32_t target, int w, int h, uint32_t *px)
+{
+    const RbTargetGL *x = target_of(target);
+    if (!x)
+        return;
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, target_read_fbo_at(x, w, h));
+    glReadPixels(0, 0, (GLsizei)w, (GLsizei)h, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, px);
+}
+
+/* through a pixel-pack buffer */
+static GLuint s_rd_buf;
+static size_t s_rd_room, s_rd_bytes;
+void rb_read_start(uint32_t target, int w, int h)
+{
+    const RbTargetGL *x = target_of(target);
+    GLuint src;
+    s_rd_bytes = 0;
+    if (!x)
+        return;
+    src = target_read_fbo_at(x, w, h);
+    s_rd_bytes = (size_t)w * (size_t)h * 4;
+    if (!s_rd_buf)
+        glGenBuffers(1, &s_rd_buf);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, s_rd_buf);
+    if (s_rd_room < s_rd_bytes) {
+        glBufferData(GL_PIXEL_PACK_BUFFER, (GLsizeiptr)s_rd_bytes, NULL, GL_STREAM_READ);
+        s_rd_room = s_rd_bytes;
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, src);
+    glReadPixels(0, 0, (GLsizei)w, (GLsizei)h, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, (void *)0);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+}
+const uint32_t *rb_read_map(void)
+{
+    const uint32_t *px;
+    if (!s_rd_bytes)
+        return NULL;
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, s_rd_buf);
+    px = (const uint32_t *)glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr)s_rd_bytes, GL_MAP_READ_BIT);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    if (!px)
+        s_rd_bytes = 0;
+    return px;
+}
+void rb_read_done(void)
+{
+    if (!s_rd_bytes)
+        return;
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, s_rd_buf);
+    glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    s_rd_bytes = 0;
+}
+
+/* through a copy of the picture, single-sampled, in a target of its own */
+void rb_target_boost(uint32_t target, float strength, float t, float cx, float cy)
+{
+    static uint32_t tmp;
+    const RbTargetGL *x = target_of(target), *c = target_of(tmp);
+    RbTargetDesc d;
+    BoostArgs a;
+    if (!x)
+        return;
+    d = x->d;
+    d.samples = 1;
+    if (!c || memcmp(&c->d, &d, sizeof d)) {
+        rb_target_free(tmp);
+        tmp = rb_target_make(&d);
+        if (!(c = target_of(tmp)))
+            return;
+    }
+    a.dst_fbo = x->fbo; a.tmp_fbo = c->fbo; a.tmp_tex = c->tex;
+    a.w = (int)d.w; a.h = (int)d.h; a.s = strength; a.t = t; a.cx = cx; a.cy = cy;
+    gt_call_sync(boost_run, &a);
+}
+
+int rb_window_present(uint32_t target, double rowk)
+{
+    const RbTargetGL *x = target_of(target);
+    GlFrame f;
+    if (!x)
+        return 0;
+    f.fbo = x->fbo;
+    f.tex = x->tex;
+    f.resolve = x->d.samples > 1 ? target_read_fbo(x) : 0;
+    f.w = (int)x->d.w; f.h = (int)x->d.h;
+    f.rowk = rowk;
+    return window_present(&f);
 }
 
 /* ── textures and samplers ─────────────────────────────────────────────────
@@ -2217,14 +2378,16 @@ void rb_tex_mips(uint32_t tex)
     glGenerateMipmap(tex_kind(x));
 }
 
-void rb_tex_from_target(uint32_t tex, uint32_t src_fbo, int sh)
+void rb_tex_from_target(uint32_t tex, uint32_t target, int sw, int sh)
 {
     static GLuint s_copy_fbo;
     RbTexGL *x = tex_of(tex);
-    GLuint prev = rb_draw_bound();
+    const RbTargetGL *g = target_of(target);
+    GLuint prev = rb_draw_bound(), src;
     int w, h;
-    if (!x)
+    if (!x || !g)
         return;
+    src = target_read_fbo_at(g, sw, sh);
     w = (int)x->d.w; h = (int)x->d.h;
     if (!s_copy_fbo)
         glGenFramebuffers(1, &s_copy_fbo);
@@ -2236,9 +2399,10 @@ void rb_tex_from_target(uint32_t tex, uint32_t src_fbo, int sh)
     }
     rb_bind_draw(s_copy_fbo);
     glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, x->id, 0);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, src_fbo);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, src);
     glDisable(GL_SCISSOR_TEST);             /* v172: as blit_fb */
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    /* flipped: a target's rows run bottom-up, a texture's top-down */
     glBlitFramebuffer(0, sh - h, w, sh, 0, h, w, 0, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glEnable(GL_SCISSOR_TEST);
     rb_fixed_lost();
@@ -2505,62 +2669,11 @@ void rb_bind_vertex(uint32_t layout, uint32_t vbuf, const intptr_t *offset, uint
 void rb_draw_elements(uint32_t mode, int count, uint32_t type, const void *off, int base) { glDrawElementsBaseVertex(mode, count, type, off, base); }
 void rb_draw_arrays(uint32_t mode, int first, int count) { glDrawArrays(mode, first, count); }
 
-/* ── clearing ──────────────────────────────────────────────────────────── */
-/* The bound target, within the scissor: colour (every channel; alpha only
- * when `alpha`), depth, stencil, each when asked. Leaves the masks changed
- * (rb_fixed_lost). */
-void rb_clear(int color, const float rgba[4], int alpha, int depth, double zval, int stencil, int sval)
-{
-    GLbitfield bits = 0;
-    if (color) {
-        glClearColor(rgba[0], rgba[1], rgba[2], rgba[3]);
-        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, alpha ? GL_TRUE : GL_FALSE);
-        bits |= GL_COLOR_BUFFER_BIT;
-    }
-    if (depth) {
-        glDepthMask(GL_TRUE);
-        glClearDepth(zval);
-        bits |= GL_DEPTH_BUFFER_BIT;
-    }
-    if (stencil) {
-        glStencilMask(0xFF);
-        glClearStencil((GLint)sval);
-        bits |= GL_STENCIL_BUFFER_BIT;
-    }
-    if (bits)
-        glClear(bits);
-    rb_fixed_lost();                 /* masks changed above */
-}
-
 /* ── occlusion queries (samples passed) ───────────────────────────────── */
 void rb_query_new(int n, uint32_t *ids) { glGenQueries(n, ids); }
 void rb_query_begin(uint32_t id) { glBeginQuery(GL_SAMPLES_PASSED, id); }
 void rb_query_end(void) { glEndQuery(GL_SAMPLES_PASSED); }
 void rb_query_result(uint32_t id, uint32_t *v) { glGetQueryObjectuiv(id, GL_QUERY_RESULT, v); }   /* waits */
-
-/* ── reading pixels ────────────────────────────────────────────────────── */
-/* a target's image (w x h, BGRA, rows bottom-up) into a buffer, read later
- * through rb_buf_map (asynchronous) */
-void rb_read_pixels_buf(uint32_t fbo, int w, int h, uint32_t buf)
-{
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
-    rb_buf_bind(GL_PIXEL_PACK_BUFFER, buf);
-    glReadPixels(0, 0, (GLsizei)w, (GLsizei)h, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, (void *)0);
-    rb_buf_bind(GL_PIXEL_PACK_BUFFER, 0);
-}
-/* one pixel of a target (GL rows), BGRA (debug probes) */
-void rb_read_pixel(uint32_t fbo, int x, int y, uint32_t *c)
-{
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
-    glReadPixels(x, y, 1, 1, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, c);
-}
-/* its depth there (0..1): 0 when it can't be read */
-int rb_read_depth(uint32_t fbo, int x, int y, float *z)
-{
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
-    glReadPixels(x, y, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, z);
-    return glGetError() == GL_NO_ERROR;
-}
 
 /* ── start-up (moved from the renderer's init_gl) ─────────────────────────── */
 

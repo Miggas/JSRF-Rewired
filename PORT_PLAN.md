@@ -1735,3 +1735,28 @@ a time, each checked against the old output:
     filters, wrapping, mips, DXT1, cube, alpha as 1, copies from a target, textures freed and made
     again, samplers after an MSAA pass), with and without the GL thread and attribute binding.
   Next: (5) targets as passes, with explicit copies and readbacks.
+  p231's run: no errors; 6.19 us a draw, 4.5 GL calls a draw, as p230. Slow frames of 100-485 ms with
+  no draw time, files or waits of the game's: the frame is late in being shown ("482 ms at most").
+  Not new: that figure is 120, 295-407, 238, 480 and 135 ms in p222, p223, p224, p225 and p228 (3 ms
+  in p230). Where it goes is on the GL thread or in the driver, not known yet; with the stutters,
+  set aside. (The 4.5-9.6 s ones are the pause menu.)
+- (2026-12-22) p232, 6.5 (5): targets and passes. A target (`RbTargetDesc`: size, alpha, samples) and
+  a depth buffer (`RbDepthDesc`: size, samples, float or not, what it starts at) have their shape for
+  life: `rb_target_make/free`, `rb_depth_make/free`. Draws and clears go into the pass begun with
+  `rb_pass(target, depth)`; `rb_clear` takes its rectangle. All else that touches a target's picture
+  is a call of its own: `rb_target_write` (a picture in, scaled), `rb_target_read` (waited for),
+  `rb_read_start/map/done` (not waited for), `rb_tex_from_target`, `rb_target_boost`,
+  `rb_window_present(target, rowk)`. MSAA's resolve is the backend's: wherever a target is read, into
+  a framebuffer each target has for it (it was one shared, its texture attached at every resolve,
+  with two questions to the GL thread that waited).
+  - Gone from the interface: framebuffer handles, what is bound for drawing, the viewport, the
+    scissor's reading back, copies between framebuffers, anti-aliasing and the MSAA upscale (the
+    backend's inside), `rb_read_pixel/depth`: 96 calls to 85. From the renderer: `s_resolve_fbo`,
+    `surf_resolve`, `guest_res_fbo`, each surface's `fbo/tex/ms_tex/ds`, the boost effect's target,
+    the pixel-pack buffer. An evicted surface's target is kept when the new one has its shape.
+  - `glDeleteRenderbuffers` was another call the GL thread doesn't forward; depth buffers are given
+    back through it now.
+  - Checked before sending, as p231, now 158 checks: also targets written, read (scaled, and without
+    waiting), cleared in part, depth buffers swapped and freed, the boost effect, targets made and
+    freed over and over, presenting (with SMAA); MSAA on and off, GL thread on and off.
+  Next: (6) the OpenGL-only calls left (buffers, fences, vertex arrays, draws by GL's numbers).
