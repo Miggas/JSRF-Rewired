@@ -183,7 +183,7 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     RdNatAttr at[16];
     float cval[16][4];
 
-    if (!d->ok || d->layout != 2 || !render_active() || !render_gpu_vs_ok())
+    if (!d->ok || d->layout != 2 || !render_active())
         return D3DN_NO_GPU;
     for (i = 0; i < n; i++) {
         if (idx[i] < lo) lo = idx[i];
@@ -309,7 +309,7 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     {
         uint64_t t = d3dn_ticks();
         d3dn_time[D3DN_T_DATA] += t - t0;
-        render_draw_raw(&st, &vs, slots, k, g_tri, m);
+        render_draw_raw(&st, &vs, g_tri, m);
         d3dn_time[D3DN_T_RENDER] += d3dn_ticks() - t;
     }
     *tris = m / 3;

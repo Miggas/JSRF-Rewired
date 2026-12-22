@@ -75,20 +75,11 @@ typedef struct {
                                     sides are filled from (< 0: not drawn at all) */
 } RdState;
 
-/* One vertex as the GL backend's shader reads it. */
-typedef struct {
-    float pos[4], d0[4], d1[4], t[4][4], fog, pad[3];
-} RdVertex;
-
-
 /* 1 once a context exists and the shaders built; 0 means use software. */
 int  render_active(void);
 
-/* v77: vertex processing on the GPU. The executor uploads each distinct
- * vertex's input attributes as they are (k float4s a vertex, in the order of
- * `slots`) and the GL vertex shader runs the fixed-function pipeline or the
- * title's vertex program on them -- the work transform_vertex/ff_transform
- * did on the CPU. */
+/* v77: vertex processing on the GPU: a shader runs the fixed-function
+ * pipeline or the title's vertex program on the vertices as stored. */
 #define RD_VS_FF      1
 #define RD_VS_PROGRAM 2
 typedef struct {
@@ -123,15 +114,12 @@ typedef struct {
     int32_t  exact;
 } RdVsState;
 
-/* 1 when the GPU vertex path can run (shader built, limits enough). */
-int    render_gpu_vs_ok(void);
 /* v78: build (once) the shader for this packed vertex program; 0 = it
- * cannot run on the GPU, keep it on the CPU. */
+ * did not build. */
 int    render_prepare_vsh(const uint32_t (*prog)[4], int n, int exact);
-/* Draw n_idx indices over the vertices render_map_native placed, whose k
- * inputs are attributes slots[0..k-1]. One draw_raw for each map. */
+/* Draw n_idx indices over the vertices render_map_native placed. One draw_raw
+ * for each map. */
 void   render_draw_raw(const RdState *st, const RdVsState *vs,
-                        const uint8_t *slots, uint32_t k,
                         const uint32_t *idx, uint32_t n_idx);
 /* v147: the batch's vertices as the title stored them, for the GPU vertex
  * path: each of k inputs (attribute loc, NV097 type 0 D3DCOLOR / 2 float /
@@ -139,7 +127,7 @@ void   render_draw_raw(const RdState *st, const RdVsState *vs,
  * `stream`; ns streams of len[] bytes from src[], stride[] apart. Copied
  * into the vertex ring as they are, GL converting them; vertex 0 of the
  * streams is index 0 of the draw. Then one draw_raw.
- * 0 when it cannot (no persistent ring, too big). */
+ * 0 when it cannot (too big). */
 /* v149: type RD_NAT_CONST is an input with one value for the whole
  * batch, cval[i], instead of an array */
 #define RD_NAT_CONST 0xFF

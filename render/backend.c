@@ -10,23 +10,19 @@ extern const RbOps rbgl_ops;            /* backend_gl.c: the default */
 const RbOps *g_rb = &rbgl_ops;
 void rb_select(const RbOps *ops) { g_rb = ops; }
 
-#define RB_NCALLS 85
+#define RB_NCALLS 62
 static const char *const s_rb_names[RB_NCALLS] = {
-    "layout", "bind_vertex", "pipeline", "bind_pipeline", "cbuf_bind", "program_slots",
+    "layout", "bind_vertex", "pipeline", "bind_pipeline", "buf_make", "buf_written",
+    "fence", "fence_wait", "fence_free", "wait_idle", "cbuf_bind", "program_slots",
     "tex_make", "tex_free", "tex_write", "tex_mips", "tex_from_target", "sampler",
-    "tex_bind", "shader_options", "program_build", "program_build_async", "program_ready", "program_gen",
-    "pipes_ahead", "shader_compile", "program_stats", "program_load_ticks", "use_program", "program_delete",
-    "target_make", "target_free", "depth_make", "depth_free", "pass", "scissor",
-    "clear", "target_write", "target_read", "read_start", "read_map", "read_done",
-    "target_boost", "bind_vbuf", "vbuf_lost", "vbuf_bound_set", "window_present", "set_overlay",
-    "gpu_frame_stats", "window_stats", "buf_bind", "buf_data", "buf_sub", "buf_storage",
-    "buf_map", "buf_unmap", "buf_new", "buf_delete", "fence", "fence_wait",
-    "fence_delete", "fence_signaled", "finish", "va_new", "va_bind", "attr_on",
-    "attr_off", "attr_pointer", "attr_const4fv", "attr_const4f", "draw_elements", "draw_arrays",
-    "query_new", "query_begin", "query_end", "query_result", "init", "caps",
-    "init_state", "thread_start", "pump", "errors_drain", "error", "overlay_init",
-    "overlay_draw", "threaded", "frame_end", "gpu_frame_mark", "call_stats", "shader_cache_on",
-    "shader_cache_path",
+    "tex_bind", "shader_options", "program_build", "program_build_async", "program_ready", "pipes_ahead",
+    "program_stats", "program_load_ticks", "program_delete", "target_make", "target_free", "depth_make",
+    "depth_free", "pass", "scissor", "clear", "target_write", "target_read",
+    "read_start", "read_map", "read_done", "target_boost", "window_present", "set_overlay",
+    "gpu_frame_stats", "window_stats", "draw", "query_new", "query_begin", "query_end",
+    "query_result", "init", "caps", "init_state", "thread_start", "pump",
+    "overlay_init", "overlay_draw", "threaded", "frame_end", "gpu_frame_mark", "call_stats",
+    "shader_cache_on", "shader_cache_path",
 };
 static int s_prof;
 static uint64_t s_prof_n[RB_NCALLS], s_prof_t[RB_NCALLS];
@@ -68,84 +64,61 @@ uint32_t rb_layout(const RbLayoutDesc *d) { RB_P0; uint32_t r_ = g_rb->layout(d)
 void rb_bind_vertex(uint32_t layout, uint32_t vbuf, const intptr_t *offset, uint32_t ibuf, const float (*cval)[4]) { RB_P0; g_rb->bind_vertex(layout, vbuf, offset, ibuf, cval); RB_P1(1); }
 uint32_t rb_pipeline(const RbPipeDesc *d) { RB_P0; uint32_t r_ = g_rb->pipeline(d); RB_P1(2); return r_; }
 void rb_bind_pipeline(uint32_t pipe, const RbDynamic *dyn) { RB_P0; g_rb->bind_pipeline(pipe, dyn); RB_P1(3); }
-void rb_cbuf_bind(int slot, uint32_t buf, intptr_t off, intptr_t size) { RB_P0; g_rb->cbuf_bind(slot, buf, off, size); RB_P1(4); }
-void rb_program_slots(uint32_t prog) { RB_P0; g_rb->program_slots(prog); RB_P1(5); }
-uint32_t rb_tex_make(const RbTexDesc *d) { RB_P0; uint32_t r_ = g_rb->tex_make(d); RB_P1(6); return r_; }
-void rb_tex_free(uint32_t tex) { RB_P0; g_rb->tex_free(tex); RB_P1(7); }
-int rb_tex_write(uint32_t tex, int face, int level, uint32_t size, const void *data) { RB_P0; int r_ = g_rb->tex_write(tex, face, level, size, data); RB_P1(8); return r_; }
-void rb_tex_mips(uint32_t tex) { RB_P0; g_rb->tex_mips(tex); RB_P1(9); }
-void rb_tex_from_target(uint32_t tex, uint32_t target, int w, int h) { RB_P0; g_rb->tex_from_target(tex, target, w, h); RB_P1(10); }
-uint32_t rb_sampler(const RbSamplerDesc *d) { RB_P0; uint32_t r_ = g_rb->sampler(d); RB_P1(11); return r_; }
-void rb_tex_bind(int slot, uint32_t tex, uint32_t sampler) { RB_P0; g_rb->tex_bind(slot, tex, sampler); RB_P1(12); }
-void rb_shader_options(const char *(*defs)(void), int (*salt)(const char **out, int max)) { RB_P0; g_rb->shader_options(defs, salt); RB_P1(13); }
-uint32_t rb_program_build(const char *vsrc, const char *fsrc) { RB_P0; uint32_t r_ = g_rb->program_build(vsrc, fsrc); RB_P1(14); return r_; }
-uint32_t rb_program_build_async(const char *vsrc, const char *fsrc, uint32_t like) { RB_P0; uint32_t r_ = g_rb->program_build_async(vsrc, fsrc, like); RB_P1(15); return r_; }
-int rb_program_ready(uint32_t *id) { RB_P0; int r_ = g_rb->program_ready(id); RB_P1(16); return r_; }
-uint32_t rb_program_gen(void) { RB_P0; uint32_t r_ = g_rb->program_gen(); RB_P1(17); return r_; }
-void rb_pipes_ahead(unsigned *made, unsigned *total) { RB_P0; g_rb->pipes_ahead(made, total); RB_P1(18); }
-uint32_t rb_shader_compile(int vertex, const char *src) { RB_P0; uint32_t r_ = g_rb->shader_compile(vertex, src); RB_P1(19); return r_; }
-void rb_program_stats(unsigned *hits, unsigned *misses, uint64_t *ticks) { RB_P0; g_rb->program_stats(hits, misses, ticks); RB_P1(20); }
-void rb_program_load_ticks(uint64_t *ticks) { RB_P0; g_rb->program_load_ticks(ticks); RB_P1(21); }
-void rb_use_program(uint32_t p) { RB_P0; g_rb->use_program(p); RB_P1(22); }
-void rb_program_delete(uint32_t p) { RB_P0; g_rb->program_delete(p); RB_P1(23); }
-uint32_t rb_target_make(const RbTargetDesc *d) { RB_P0; uint32_t r_ = g_rb->target_make(d); RB_P1(24); return r_; }
-void rb_target_free(uint32_t target) { RB_P0; g_rb->target_free(target); RB_P1(25); }
-uint32_t rb_depth_make(const RbDepthDesc *d) { RB_P0; uint32_t r_ = g_rb->depth_make(d); RB_P1(26); return r_; }
-void rb_depth_free(uint32_t depth) { RB_P0; g_rb->depth_free(depth); RB_P1(27); }
-void rb_pass(uint32_t target, uint32_t depth) { RB_P0; g_rb->pass(target, depth); RB_P1(28); }
-void rb_scissor(int x, int y, int w, int h) { RB_P0; g_rb->scissor(x, y, w, h); RB_P1(29); }
-void rb_clear(const int rect[4], const RbClear *c) { RB_P0; g_rb->clear(rect, c); RB_P1(30); }
-void rb_target_write(uint32_t target, int w, int h, const uint32_t *px) { RB_P0; g_rb->target_write(target, w, h, px); RB_P1(31); }
-void rb_target_read(uint32_t target, int w, int h, uint32_t *px) { RB_P0; g_rb->target_read(target, w, h, px); RB_P1(32); }
-void rb_read_start(uint32_t target, int w, int h) { RB_P0; g_rb->read_start(target, w, h); RB_P1(33); }
-const uint32_t *rb_read_map(void) { RB_P0; const uint32_t * r_ = g_rb->read_map(); RB_P1(34); return r_; }
-void rb_read_done(void) { RB_P0; g_rb->read_done(); RB_P1(35); }
-void rb_target_boost(uint32_t target, float strength, float t, float cx, float cy) { RB_P0; g_rb->target_boost(target, strength, t, cx, cy); RB_P1(36); }
-void rb_bind_vbuf(uint32_t b) { RB_P0; g_rb->bind_vbuf(b); RB_P1(37); }
-void rb_vbuf_lost(void) { RB_P0; g_rb->vbuf_lost(); RB_P1(38); }
-void rb_vbuf_bound_set(uint32_t b) { RB_P0; g_rb->vbuf_bound_set(b); RB_P1(39); }
+void *rb_buf_make(int kind, size_t size, uint32_t *buf) { RB_P0; void * r_ = g_rb->buf_make(kind, size, buf); RB_P1(4); return r_; }
+void rb_buf_written(uint32_t buf, intptr_t off, intptr_t size) { RB_P0; g_rb->buf_written(buf, off, size); RB_P1(5); }
+void *rb_fence(void) { RB_P0; void * r_ = g_rb->fence(); RB_P1(6); return r_; }
+int rb_fence_wait(void *f, uint64_t ns) { RB_P0; int r_ = g_rb->fence_wait(f, ns); RB_P1(7); return r_; }
+void rb_fence_free(void *f) { RB_P0; g_rb->fence_free(f); RB_P1(8); }
+void rb_wait_idle(void) { RB_P0; g_rb->wait_idle(); RB_P1(9); }
+void rb_cbuf_bind(int slot, uint32_t buf, intptr_t off, intptr_t size) { RB_P0; g_rb->cbuf_bind(slot, buf, off, size); RB_P1(10); }
+void rb_program_slots(uint32_t prog) { RB_P0; g_rb->program_slots(prog); RB_P1(11); }
+uint32_t rb_tex_make(const RbTexDesc *d) { RB_P0; uint32_t r_ = g_rb->tex_make(d); RB_P1(12); return r_; }
+void rb_tex_free(uint32_t tex) { RB_P0; g_rb->tex_free(tex); RB_P1(13); }
+int rb_tex_write(uint32_t tex, int face, int level, uint32_t size, const void *data) { RB_P0; int r_ = g_rb->tex_write(tex, face, level, size, data); RB_P1(14); return r_; }
+void rb_tex_mips(uint32_t tex) { RB_P0; g_rb->tex_mips(tex); RB_P1(15); }
+void rb_tex_from_target(uint32_t tex, uint32_t target, int w, int h) { RB_P0; g_rb->tex_from_target(tex, target, w, h); RB_P1(16); }
+uint32_t rb_sampler(const RbSamplerDesc *d) { RB_P0; uint32_t r_ = g_rb->sampler(d); RB_P1(17); return r_; }
+void rb_tex_bind(int slot, uint32_t tex, uint32_t sampler) { RB_P0; g_rb->tex_bind(slot, tex, sampler); RB_P1(18); }
+void rb_shader_options(const char *(*defs)(void), int (*salt)(const char **out, int max)) { RB_P0; g_rb->shader_options(defs, salt); RB_P1(19); }
+uint32_t rb_program_build(const char *vsrc, const char *fsrc) { RB_P0; uint32_t r_ = g_rb->program_build(vsrc, fsrc); RB_P1(20); return r_; }
+uint32_t rb_program_build_async(const char *vsrc, const char *fsrc, uint32_t like) { RB_P0; uint32_t r_ = g_rb->program_build_async(vsrc, fsrc, like); RB_P1(21); return r_; }
+int rb_program_ready(uint32_t *id) { RB_P0; int r_ = g_rb->program_ready(id); RB_P1(22); return r_; }
+void rb_pipes_ahead(unsigned *made, unsigned *total) { RB_P0; g_rb->pipes_ahead(made, total); RB_P1(23); }
+void rb_program_stats(unsigned *hits, unsigned *misses, uint64_t *ticks) { RB_P0; g_rb->program_stats(hits, misses, ticks); RB_P1(24); }
+void rb_program_load_ticks(uint64_t *ticks) { RB_P0; g_rb->program_load_ticks(ticks); RB_P1(25); }
+void rb_program_delete(uint32_t p) { RB_P0; g_rb->program_delete(p); RB_P1(26); }
+uint32_t rb_target_make(const RbTargetDesc *d) { RB_P0; uint32_t r_ = g_rb->target_make(d); RB_P1(27); return r_; }
+void rb_target_free(uint32_t target) { RB_P0; g_rb->target_free(target); RB_P1(28); }
+uint32_t rb_depth_make(const RbDepthDesc *d) { RB_P0; uint32_t r_ = g_rb->depth_make(d); RB_P1(29); return r_; }
+void rb_depth_free(uint32_t depth) { RB_P0; g_rb->depth_free(depth); RB_P1(30); }
+void rb_pass(uint32_t target, uint32_t depth) { RB_P0; g_rb->pass(target, depth); RB_P1(31); }
+void rb_scissor(int x, int y, int w, int h) { RB_P0; g_rb->scissor(x, y, w, h); RB_P1(32); }
+void rb_clear(const int rect[4], const RbClear *c) { RB_P0; g_rb->clear(rect, c); RB_P1(33); }
+void rb_target_write(uint32_t target, int w, int h, const uint32_t *px) { RB_P0; g_rb->target_write(target, w, h, px); RB_P1(34); }
+void rb_target_read(uint32_t target, int w, int h, uint32_t *px) { RB_P0; g_rb->target_read(target, w, h, px); RB_P1(35); }
+void rb_read_start(uint32_t target, int w, int h) { RB_P0; g_rb->read_start(target, w, h); RB_P1(36); }
+const uint32_t *rb_read_map(void) { RB_P0; const uint32_t * r_ = g_rb->read_map(); RB_P1(37); return r_; }
+void rb_read_done(void) { RB_P0; g_rb->read_done(); RB_P1(38); }
+void rb_target_boost(uint32_t target, float strength, float t, float cx, float cy) { RB_P0; g_rb->target_boost(target, strength, t, cx, cy); RB_P1(39); }
 int rb_window_present(uint32_t target, double rowk) { RB_P0; int r_ = g_rb->window_present(target, rowk); RB_P1(40); return r_; }
 void rb_set_overlay(void (*fn)(int cw, int ch, int flip)) { RB_P0; g_rb->set_overlay(fn); RB_P1(41); }
 int rb_gpu_frame_stats(char *buf, size_t n) { RB_P0; int r_ = g_rb->gpu_frame_stats(buf, n); RB_P1(42); return r_; }
 void rb_window_stats(uint64_t *frames, double *behind_avg, uint64_t *behind_max, uint64_t *behind2, double *iv_max_ms, uint64_t *iv20, uint64_t *iv34) { RB_P0; g_rb->window_stats(frames, behind_avg, behind_max, behind2, iv_max_ms, iv20, iv34); RB_P1(43); }
-void rb_buf_bind(uint32_t target, uint32_t b) { RB_P0; g_rb->buf_bind(target, b); RB_P1(44); }
-void rb_buf_data(uint32_t target, intptr_t size, const void *data, uint32_t usage) { RB_P0; g_rb->buf_data(target, size, data, usage); RB_P1(45); }
-void rb_buf_sub(uint32_t target, intptr_t off, intptr_t size, const void *data) { RB_P0; g_rb->buf_sub(target, off, size, data); RB_P1(46); }
-void rb_buf_storage(uint32_t target, intptr_t size, const void *data, uint32_t flags) { RB_P0; g_rb->buf_storage(target, size, data, flags); RB_P1(47); }
-void *rb_buf_map(uint32_t target, intptr_t off, intptr_t len, uint32_t access) { RB_P0; void * r_ = g_rb->buf_map(target, off, len, access); RB_P1(48); return r_; }
-int rb_buf_unmap(uint32_t target) { RB_P0; int r_ = g_rb->buf_unmap(target); RB_P1(49); return r_; }
-void rb_buf_new(int n, uint32_t *ids) { RB_P0; g_rb->buf_new(n, ids); RB_P1(50); }
-void rb_buf_delete(int n, const uint32_t *ids) { RB_P0; g_rb->buf_delete(n, ids); RB_P1(51); }
-void *rb_fence(uint32_t cond, uint32_t flags) { RB_P0; void * r_ = g_rb->fence(cond, flags); RB_P1(52); return r_; }
-uint32_t rb_fence_wait(void *f, uint32_t flags, uint64_t timeout_ns) { RB_P0; uint32_t r_ = g_rb->fence_wait(f, flags, timeout_ns); RB_P1(53); return r_; }
-void rb_fence_delete(void *f) { RB_P0; g_rb->fence_delete(f); RB_P1(54); }
-int rb_fence_signaled(void *f) { RB_P0; int r_ = g_rb->fence_signaled(f); RB_P1(55); return r_; }
-void rb_finish(void) { RB_P0; g_rb->finish(); RB_P1(56); }
-void rb_va_new(int n, uint32_t *ids) { RB_P0; g_rb->va_new(n, ids); RB_P1(57); }
-void rb_va_bind(uint32_t va) { RB_P0; g_rb->va_bind(va); RB_P1(58); }
-void rb_attr_on(uint32_t loc) { RB_P0; g_rb->attr_on(loc); RB_P1(59); }
-void rb_attr_off(uint32_t loc) { RB_P0; g_rb->attr_off(loc); RB_P1(60); }
-void rb_attr_pointer(uint32_t loc, int size, uint32_t type, int norm, int stride, const void *ptr) { RB_P0; g_rb->attr_pointer(loc, size, type, norm, stride, ptr); RB_P1(61); }
-void rb_attr_const4fv(uint32_t loc, const float *v) { RB_P0; g_rb->attr_const4fv(loc, v); RB_P1(62); }
-void rb_attr_const4f(uint32_t loc, float x, float y, float z, float w) { RB_P0; g_rb->attr_const4f(loc, x, y, z, w); RB_P1(63); }
-void rb_draw_elements(uint32_t mode, int count, uint32_t type, const void *off, int base) { RB_P0; g_rb->draw_elements(mode, count, type, off, base); RB_P1(64); }
-void rb_draw_arrays(uint32_t mode, int first, int count) { RB_P0; g_rb->draw_arrays(mode, first, count); RB_P1(65); }
-void rb_query_new(int n, uint32_t *ids) { RB_P0; g_rb->query_new(n, ids); RB_P1(66); }
-void rb_query_begin(uint32_t id) { RB_P0; g_rb->query_begin(id); RB_P1(67); }
-void rb_query_end(void) { RB_P0; g_rb->query_end(); RB_P1(68); }
-void rb_query_result(uint32_t id, uint32_t *v) { RB_P0; g_rb->query_result(id, v); RB_P1(69); }
-int rb_init(void) { RB_P0; int r_ = g_rb->init(); RB_P1(70); return r_; }
-const RbCaps *rb_caps(void) { RB_P0; const RbCaps * r_ = g_rb->caps(); RB_P1(71); return r_; }
-void rb_init_state(int clip_planes) { RB_P0; g_rb->init_state(clip_planes); RB_P1(72); }
-void rb_thread_start(void) { RB_P0; g_rb->thread_start(); RB_P1(73); }
-void rb_pump(void) { RB_P0; g_rb->pump(); RB_P1(74); }
-void rb_errors_drain(void) { RB_P0; g_rb->errors_drain(); RB_P1(75); }
-uint32_t rb_error(void) { RB_P0; uint32_t r_ = g_rb->error(); RB_P1(76); return r_; }
-int rb_overlay_init(const unsigned char *atlas, int w, int h) { RB_P0; int r_ = g_rb->overlay_init(atlas, w, h); RB_P1(77); return r_; }
-void rb_overlay_draw(const RbOvVert *v, int n, int cw, int ch, int flip, int font) { RB_P0; g_rb->overlay_draw(v, n, cw, ch, flip, font); RB_P1(78); }
-int rb_threaded(void) { RB_P0; int r_ = g_rb->threaded(); RB_P1(79); return r_; }
-void rb_frame_end(void) { RB_P0; g_rb->frame_end(); RB_P1(80); }
-void rb_gpu_frame_mark(void) { RB_P0; g_rb->gpu_frame_mark(); RB_P1(81); }
-int rb_call_stats(char *buf, size_t n, uint64_t draws, uint64_t layouts_new) { RB_P0; int r_ = g_rb->call_stats(buf, n, draws, layouts_new); RB_P1(82); return r_; }
-int rb_shader_cache_on(void) { RB_P0; int r_ = g_rb->shader_cache_on(); RB_P1(83); return r_; }
-void rb_shader_cache_path(char *b, size_t n, const char *vsrc, const char *fsrc) { RB_P0; g_rb->shader_cache_path(b, n, vsrc, fsrc); RB_P1(84); }
+void rb_draw(uint32_t count, uint32_t first, int32_t base) { RB_P0; g_rb->draw(count, first, base); RB_P1(44); }
+void rb_query_new(int n, uint32_t *ids) { RB_P0; g_rb->query_new(n, ids); RB_P1(45); }
+void rb_query_begin(uint32_t id) { RB_P0; g_rb->query_begin(id); RB_P1(46); }
+void rb_query_end(void) { RB_P0; g_rb->query_end(); RB_P1(47); }
+void rb_query_result(uint32_t id, uint32_t *v) { RB_P0; g_rb->query_result(id, v); RB_P1(48); }
+int rb_init(void) { RB_P0; int r_ = g_rb->init(); RB_P1(49); return r_; }
+const RbCaps *rb_caps(void) { RB_P0; const RbCaps * r_ = g_rb->caps(); RB_P1(50); return r_; }
+void rb_init_state(int clip_planes) { RB_P0; g_rb->init_state(clip_planes); RB_P1(51); }
+void rb_thread_start(void) { RB_P0; g_rb->thread_start(); RB_P1(52); }
+void rb_pump(void) { RB_P0; g_rb->pump(); RB_P1(53); }
+int rb_overlay_init(const unsigned char *atlas, int w, int h) { RB_P0; int r_ = g_rb->overlay_init(atlas, w, h); RB_P1(54); return r_; }
+void rb_overlay_draw(const RbOvVert *v, int n, int cw, int ch, int flip, int font) { RB_P0; g_rb->overlay_draw(v, n, cw, ch, flip, font); RB_P1(55); }
+int rb_threaded(void) { RB_P0; int r_ = g_rb->threaded(); RB_P1(56); return r_; }
+void rb_frame_end(void) { RB_P0; g_rb->frame_end(); RB_P1(57); }
+void rb_gpu_frame_mark(void) { RB_P0; g_rb->gpu_frame_mark(); RB_P1(58); }
+int rb_call_stats(char *buf, size_t n, uint64_t draws) { RB_P0; int r_ = g_rb->call_stats(buf, n, draws); RB_P1(59); return r_; }
+int rb_shader_cache_on(void) { RB_P0; int r_ = g_rb->shader_cache_on(); RB_P1(60); return r_; }
+void rb_shader_cache_path(char *b, size_t n, const char *vsrc, const char *fsrc) { RB_P0; g_rb->shader_cache_path(b, n, vsrc, fsrc); RB_P1(61); }

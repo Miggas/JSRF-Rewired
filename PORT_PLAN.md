@@ -1760,3 +1760,27 @@ a time, each checked against the old output:
     waiting), cleared in part, depth buffers swapped and freed, the boost effect, targets made and
     freed over and over, presenting (with SMAA); MSAA on and off, GL thread on and off.
   Next: (6) the OpenGL-only calls left (buffers, fences, vertex arrays, draws by GL's numbers).
+  p232's run: no errors in the log (graffiti select, anti-aliasing switched in play, both boost effects);
+  6.37 us a draw; 1,079 calls waited for on the GL thread in the minute, where p230 and p231 had
+  10-11 thousand (the resolve's questions). Late frames of 113-135 ms still there.
+- (2026-12-22) p233, 6.5 (6), the last: no OpenGL left in the interface or the renderer. `render.c` no
+  longer includes glad; `backend.h` is 62 calls (120 before p231). Buffers: `rb_buf_make(kind, size)`
+  gives memory the CPU writes for the run, `rb_buf_written` says what was written (nothing to do
+  where the memory is shared with the GPU, sent with glBufferSubData where not); fences are
+  `rb_fence/rb_fence_wait/rb_fence_free`, `rb_wait_idle`; a draw is `rb_draw(count, first, base)`,
+  triangles by 32-bit indices. The renderer's three rings (vertices, indices, constants) are made
+  one way. The numbers the renderer names (compare functions, culling) are the Xbox GPU's, `RB_CMP_*`.
+  - Gone with their last users: the CPU vertex path (its buffer, ring, vertex array and
+    `RECOMP_GL_CPU_VERTEX`, which drew nothing), the float copy of a draw's inputs and `slots`, the
+    vertex uniform limit (the constants are in buffers), errors asked for by the renderer (the
+    backend checks its first eight draws).
+  - Fixed: without persistently mapped buffers nothing was drawn (`render_map_native` wanted the
+    mapped ring); `RECOMP_GL_PERSIST=0` and drivers without ARB_buffer_storage draw again.
+  - Fixed: a program deleted while in use, its name given to the next one made, could have been taken
+    for the one in use (the backend now forgets it).
+  - Checked before sending, as p231 and p232: 187 checks in nine setups (MSAA, GL thread, mapped
+    buffers and attribute binding on and off, SMAA).
+  - Left: `VS_OLD`, the CPU path's vertex shader, still built at start-up (the recipes file has a
+    number for it); nothing draws with it.
+  **6.5 done**: the interface is Direct3D-shaped (pipelines, layouts, constant buffers, textures and
+  samplers, targets and passes, buffers and fences). Next: 6.6, the new Vulkan backend under it.

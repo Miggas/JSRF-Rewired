@@ -3,8 +3,8 @@
  *
  * Renderer backends plan, step 1: this file (until then render.c) holds the
  * renderer's logic and makes no GPU calls of its own; it talks to the GPU
- * through backend.h, answered by backend_gl.c (OpenGL 3.3 core). It still
- * names OpenGL's enums and types (glad/gl.h), which are the Xbox GPU's own.
+ * through backend.h, answered by backend_gl.c (OpenGL 3.3 core), and names
+ * nothing of OpenGL's but the GLSL it generates (step 6.5).
  *
  * Conventions:
  *  - Screen space is the Xbox GPU's: x right, y down, pixel centres at +0.5.
@@ -27,7 +27,6 @@
 
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
-#include <glad/gl.h>              /* the enums and types only: no GL calls here */
 #include "backend.h"
 #include "backend_ops.h"           /* rb_select */
 
@@ -47,7 +46,6 @@
 static int s_state = -1;              /* -1 untried, 0 failed/off, 1 active */
 static int s_scale = 1;               /* v87: internal resolution, see SC() */
 static int s_msaa  = 1;               /* multisampled colour/depth (1 = off) */
-static GLuint s_vao, s_vbo, s_ebo;
 static uint32_t s_white2d, s_whitecube, s_white_samp;   /* what a stage without a texture reads */
 static uint64_t s_n_draws, s_n_tris, s_n_uploads, s_n_readbacks, s_n_texup;
 static uint64_t s_n_gpucopy, s_n_present_reads, s_n_cpu_taken;
@@ -55,9 +53,6 @@ static uint32_t s_frame = 1;
 static uint64_t s_tm[4];               /* see render_times */
 #include "timing.h"               /* TM_NOW */
 
-/* v169: GL_ARRAY_BUFFER is context state (not the VAO's) and the GPU-vertex
- * draw bound it again on every draw: one driver call each. */
-/* v169: the generic inputs' current values as last sent (bit set = known) */
 /* v312u: the see-through fix (before render_draw_raw) */
 static void see_drawn(const RdState *st);
 static void see_frame(void);
@@ -67,8 +62,6 @@ static int s_see_on;
 static void see_clear(uint32_t surf, uint32_t param);
 static void see_flush(int why);                     /* v313v */
 
-/* Uniform locations, per program (v78: one program per vertex-shader kind).
- * The u_* names below are the current program's. */
 /* v187: the presented shape (window.c) */
 void xbox_PresentFit(int cw, int ch, int *dw, int *dh);
 int  xbox_PresentEdgeBars(void);      /* v213 */
@@ -84,7 +77,7 @@ double ws_fill_latch(void);      /* v224b: the recomp's executor */
 static double s_rf_k;                   /* the latched k for the paths without a GwFrame */
 
 typedef struct GlProg {
-    GLuint id;
+    uint32_t id;
     /* For generated vertex programs: the program it was built from. */
     uint32_t key_hash, key_n;
     uint32_t (*key)[4];
@@ -97,22 +90,12 @@ typedef struct GlProg {
     struct GlProg *nz;
     struct GlProg *nz_wait;          /* vk10: the twin, being built in the background */
 } GlProg;
-static GlProg *P;                    /* the bound program */
+static GlProg *P;                    /* the draw's program (pick_prog), for its pipeline */
 static GlProg s_p_old, s_p_ff;     /* passthrough, fixed function */
 #define RD_VSH_PROGS 96
 static GlProg s_p_vsh[RD_VSH_PROGS];
 static uint32_t s_prog_clock;
-static int s_gpu_vs;               /* the GPU vertex shaders built */
-static GLuint s_vbo2;              /* raw vertex inputs (render_map_raw) */
 static uint32_t s_draw_layout;     /* step 6.5: the draw's vertex layout (rb_layout) */
-
-static void use_prog(GlProg *p)
-{
-    if (P != p) {
-        rb_use_program(p->id);
-        P = p;
-    }
-}
 
 static const char *VS_FF =
 "#version 330 core\n"
@@ -985,14 +968,14 @@ static double wdepth_near(void)
     return v;
 }
 
-static GLenum wdepth_func(GLenum f)
+static uint32_t wdepth_func(uint32_t f)
 {
     if (!wdepth()) return f;
     switch (f) {
-    case GL_LESS:    return GL_GREATER;
-    case GL_LEQUAL:  return GL_GEQUAL;
-    case GL_GREATER: return GL_LESS;
-    case GL_GEQUAL:  return GL_LEQUAL;
+    case RB_CMP_LESS:    return RB_CMP_GREATER;
+    case RB_CMP_LEQUAL:  return RB_CMP_GEQUAL;
+    case RB_CMP_GREATER: return RB_CMP_LESS;
+    case RB_CMP_GEQUAL:  return RB_CMP_LEQUAL;
     default:         return f;
     }
 }
@@ -1050,14 +1033,14 @@ static int shader_salt(const char **out, int max)
     return n;
 }
 
-static GLuint link_with2(const char *vsrc, const char *fsrc);
+static uint32_t link_with2(const char *vsrc, const char *fsrc);
 static GlProg *zvar(GlProg *p, const RdState *st);
 static int async_on(void);
 static void rcp_note(int kind, int ffkey, int nz, const uint32_t *spec,
                      const uint32_t (*prog)[4], int n);                 /* v241 */
 static void rcp_note_prog(const GlProg *base, int nz, const uint32_t *spec);
 static void spec_purge(GlProg *base);
-static GLuint link_with(const char *vsrc) { return link_with2(vsrc, FS); }
+static uint32_t link_with(const char *vsrc) { return link_with2(vsrc, FS); }
 
 /* v103: FS without the gl_FragDepth write */
 static const char *fs_nz(void)
@@ -1074,7 +1057,7 @@ static const char *fs_nz(void)
     return src;
 }
 
-static GLuint link_with2(const char *vsrc, const char *fsrc) { return rb_program_build(vsrc, fsrc); }
+static uint32_t link_with2(const char *vsrc, const char *fsrc) { return rb_program_build(vsrc, fsrc); }
 
 /* v78: fixed-function variants -- bit 0 lighting, bit 1 texgen -- so a batch
  * that needs neither runs a shader without them. */
@@ -1116,27 +1099,19 @@ static int build_program(void)
         return 0;
     rb_program_slots(s_p_old.id);
     s_p_old.vsrc = VS_OLD;
-    if (!getenv("RECOMP_GL_CPU_VERTEX")) {
-        if (rb_caps()->vs_uniform_comps >= 1536) {
-            s_p_ff.id = link_with(ff_source(3));      /* the general one */
-            if (s_p_ff.id) {
-                rb_program_slots(s_p_ff.id);
-                s_p_ff.vsrc = ff_source(3);
-            }
-        } else {
-            fprintf(stderr, "[GL] only %d vertex uniform components; vertices stay on"
-                    " the CPU\n", rb_caps()->vs_uniform_comps);
-        }
-        s_gpu_vs = s_p_ff.id != 0;
-        if (s_gpu_vs) {
-            int k;
-            RdState z;
-            memset(&z, 0, sizeof z);
-            z.zdirect_off = 1;
-            for (k = 0; k < 3; k++)           /* the other variants, now not mid-game */
-                zvar(ff_prog(k), &z);
-            zvar(&s_p_ff, &z);
-        }
+    s_p_ff.id = link_with(ff_source(3));              /* the general one */
+    if (!s_p_ff.id)
+        return 0;
+    rb_program_slots(s_p_ff.id);
+    s_p_ff.vsrc = ff_source(3);
+    {
+        int k;
+        RdState z;
+        memset(&z, 0, sizeof z);
+        z.zdirect_off = 1;
+        for (k = 0; k < 3; k++)               /* the other variants, now not mid-game */
+            zvar(ff_prog(k), &z);
+        zvar(&s_p_ff, &z);
     }
     {
         RdState z;
@@ -1144,9 +1119,7 @@ static int build_program(void)
         z.zdirect_off = 1;
         zvar(&s_p_old, &z);
     }
-    use_prog(&s_p_old);
-    fprintf(stderr, "[GL] vertex processing on the %s%s\n", s_gpu_vs ? "GPU" : "CPU",
-            s_gpu_vs ? " (RECOMP_GL_CPU_VERTEX=1 for the CPU)" : "");
+    P = &s_p_old;
     return 1;
 }
 
@@ -1373,7 +1346,7 @@ static GlProg *vsh_find(const uint32_t (*prog)[4], int n, int build, int exact)
         static int fails;
         GlProg *p = &s_p_vsh[victim];
         char *src = NULL;
-        GLuint id = 0;
+        uint32_t id = 0;
         unsigned ch, cm;
         uint64_t c0, c1;                       /* v190: how long the driver took */
         int w = vsh_wait_find(h, prog, n, exact);
@@ -1420,7 +1393,7 @@ static GlProg *vsh_find(const uint32_t (*prog)[4], int n, int build, int exact)
             return NULL;
         }
         if (p->id) {
-            if (P == p || (p->nz && P == p->nz)) { rb_use_program(s_p_old.id); P = &s_p_old; }
+            if (P == p || (p->nz && P == p->nz)) P = &s_p_old;
             rb_program_delete(p->id);
             free(p->key);
             if (p->nz && p->nz != p) {
@@ -1677,7 +1650,7 @@ static void spec_purge(GlProg *base)
     for (i = 0; i < SPEC_N; i++)
         if (s_spec[i].live && s_spec[i].base == base) {
             if (s_spec[i].prog) {
-                if (P == s_spec[i].prog) { rb_use_program(s_p_old.id); P = &s_p_old; }
+                if (P == s_spec[i].prog) P = &s_p_old;
                 rb_program_delete(s_spec[i].prog->id);
                 free(s_spec[i].prog);
             }
@@ -1735,7 +1708,7 @@ static GlProg *pick_prog(GlProg *p, const RdState *st)
         char *src;
         GlProg *q;
         if (e->live && e->prog) {
-            if (P == e->prog) { rb_use_program(s_p_old.id); P = &s_p_old; }
+            if (P == e->prog) P = &s_p_old;
             rb_program_delete(e->prog->id);
             free(e->prog);
         }
@@ -1973,7 +1946,7 @@ static int rcp_build2(const Recipe *r, int check_only)
     else if (check_only)
         missing = 1;
     else {
-        GLuint id = link_with2(vsrc, fsrc);
+        uint32_t id = link_with2(vsrc, fsrc);
         if (id) {
             rb_program_delete(id);
             s_rcp_built++;
@@ -2008,7 +1981,7 @@ void render_idle(uint32_t draws)
 
 int render_prepare_vsh(const uint32_t (*prog)[4], int n, int exact)
 {
-    if (s_state != 1 || !s_gpu_vs || n <= 0 || !prog)
+    if (s_state != 1 || n <= 0 || !prog)
         return 0;
     return vsh_find(prog, n, 1, exact) != NULL;
 }
@@ -2122,47 +2095,33 @@ static GlProg *vsh_of(int h, int exact)
 
 int render_prepare_vsh_handle(int h, int exact)
 {
-    if (s_state != 1 || !s_gpu_vs || h <= 0 || h >= RD_VSH_OBJS || !s_vobj[h].w)
+    if (s_state != 1 || h <= 0 || h >= RD_VSH_OBJS || !s_vobj[h].w)
         return 0;
     return vsh_of(h, exact) != NULL;
 }
 
-typedef RdVertex GlVert;
-
-/* Vertex and index data stream through two ring buffers: each batch is
- * written behind the last one, unsynchronised, and the buffer is orphaned
- * (new storage, the old one released once the GPU is done with it) when the
- * ring is full. One glBufferData of the whole batch per draw made the driver
- * copy and synchronise every time. */
+/* Vertices, indices and constants stream through ring buffers the CPU writes straight into: each
+ * batch behind the last one. The ring is cut into segments; leaving one fences it, entering one
+ * waits for its fence -- which the GPU has long passed, a ring holding ~15 frames. A batch too big
+ * for a segment waits for the GPU to finish. */
 #define RD_VB_BYTES (32u << 20)
 #define RD_IB_BYTES (8u << 20)
-static size_t s_ib_off;
-
-/* v117: ...and, where the driver has ARB_buffer_storage, rings the CPU writes
- * straight into: mapped once, persistently and coherently, so a draw costs a
- * memcpy rather than two glBufferSubData calls (each a driver copy and its
- * bookkeeping, ~100-130k a second in play). The ring is cut into segments;
- * leaving one fences it, entering one waits for its fence -- which the GPU
- * has long passed, a ring holding ~15 frames. A batch too big for a segment
- * waits for the GPU to finish. RECOMP_GL_PERSIST=0 goes back to
- * glBufferSubData. */
 #define RD_SEGS 8
 typedef struct {
-    GLuint   buf;
-    uint8_t *map;
+    uint32_t buf;                     /* the backend's buffer (rb_buf_make) */
+    uint8_t *map;                     /* ...its memory */
     size_t   size, off;
     int      seg, seg_lo;             /* segments the current writes span */
-    GLsync   fence[RD_SEGS];
+    void    *fence[RD_SEGS];
     uint64_t lin;                     /* v313v: bytes passed through, wraps counted */
 } GlRing;
-static GlRing s_rv, s_rv2, s_ri;      /* CPU vertices, raw inputs, indices */
+static GlRing s_rv, s_ri;             /* vertices, indices */
 /* Step 6.5: the vertex constants as a constant buffer. Each generation of the 192 (the port's
  * Direct3D starts one at each write) is copied whole into the next slot of a ring and that range
  * bound to slot RB_CB_VSCONST, which every program reads: once per generation for all programs,
  * where each program used to be sent the constants changed since it last ran. */
 #define RD_CB_BYTES (8u << 20)
 static GlRing s_rc;
-static GLuint s_cbo;
 static uint32_t s_rc_gen;      /* the generation the bound range holds, 0 none */
 static uint32_t s_rc_rows[6];  /* ...and which of its rows are written (the rest are stale) */
 static uint64_t s_n_ccopy;     /* ranges written */
@@ -2173,34 +2132,27 @@ static uint64_t s_n_ccopy;     /* ranges written */
  * reused). */
 static uint64_t s_cb_lin[RB_CB_N];
 static int cb_stale(int slot) { return s_rc.lin - s_cb_lin[slot] > s_rc.size / 2; }
-static int s_persist;
 static uint64_t s_n_ring_waits, s_n_ring_big;
 
-static int ring_create(GlRing *r, GLenum target, GLuint buf, size_t size)
+static int ring_create(GlRing *r, int kind, size_t size)
 {
-    const GLbitfield f = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
     memset(r, 0, sizeof *r);
-    r->buf = buf;
     r->size = size;
     r->seg = r->seg_lo = -1;
-    rb_buf_bind(target, buf);
-    if (target == GL_ARRAY_BUFFER)
-        rb_vbuf_bound_set(buf);
-    rb_buf_storage(target, (GLsizeiptr)size, NULL, f);
-    r->map = (uint8_t *)rb_buf_map(target, 0, (GLsizeiptr)size, f);
+    r->map = (uint8_t *)rb_buf_make(kind, size, &r->buf);
     return r->map != NULL;
 }
 
-static void ring_wait(GLsync *f)
+static void ring_wait(void **f)
 {
     if (!*f)
         return;
-    if (rb_fence_wait(*f, GL_SYNC_FLUSH_COMMANDS_BIT, 0) == GL_TIMEOUT_EXPIRED) {
+    if (!rb_fence_wait(*f, 0)) {
         s_n_ring_waits++;
-        rb_fence_wait(*f, GL_SYNC_FLUSH_COMMANDS_BIT, 2000000000ull);
+        rb_fence_wait(*f, 2000000000ull);
     }
-    rb_fence_delete(*f);
-    *f = 0;
+    rb_fence_free(*f);
+    *f = NULL;
 }
 
 /* Room for `bytes` at a multiple of `align`, safe to write: no draw the GPU
@@ -2219,9 +2171,9 @@ static size_t ring_alloc(GlRing *r, size_t bytes, size_t align)
     if (bytes + align > seg) {
         /* Bigger than a segment: everything in flight finishes, and the
          * batch goes at the start. */
-        rb_finish();
+        rb_wait_idle();
         for (i = 0; i < RD_SEGS; i++)
-            if (r->fence[i]) { rb_fence_delete(r->fence[i]); r->fence[i] = 0; }
+            if (r->fence[i]) { rb_fence_free(r->fence[i]); r->fence[i] = NULL; }
         s_n_ring_big++;
         off = 0;
         lo = 0;
@@ -2240,8 +2192,8 @@ static size_t ring_alloc(GlRing *r, size_t bytes, size_t align)
     if (k != r->seg || lo != r->seg_lo) {
         if (r->seg >= 0)
             for (i = r->seg_lo; i <= r->seg; i++) {
-                if (r->fence[i]) rb_fence_delete(r->fence[i]);
-                r->fence[i] = rb_fence(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+                if (r->fence[i]) rb_fence_free(r->fence[i]);
+                r->fence[i] = rb_fence();
             }
         for (i = lo; i <= k; i++)
             ring_wait(&r->fence[i]);
@@ -2299,52 +2251,10 @@ static int init_gl(void)
             fprintf(stderr, "[GL] MSAA %dx (RECOMP_GL_MSAA)\n", s_msaa);
     }
 
-    rb_va_new(1, &s_vao);
-    rb_va_bind(s_vao);
-    {
-        const char *pe = getenv("RECOMP_GL_PERSIST");
-        s_persist = rb_caps()->persistent_buffers && !(pe && pe[0] == '0');
-    }
-    rb_buf_new(1, &s_vbo);
-    rb_buf_new(1, &s_ebo);
-    if (s_persist) {
-        /* the element buffer is part of the VAO: bound with it current */
-        if (!ring_create(&s_rv, GL_ARRAY_BUFFER, s_vbo, RD_VB_BYTES)
-                || !ring_create(&s_ri, GL_ELEMENT_ARRAY_BUFFER, s_ebo, RD_IB_BYTES)) {
-            /* storage is immutable now: start over with fresh buffers */
-            rb_buf_delete(1, &s_vbo); rb_vbuf_lost();
-            rb_buf_delete(1, &s_ebo);
-            rb_buf_new(1, &s_vbo);
-            rb_buf_new(1, &s_ebo);
-            s_persist = 0;
-            rb_errors_drain();
-        }
-    }
-    if (!s_persist) {
-        rb_bind_vbuf(s_vbo);
-        rb_buf_data(GL_ARRAY_BUFFER, RD_VB_BYTES, NULL, GL_STREAM_DRAW);
-        rb_buf_bind(GL_ELEMENT_ARRAY_BUFFER, s_ebo);   /* part of the VAO */
-        rb_buf_data(GL_ELEMENT_ARRAY_BUFFER, RD_IB_BYTES, NULL, GL_STREAM_DRAW);
-    }
-    rb_bind_vbuf(s_vbo);
-    fprintf(stderr, "[GL] vertex and index data: %s\n", s_persist
-            ? "persistent mapped rings (RECOMP_GL_PERSIST=0 for glBufferSubData)"
-            : "glBufferSubData");
-    {
-        const GLsizei S = (GLsizei)sizeof(GlVert);
-        rb_attr_on(0);
-        rb_attr_pointer(0, 4, GL_FLOAT, GL_FALSE, S, (void *)offsetof(GlVert, pos));
-        rb_attr_on(1);
-        rb_attr_pointer(1, 4, GL_FLOAT, GL_FALSE, S, (void *)offsetof(GlVert, d0));
-        rb_attr_on(2);
-        rb_attr_pointer(2, 4, GL_FLOAT, GL_FALSE, S, (void *)offsetof(GlVert, d1));
-        for (i = 0; i < 4; i++) {
-            rb_attr_on(3 + i);
-            rb_attr_pointer(3 + i, 4, GL_FLOAT, GL_FALSE, S,
-                                  (void *)(offsetof(GlVert, t) + (size_t)i * 16));
-        }
-        rb_attr_on(7);
-        rb_attr_pointer(7, 1, GL_FLOAT, GL_FALSE, S, (void *)offsetof(GlVert, fog));
+    if (!ring_create(&s_rv, RB_BUF_VERTEX, RD_VB_BYTES) || !ring_create(&s_ri, RB_BUF_INDEX, RD_IB_BYTES)
+            || !ring_create(&s_rc, RB_BUF_CONST, RD_CB_BYTES)) {
+        fprintf(stderr, "[GL] no memory for the vertices, indices and constants\n");
+        return 0;
     }
 
     /* Stand-ins for a stage whose texture is unusable: the software sampler
@@ -2367,39 +2277,7 @@ static int init_gl(void)
         s_white_samp = rb_sampler(&sd);
     }
 
-    /* v77: the vertex ring of the GPU vertex path (its layouts are the backend's, step 6.5) */
-    if (s_gpu_vs) {
-        rb_buf_new(1, &s_vbo2);
-        if (!s_persist || !ring_create(&s_rv2, GL_ARRAY_BUFFER, s_vbo2, RD_VB_BYTES)) {
-            if (s_persist) {
-                /* the other two rings stay; this one goes through SubData */
-                rb_buf_delete(1, &s_vbo2); rb_vbuf_lost();
-                rb_buf_new(1, &s_vbo2);
-                rb_errors_drain();
-            }
-            rb_bind_vbuf(s_vbo2);
-            rb_buf_data(GL_ARRAY_BUFFER, RD_VB_BYTES, NULL, GL_STREAM_DRAW);
-        }
-        rb_bind_vbuf(s_vbo2);
-        /* step 6.5: the vertex constants' ring (mapped where the vertex rings are; else each
-           generation written into it with glBufferSubData) */
-        rb_buf_new(1, &s_cbo);
-        if (!s_persist || !ring_create(&s_rc, GL_UNIFORM_BUFFER, s_cbo, RD_CB_BYTES)) {
-            memset(&s_rc, 0, sizeof s_rc);
-            s_rc.size = RD_CB_BYTES;
-            s_rc.seg = s_rc.seg_lo = -1;
-            s_rc.buf = s_cbo;
-            rb_buf_bind(GL_UNIFORM_BUFFER, s_cbo);
-            rb_buf_data(GL_UNIFORM_BUFFER, RD_CB_BYTES, NULL, GL_STREAM_DRAW);
-            rb_errors_drain();
-        }
-        /* What an input with no array reads: (0,0,0,1), as fetch_attr gives. */
-        for (i = 0; i < 16; i++)
-            rb_attr_const4f((GLuint)i, 0.0f, 0.0f, 0.0f, 1.0f);
-    }
     rb_init_state(old_clip() && !no_zcull() ? 3 : 0);   /* v103: the depth-range cull */
-    use_prog(&s_p_old);
-    rb_va_bind(s_vao);
     {
         /* v172: from here on the GL calls are made on the GL thread
          * (not with the opt-in DXGI presentation, which stays as it was) */
@@ -4445,7 +4323,6 @@ void render_end_frame(void)
         watch_verify_one();
         fx_frame();
     }
-    rb_vbuf_lost();   /* v169: bound again once a frame, whatever else ran */
     rb_frame_end();            /* v172: at most RECOMP_GL_THREAD_LAG frames queued */
     if (++s_frame == 0)
         s_frame = 1;
@@ -4498,7 +4375,7 @@ static int s_vsd_sent_ok, s_psd_sent_ok;
 static void apply_state(const RdState *st, const GlSurf *s)
 {
     int i;
-    GLint isc[4], tv[4];
+    int isc[4], tv[4];
     float tsc[4][2];
 
     /* The pipeline: the draw's program (P, picked by render_draw_raw) with the
@@ -4513,11 +4390,11 @@ static void apply_state(const RdState *st, const GlSurf *s)
         f.prog = P ? P->id : 0;
         f.layout = s_draw_layout;
         f.depth_test = st->depth_test != 0;
-        f.depth_func = st->depth_test ? wdepth_func(st->depth_func ? st->depth_func : GL_LESS) : 0;
+        f.depth_func = st->depth_test ? wdepth_func(st->depth_func ? st->depth_func : RB_CMP_LESS) : 0;
         f.depth_mask = st->depth_mask != 0;
         f.stencil_test = st->stencil_test != 0;
         if (st->stencil_test) {
-            f.stencil_func = st->stencil_func ? st->stencil_func : GL_ALWAYS;
+            f.stencil_func = st->stencil_func ? st->stencil_func : RB_CMP_ALWAYS;
             y.stencil_ref = st->stencil_ref & 0xFF;
             f.stencil_mask = st->stencil_mask & 0xFF;
             /* 0 is GL_ZERO for the ops, a real op, so they pass as they are. */
@@ -4530,7 +4407,7 @@ static void apply_state(const RdState *st, const GlSurf *s)
         if (st->blend_enable) {
             f.blend_src = st->blend_sfactor;
             f.blend_dst = st->blend_dfactor;
-            f.blend_eq = st->blend_equation ? st->blend_equation : GL_FUNC_ADD;
+            f.blend_eq = st->blend_equation ? st->blend_equation : RB_BLEND_ADD;
             unpack(st->blend_color, y.blend_color);
         }
         f.cmask = (uint8_t)(((st->color_mask & 0x00010000u) ? 1 : 0) | ((st->color_mask & 0x00000100u) ? 2 : 0)
@@ -4556,8 +4433,8 @@ static void apply_state(const RdState *st, const GlSurf *s)
         }
         f.cull = st->cull_enable != 0;
         if (st->cull_enable) {
-            f.cull_face = st->cull_face ? st->cull_face : GL_BACK;
-            f.front_face = st->front_face ? st->front_face : GL_CCW;
+            f.cull_face = st->cull_face ? st->cull_face : RB_CULL_BACK;
+            f.front_face = st->front_face ? st->front_face : RB_FRONT_CCW;
         }
         /* step 6.5: the program and this state as one pipeline (made at its first use) */
         rb_bind_pipeline(rb_pipeline(&f), &y);
@@ -4644,7 +4521,7 @@ static void apply_state(const RdState *st, const GlSurf *s)
         s_psd.tscale[i][0] = tsc[i][0];
         s_psd.tscale[i][1] = tsc[i][1];
     }
-    if (s_cbo && (!s_psd_sent_ok || cb_stale(RB_CB_PSDRAW) || memcmp(&s_psd, &s_psd_sent, sizeof s_psd))) {
+    if (!s_psd_sent_ok || cb_stale(RB_CB_PSDRAW) || memcmp(&s_psd, &s_psd_sent, sizeof s_psd)) {
         cb_push(RB_CB_PSDRAW, &s_psd, sizeof s_psd);
         memcpy(&s_psd_sent, &s_psd, sizeof s_psd);
         s_psd_sent_ok = 1;
@@ -4656,7 +4533,7 @@ static void apply_state(const RdState *st, const GlSurf *s)
  * clipping, alpha -- tells itself apart from one that is never issued. */
 #define RD_TQ 4096
 static int s_tq_on, s_tq_cur, s_tq_n;
-static GLuint s_tq_ids[RD_TQ];
+static uint32_t s_tq_ids[RD_TQ];
 static int s_tq_draw[RD_TQ];
 
 /* v122: RECOMP_GL_EFFECTLOG=1: every frame, each additive draw (blend
@@ -4664,7 +4541,7 @@ static int s_tq_draw[RD_TQ];
  * it wrote, read back a frame later. One [FX] line per frame that has any. */
 #define RD_FXQ 64
 static int s_fx_on = -1, s_fx_n[2], s_fx_cur;
-static GLuint s_fx_q[2][RD_FXQ];
+static uint32_t s_fx_q[2][RD_FXQ];
 static uint32_t s_fx_tex[2][RD_FXQ], s_fx_tris[2][RD_FXQ];
 static uint64_t s_fx_ms[2];
 
@@ -4678,7 +4555,7 @@ static int fx_begin(const RdState *st, uint32_t tris)
             rb_query_new(RD_FXQ, s_fx_q[1]);
         }
     }
-    if (!s_fx_on || !st->blend_enable || st->blend_dfactor != GL_ONE || s_tq_on)
+    if (!s_fx_on || !st->blend_enable || st->blend_dfactor != RB_BLEND_ONE || s_tq_on)
         return 0;
     b = s_fx_cur;
     i = s_fx_n[b];
@@ -4708,10 +4585,10 @@ static void fx_frame(void)
     if (s_fx_n[prev]) {
         fprintf(stderr, "[FX] t=%llu ms:", (unsigned long long)s_fx_ms[prev]);
         for (i = 0; i < s_fx_n[prev]; i++) {
-            GLuint v = 0;
+            uint32_t v = 0;
             rb_query_result(s_fx_q[prev][i], &v);
             fprintf(stderr, " %08X %u tris %u px%s", s_fx_tex[prev][i], s_fx_tris[prev][i],
-                    v / (GLuint)(s_scale * s_scale), i + 1 < s_fx_n[prev] ? " |" : "");
+                    v / (uint32_t)(s_scale * s_scale), i + 1 < s_fx_n[prev] ? " |" : "");
         }
         fputc('\n', stderr);
     }
@@ -4746,20 +4623,10 @@ static void tq_end(int began)
 static void see_before(const RdState *st);
 /* ── v77: vertices processed on the GPU ──────────────────────────────── */
 
-int render_gpu_vs_ok(void)
-{
-    return s_state == 1 && s_gpu_vs;
-}
-
-static float   *s_rbuf;          /* staged raw inputs */
-static uint32_t s_raw_n, s_raw_k;
-static int      s_raw_direct;    /* v144: this batch was written into s_rv2 */
-static size_t   s_raw_off;
-static size_t   s_vb2_off;
+static uint32_t s_raw_k;
 static int      s_raw_mapped;
-/* v147: the batch went into the ring as the title stored it */
-static int      s_raw_nat;
-static GLint    s_nat_base;           /* base vertex (one stream), else 0 */
+/* v147: the batch, in the ring as the title stored it */
+static int    s_nat_base;           /* base vertex (one stream), else 0 */
 static uint32_t s_nat_ns;
 static RdNatAttr s_nat_a[16];
 static float    s_nat_cval[16][4];    /* v149: values of the constant inputs */
@@ -4773,7 +4640,7 @@ int render_map_native(uint32_t k, const RdNatAttr *a, const float (*cval)[4],
 {
     size_t total = 0, off, at[16];
     uint32_t i;
-    if (s_state != 1 || !s_gpu_vs || !s_rv2.map || !k || k > 16 || !ns || ns > 16)
+    if (s_state != 1 || !k || k > 16 || !ns || ns > 16)
         return 0;
     for (i = 0; i < ns; i++)
         total += ((size_t)len[i] + 15) & ~(size_t)15;
@@ -4783,19 +4650,21 @@ int render_map_native(uint32_t k, const RdNatAttr *a, const float (*cval)[4],
      * A single stream sits at a multiple of its stride, so the base vertex
      * reaches it and the attribute pointers stay as they were. */
     if (ns == 1) {
-        off = ring_alloc(&s_rv2, len[0], stride[0]);
+        off = ring_alloc(&s_rv, len[0], stride[0]);
         at[0] = off;
-        s_nat_base = (GLint)(off / stride[0]);
+        s_nat_base = (int)(off / stride[0]);
     } else {
-        off = ring_alloc(&s_rv2, total, 16);
+        off = ring_alloc(&s_rv, total, 16);
         for (i = 0; i < ns; i++) {
             at[i] = off;
             off += ((size_t)len[i] + 15) & ~(size_t)15;
         }
         s_nat_base = 0;
     }
-    for (i = 0; i < ns; i++)
-        memcpy(s_rv2.map + at[i], src[i], len[i]);
+    for (i = 0; i < ns; i++) {
+        memcpy(s_rv.map + at[i], src[i], len[i]);
+        rb_buf_written(s_rv.buf, (intptr_t)at[i], (intptr_t)len[i]);
+    }
     for (i = 0; i < ns; i++) {
         s_nat_at[i] = at[i];
         s_nat_sstr[i] = stride[i];
@@ -4807,9 +4676,7 @@ int render_map_native(uint32_t k, const RdNatAttr *a, const float (*cval)[4],
     }
     s_nat_ns = ns;
     s_raw_k = k;
-    s_raw_n = 0;
     s_raw_mapped = 1;
-    s_raw_nat = 1;
     return 1;
 }
 
@@ -4821,7 +4688,7 @@ int render_gl_stats(char *b, size_t n, uint64_t draws)
 {
     if (s_state != 1)
         return 0;
-    return rb_call_stats(b, n, draws, 0);
+    return rb_call_stats(b, n, draws);
 }
 
 /* Step 6.5: a constant buffer's data for the draws that follow: into the next slot of the
@@ -4830,13 +4697,9 @@ static void cb_push(int slot, const void *data, size_t bytes)
 {
     size_t off = ring_alloc(&s_rc, bytes, (size_t)rb_caps()->cbuf_align);
     s_cb_lin[slot] = s_rc.lin;
-    if (s_rc.map)
-        memcpy(s_rc.map + off, data, bytes);
-    else {
-        rb_buf_bind(GL_UNIFORM_BUFFER, s_cbo);
-        rb_buf_sub(GL_UNIFORM_BUFFER, (intptr_t)off, (intptr_t)bytes, data);
-    }
-    rb_cbuf_bind(slot, s_cbo, (intptr_t)off, (intptr_t)bytes);
+    memcpy(s_rc.map + off, data, bytes);
+    rb_buf_written(s_rc.buf, (intptr_t)off, (intptr_t)bytes);
+    rb_cbuf_bind(slot, s_rc.buf, (intptr_t)off, (intptr_t)bytes);
 }
 
 /* Fixed function's two constant buffers, std140 as VS_FF's blocks: the transforms (each object's)
@@ -4859,8 +4722,6 @@ static void ff_buffers(const struct RdFF *f)
 {
     const size_t split = offsetof(struct RdFF, scene_ambient);
     int i;
-    if (!s_cbo)
-        return;
     if (s_ff_have && cb_stale(RB_CB_FFXFORM))
         s_ff_have = 0;                        /* both made again */
     else if (s_ff_have == 2 && cb_stale(RB_CB_FFLIGHT))
@@ -4925,7 +4786,7 @@ static void upload_vs(const RdVsState *vs)
      * range only when the program reads rows the bound one lacks, those added.
      * A held see-through half drawn later (s_see_replay) brings its own copy,
      * and leaves the next draw to make its own range. */
-    if (vs->consts && s_cbo) {
+    if (vs->consts) {
         static const uint32_t ff_rows[6] = { 0, 1u << (59 - 32), 0, 0, 0, 0 };   /* VS_FF: c[59] */
         static const uint32_t all_rows[6] = { ~0u, ~0u, ~0u, ~0u, ~0u, ~0u };
         const uint32_t *need = vs->mode == RD_VS_FF ? ff_rows
@@ -4942,21 +4803,16 @@ static void upload_vs(const RdVsState *vs)
             size_t off = ring_alloc(&s_rc, bytes, (size_t)rb_caps()->cbuf_align);
             int r = 0;
             s_cb_lin[RB_CB_VSCONST] = s_rc.lin;
-            if (!s_rc.map)
-                rb_buf_bind(GL_UNIFORM_BUFFER, s_cbo);
             while (r < VSH_CONSTANTS) {           /* each run of rows, one copy */
                 int e;
                 if (!(rows[r >> 5] >> (r & 31) & 1u)) { r++; continue; }
                 for (e = r + 1; e < VSH_CONSTANTS && (rows[e >> 5] >> (e & 31) & 1u); e++) ;
-                if (s_rc.map)
-                    memcpy(s_rc.map + off + (size_t)r * 16, vs->consts + (size_t)r * 4, (size_t)(e - r) * 16);
-                else
-                    rb_buf_sub(GL_UNIFORM_BUFFER, (intptr_t)(off + (size_t)r * 16), (intptr_t)(e - r) * 16,
-                               vs->consts + (size_t)r * 4);
+                memcpy(s_rc.map + off + (size_t)r * 16, vs->consts + (size_t)r * 4, (size_t)(e - r) * 16);
                 s_n_cvec += (uint64_t)(e - r);
                 r = e;
             }
-            rb_cbuf_bind(RB_CB_VSCONST, s_cbo, (intptr_t)off, (intptr_t)bytes);
+            rb_buf_written(s_rc.buf, (intptr_t)off, (intptr_t)bytes);
+            rb_cbuf_bind(RB_CB_VSCONST, s_rc.buf, (intptr_t)off, (intptr_t)bytes);
             memcpy(s_rc_rows, rows, sizeof rows);
             s_rc_gen = s_see_replay ? 0 : vs->const_gen;
             s_n_ccopy++;
@@ -4970,7 +4826,7 @@ static void upload_vs(const RdVsState *vs)
     s_vsd.fog_mode = vs->fog_mode;
     s_vsd.fogp[0] = vs->fog_param[0];
     s_vsd.fogp[1] = vs->fog_param[1];
-    if (s_cbo && (!s_vsd_sent_ok || cb_stale(RB_CB_VSDRAW) || memcmp(&s_vsd, &s_vsd_sent, sizeof s_vsd))) {
+    if (!s_vsd_sent_ok || cb_stale(RB_CB_VSDRAW) || memcmp(&s_vsd, &s_vsd_sent, sizeof s_vsd)) {
         cb_push(RB_CB_VSDRAW, &s_vsd, sizeof s_vsd);
         memcpy(&s_vsd_sent, &s_vsd, sizeof s_vsd);
         s_vsd_sent_ok = 1;
@@ -5344,21 +5200,17 @@ static int see_xray(const RdState *st)
  * window), before a draw without the depth test or in screen space (the
  * HUD, 2D overlays: they stay over the glass), before the ring could come
  * round to the held vertices, and at the end of the frame. Held only when
- * the vertices are in the persistent ring; otherwise drawn in place as in
- * v313u. RECOMP_SEETHRU_TINT=0 for v313u's way. */
+ * there is room for them; otherwise drawn in place as in v313u. RECOMP_SEETHRU_TINT=0 for v313u's way. */
 #define SEEH_MAX 512
 typedef struct {
     RdState   st;
     RdVsState vs;
-    uint8_t     slots[16];
     uint32_t    k, n_idx, idx_at;
-    int         nat;
-    size_t      off;                   /* not native: the vertices' place in the ring */
     RdNatAttr a[16];
     size_t      at[16];
     uint32_t    sstr[16], ns;
     float       cval[16][4];
-    GLint       base;
+    int       base;
     long        consts, prog;          /* in s_seeh_ar, or -1 */
     uint32_t    q;                     /* v313w: its sample count, or 0 */
 } SeeHeld;
@@ -5408,12 +5260,12 @@ static long seeh_put(const void *src, size_t n)
 
 /* The see-through half of the draw being made, held back; 0 = not held
  * (draw it in place). base: its base vertex, as worked out for the draw. */
-static int see_hold(const RdState *st, const RdVsState *vs, const uint8_t *slots,
-                    uint32_t k, const uint32_t *idx, uint32_t n_idx, GLint base, int nat)
+static int see_hold(const RdState *st, const RdVsState *vs, const uint32_t *idx,
+                    uint32_t n_idx, int32_t base)
 {
     SeeHeld *h;
     long c = -1, pg = -1;
-    if (s_see_replay || !see_tint_on() || !s_persist || !s_rv2.map)
+    if (s_see_replay || !see_tint_on())
         return 0;
     if (s_seeh_n && (st->surf_va != s_seeh_surf || st->zeta_key != s_seeh_zeta))
         see_flush(3);
@@ -5444,7 +5296,7 @@ static int see_hold(const RdState *st, const RdVsState *vs, const uint8_t *slots
     if (!s_seeh_n) {
         s_seeh_surf = st->surf_va;
         s_seeh_zeta = st->zeta_key;
-        s_seeh_lin0 = s_rv2.lin - s_rv2.size / RD_SEGS;   /* the held draw's own vertices, before */
+        s_seeh_lin0 = s_rv.lin - s_rv.size / RD_SEGS;   /* the held draw's own vertices, before */
     }
     h = &s_seeh[s_seeh_n++];
     h->st = *st;
@@ -5454,18 +5306,13 @@ static int see_hold(const RdState *st, const RdVsState *vs, const uint8_t *slots
     h->consts = c;
     h->prog = pg;
     h->q = s_see_q;
-    memcpy(h->slots, slots, k);
-    h->k = k;
-    h->nat = nat;
+    h->k = s_raw_k;
     h->base = base;
-    h->off = nat ? 0 : (size_t)base * (size_t)k * 16;
-    if (nat) {
-        memcpy(h->a, s_nat_a, sizeof h->a);
-        memcpy(h->at, s_nat_at, sizeof h->at);
-        memcpy(h->sstr, s_nat_sstr, sizeof h->sstr);
-        memcpy(h->cval, s_nat_cval, sizeof h->cval);
-        h->ns = s_nat_ns;
-    }
+    memcpy(h->a, s_nat_a, sizeof h->a);
+    memcpy(h->at, s_nat_at, sizeof h->at);
+    memcpy(h->sstr, s_nat_sstr, sizeof h->sstr);
+    memcpy(h->cval, s_nat_cval, sizeof h->cval);
+    h->ns = s_nat_ns;
     memcpy(s_seeh_idx + s_seeh_idx_n, idx, (size_t)n_idx * 4);
     h->idx_at = s_seeh_idx_n;
     h->n_idx = n_idx;
@@ -5479,10 +5326,9 @@ static int see_hold(const RdState *st, const RdVsState *vs, const uint8_t *slots
 static void see_flush(int why)
 {
     /* the globals of a draw possibly being mapped, kept */
-    int k_mapped = s_raw_mapped, k_nat = s_raw_nat, k_direct = s_raw_direct;
-    uint32_t k_n = s_raw_n, k_k = s_raw_k, k_ns = s_nat_ns, i;
-    size_t k_off = s_raw_off;
-    GLint k_base = s_nat_base;
+    int k_mapped = s_raw_mapped;
+    uint32_t k_k = s_raw_k, k_ns = s_nat_ns, i;
+    int k_base = s_nat_base;
     RdNatAttr k_a[16];
     size_t k_at[16];
     uint32_t k_sstr[16];
@@ -5501,28 +5347,19 @@ static void see_flush(int why)
                 h->vs.prog = (const uint32_t (*)[4])(s_seeh_ar + h->prog);
             s_raw_k = h->k;
             s_raw_mapped = 1;
-            if (h->nat) {
-                memcpy(s_nat_a, h->a, sizeof h->a); memcpy(s_nat_at, h->at, sizeof h->at);
-                memcpy(s_nat_sstr, h->sstr, sizeof h->sstr); memcpy(s_nat_cval, h->cval, sizeof h->cval);
-                s_nat_ns = h->ns;
-                s_nat_base = h->base;
-                s_raw_nat = 1;
-                s_raw_direct = 0;
-            } else {
-                s_raw_nat = 0;
-                s_raw_direct = 1;
-                s_raw_off = h->off;
-            }
+            memcpy(s_nat_a, h->a, sizeof h->a); memcpy(s_nat_at, h->at, sizeof h->at);
+            memcpy(s_nat_sstr, h->sstr, sizeof h->sstr); memcpy(s_nat_cval, h->cval, sizeof h->cval);
+            s_nat_ns = h->ns;
+            s_nat_base = h->base;
             if (h->q) rb_query_begin(h->q);
-            render_draw_raw(&h->st, &h->vs, h->slots, h->k, s_seeh_idx + h->idx_at, h->n_idx);
+            render_draw_raw(&h->st, &h->vs, s_seeh_idx + h->idx_at, h->n_idx);
             if (h->q) rb_query_end();
         }
         s_see_replay = 0;
         memcpy(s_nat_a, k_a, sizeof k_a); memcpy(s_nat_at, k_at, sizeof k_at);
         memcpy(s_nat_sstr, k_sstr, sizeof k_sstr); memcpy(s_nat_cval, k_cval, sizeof k_cval);
         s_nat_ns = k_ns; s_nat_base = k_base;
-        s_raw_mapped = k_mapped; s_raw_nat = k_nat; s_raw_direct = k_direct;
-        s_raw_n = k_n; s_raw_k = k_k; s_raw_off = k_off;
+        s_raw_mapped = k_mapped; s_raw_k = k_k;
     }
     if (why >= 0 && why < 4) s_seeh_c_flush_x[why]++;
     s_seeh_n = 0;
@@ -5542,7 +5379,7 @@ static void see_flush_for(uint32_t va)
 static void see_ring_guard(const GlRing *r, size_t bytes)
 {
     size_t seg;
-    if (r != &s_rv2 || !s_seeh_n || s_see_replay)
+    if (r != &s_rv || !s_seeh_n || s_see_replay)
         return;
     seg = r->size / RD_SEGS;
     if (bytes + 64 > seg || r->lin + bytes + 2 * seg - s_seeh_lin0 > r->size)
@@ -5576,33 +5413,31 @@ static void see_before(const RdState *st)
 }
 
 /* After the solid half's draw: the see-through half, the same draw again. */
-static void see_second(const RdState *st, const GlSurf *s, GLsizei n, const void *at, GLint base)
+static void see_second(const RdState *st, const GlSurf *s, uint32_t n, uint32_t first, int32_t base)
 {
     RdState b = *st;
     b.depth_mask = 0;
     b.alpha_func = (st->alpha_func & ~0x1000u) | 0x2000u;
     apply_state(&b, s);
     if (s_see_q) rb_query_begin(s_see_q);     /* v313w */
-    rb_draw_elements(GL_TRIANGLES, n, GL_UNSIGNED_INT, at, base);
+    rb_draw(n, first, base);
     if (s_see_q) rb_query_end();
 }
 
 void render_draw_raw(const RdState *st, const RdVsState *vs,
-                      const uint8_t *slots, uint32_t k,
                       const uint32_t *idx, uint32_t n_idx)
 {
     GlSurf *s;
-    size_t ib = (size_t)n_idx * 4, stride = (size_t)k * 16, bytes;
-    GLint base;
+    size_t ib = (size_t)n_idx * 4;
+    const uint32_t k = s_raw_k;
     uint32_t i;
     uint64_t t0 = TM_NOW();
     RdState solid;
-    int see, see_nat;
+    int see;
 
     if (s_state != 1 || !s_raw_mapped)
         return;
     see_before(st);                           /* v313v */
-    see_nat = s_raw_nat;
     if (!s_see_replay) {
         see_drawn(st);
         see_learn(st, n_idx);                 /* v312y */
@@ -5618,7 +5453,7 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
         st = &solid;
     }
     s_raw_mapped = 0;
-    if (n_idx < 3 || ib > RD_IB_BYTES || k != s_raw_k)
+    if (n_idx < 3 || ib > RD_IB_BYTES)
         return;
     TD_MARK(-1);
     {
@@ -5647,108 +5482,53 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
         RbLayoutDesc ld;
         memset(&ld, 0, sizeof ld);
         ld.nattr = k;
-        if (s_raw_nat) {
-            for (i = 0; i < k; i++) {
-                const RdNatAttr *na = &s_nat_a[i];
-                RbVertexAttr *a = &ld.a[i];
-                a->loc = na->loc;
-                a->size = na->size;
-                if (na->type == RD_NAT_CONST) {
-                    a->type = RB_VT_CONST;
-                    continue;
-                }
-                a->type = na->type == 0 ? RB_VT_BGRA8 : na->type == 2 ? RB_VT_FLOAT
-                        : na->type == 4 ? RB_VT_UNORM8 : RB_VT_SHORT;
-                a->stream = na->stream;
-                a->offset = na->rel;
+        for (i = 0; i < k; i++) {
+            const RdNatAttr *na = &s_nat_a[i];
+            RbVertexAttr *a = &ld.a[i];
+            a->loc = na->loc;
+            a->size = na->size;
+            if (na->type == RD_NAT_CONST) {
+                a->type = RB_VT_CONST;
+                continue;
             }
-            ld.nstream = s_nat_ns;
-            for (i = 0; i < s_nat_ns; i++)
-                ld.stride[i] = s_nat_sstr[i];
-        } else {
-            for (i = 0; i < k; i++) {
-                ld.a[i].loc = slots[i];
-                ld.a[i].type = RB_VT_FLOAT;
-                ld.a[i].size = 4;
-                ld.a[i].offset = i * 16;
-            }
-            ld.nstream = 1;
-            ld.stride[0] = (uint32_t)stride;
+            a->type = na->type == 0 ? RB_VT_BGRA8 : na->type == 2 ? RB_VT_FLOAT
+                    : na->type == 4 ? RB_VT_UNORM8 : RB_VT_SHORT;
+            a->stream = na->stream;
+            a->offset = na->rel;
         }
+        ld.nstream = s_nat_ns;
+        for (i = 0; i < s_nat_ns; i++)
+            ld.stride[i] = s_nat_sstr[i];
         s_draw_layout = rb_layout(&ld);
+        if (!s_draw_layout)
+            return;
     }
     apply_state(st, s);
     TD_MARK(2);
-    /* Vertices: behind the last batch, at a multiple of this stride so the
-     * base vertex lands on them. */
-    bytes = (size_t)s_raw_n * stride;
-    rb_bind_vbuf(s_vbo2);
-    if (s_raw_nat) {
-        base = s_nat_base;
-    } else if (s_raw_direct) {
-        base = (GLint)(s_raw_off / stride);
-    } else if (s_rv2.map) {
-        size_t off = ring_alloc(&s_rv2, bytes, stride);
-        memcpy(s_rv2.map + off, s_rbuf, bytes);
-        base = (GLint)(off / stride);
-    } else {
-    s_vb2_off = (s_vb2_off + stride - 1) / stride * stride;
-    if (s_vb2_off + bytes > RD_VB_BYTES) {
-        rb_buf_data(GL_ARRAY_BUFFER, RD_VB_BYTES, NULL, GL_STREAM_DRAW);
-        s_vb2_off = 0;
-    }
-    rb_buf_sub(GL_ARRAY_BUFFER, (GLintptr)s_vb2_off, (GLsizeiptr)bytes, s_rbuf);
-    base = (GLint)(s_vb2_off / stride);
-    s_vb2_off += bytes;
-    }
     /* step 6.5: the streams for the draw's layout (described before apply_state, which binds it
-     * into the pipeline): the stored-format streams where render_map_native put them (one stream
-     * at 0, the base vertex reaching it), or the floats at the base vertex */
+     * into the pipeline), where render_map_native put them: one stream at 0, the base vertex
+     * reaching it */
     {
         intptr_t offs[16];
-        uint32_t q;
-        offs[0] = 0;
-        if (s_raw_nat)
-            for (q = 0; q < s_nat_ns; q++)
-                offs[q] = s_nat_ns == 1 ? 0 : (intptr_t)s_nat_at[q];
-        if (!s_draw_layout) {
-            s_raw_nat = 0;
-            return;
-        }
-        rb_bind_vertex(s_draw_layout, s_vbo2, offs, s_ebo, s_raw_nat ? (const float (*)[4])s_nat_cval : NULL);
-        s_raw_nat = 0;
+        for (i = 0; i < s_nat_ns; i++)
+            offs[i] = s_nat_ns == 1 ? 0 : (intptr_t)s_nat_at[i];
+        rb_bind_vertex(s_draw_layout, s_rv.buf, offs, s_ri.buf, (const float (*)[4])s_nat_cval);
     }
     TD_MARK(3);
     upload_vs(vs);
     TD_MARK(4);
-    if (s_persist) {
+    {
         size_t ioff = ring_alloc(&s_ri, ib, 4);
+        const uint32_t first = (uint32_t)(ioff / 4);
         int tq = tq_begin(), fx = fx_begin(st, n_idx / 3);
         memcpy(s_ri.map + ioff, idx, ib);
+        rb_buf_written(s_ri.buf, (intptr_t)ioff, (intptr_t)ib);
         if (see && s_see_q2) rb_query_begin(s_see_q2);    /* v314a */
-        rb_draw_elements(GL_TRIANGLES, (GLsizei)n_idx, GL_UNSIGNED_INT,
-                                 (void *)(uintptr_t)ioff, base);
+        rb_draw(n_idx, first, s_nat_base);
         if (see && s_see_q2) rb_query_end();
-        if (see && !see_hold(&solid, vs, slots, k, idx, n_idx, base, see_nat))
-            see_second(st, s, (GLsizei)n_idx, (void *)(uintptr_t)ioff, base);
+        if (see && !see_hold(&solid, vs, idx, n_idx, s_nat_base))
+            see_second(st, s, n_idx, first, s_nat_base);
         tq_end(tq); fx_end(fx);
-    } else {
-    if (s_ib_off + ib > RD_IB_BYTES) {
-        rb_buf_data(GL_ELEMENT_ARRAY_BUFFER, RD_IB_BYTES, NULL, GL_STREAM_DRAW);
-        s_ib_off = 0;
-    }
-    rb_buf_sub(GL_ELEMENT_ARRAY_BUFFER, (GLintptr)s_ib_off, (GLsizeiptr)ib, idx);
-    {
-        int tq = tq_begin(), fx = fx_begin(st, n_idx / 3);
-        if (see && s_see_q2) rb_query_begin(s_see_q2);    /* v314a */
-        rb_draw_elements(GL_TRIANGLES, (GLsizei)n_idx, GL_UNSIGNED_INT,
-                                 (void *)(uintptr_t)s_ib_off, base);
-        if (see && s_see_q2) rb_query_end();
-        if (see && !see_hold(&solid, vs, slots, k, idx, n_idx, base, see_nat))
-            see_second(st, s, (GLsizei)n_idx, (void *)(uintptr_t)s_ib_off, base);
-        tq_end(tq); fx_end(fx);
-    }
-    s_ib_off += ib;
     }
     TD_MARK(5);
     s->dirty = 1;
@@ -5757,16 +5537,6 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
     rb_gpu_frame_mark();
     s_tm[0] += TM_NOW() - t0;
     s_n_tris += n_idx / 3;
-    {
-        static int checks;
-        if (checks < 8) {
-            uint32_t e = rb_error();
-            checks++;
-            if (e != GL_NO_ERROR)
-                fprintf(stderr, "[GL] error 0x%X after GPU-vertex draw %llu\n", e,
-                        (unsigned long long)s_n_draws);
-        }
-    }
 }
 
 static int s_clr_rect[4] = {0, 0x7FFF, 0, 0x7FFF};

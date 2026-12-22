@@ -6,6 +6,12 @@
 #define rb_bind_vertex RB_BACKEND_PREFIX(bind_vertex)
 #define rb_pipeline RB_BACKEND_PREFIX(pipeline)
 #define rb_bind_pipeline RB_BACKEND_PREFIX(bind_pipeline)
+#define rb_buf_make RB_BACKEND_PREFIX(buf_make)
+#define rb_buf_written RB_BACKEND_PREFIX(buf_written)
+#define rb_fence RB_BACKEND_PREFIX(fence)
+#define rb_fence_wait RB_BACKEND_PREFIX(fence_wait)
+#define rb_fence_free RB_BACKEND_PREFIX(fence_free)
+#define rb_wait_idle RB_BACKEND_PREFIX(wait_idle)
 #define rb_cbuf_bind RB_BACKEND_PREFIX(cbuf_bind)
 #define rb_program_slots RB_BACKEND_PREFIX(program_slots)
 #define rb_tex_make RB_BACKEND_PREFIX(tex_make)
@@ -19,12 +25,9 @@
 #define rb_program_build RB_BACKEND_PREFIX(program_build)
 #define rb_program_build_async RB_BACKEND_PREFIX(program_build_async)
 #define rb_program_ready RB_BACKEND_PREFIX(program_ready)
-#define rb_program_gen RB_BACKEND_PREFIX(program_gen)
 #define rb_pipes_ahead RB_BACKEND_PREFIX(pipes_ahead)
-#define rb_shader_compile RB_BACKEND_PREFIX(shader_compile)
 #define rb_program_stats RB_BACKEND_PREFIX(program_stats)
 #define rb_program_load_ticks RB_BACKEND_PREFIX(program_load_ticks)
-#define rb_use_program RB_BACKEND_PREFIX(use_program)
 #define rb_program_delete RB_BACKEND_PREFIX(program_delete)
 #define rb_target_make RB_BACKEND_PREFIX(target_make)
 #define rb_target_free RB_BACKEND_PREFIX(target_free)
@@ -39,35 +42,11 @@
 #define rb_read_map RB_BACKEND_PREFIX(read_map)
 #define rb_read_done RB_BACKEND_PREFIX(read_done)
 #define rb_target_boost RB_BACKEND_PREFIX(target_boost)
-#define rb_bind_vbuf RB_BACKEND_PREFIX(bind_vbuf)
-#define rb_vbuf_lost RB_BACKEND_PREFIX(vbuf_lost)
-#define rb_vbuf_bound_set RB_BACKEND_PREFIX(vbuf_bound_set)
 #define rb_window_present RB_BACKEND_PREFIX(window_present)
 #define rb_set_overlay RB_BACKEND_PREFIX(set_overlay)
 #define rb_gpu_frame_stats RB_BACKEND_PREFIX(gpu_frame_stats)
 #define rb_window_stats RB_BACKEND_PREFIX(window_stats)
-#define rb_buf_bind RB_BACKEND_PREFIX(buf_bind)
-#define rb_buf_data RB_BACKEND_PREFIX(buf_data)
-#define rb_buf_sub RB_BACKEND_PREFIX(buf_sub)
-#define rb_buf_storage RB_BACKEND_PREFIX(buf_storage)
-#define rb_buf_map RB_BACKEND_PREFIX(buf_map)
-#define rb_buf_unmap RB_BACKEND_PREFIX(buf_unmap)
-#define rb_buf_new RB_BACKEND_PREFIX(buf_new)
-#define rb_buf_delete RB_BACKEND_PREFIX(buf_delete)
-#define rb_fence RB_BACKEND_PREFIX(fence)
-#define rb_fence_wait RB_BACKEND_PREFIX(fence_wait)
-#define rb_fence_delete RB_BACKEND_PREFIX(fence_delete)
-#define rb_fence_signaled RB_BACKEND_PREFIX(fence_signaled)
-#define rb_finish RB_BACKEND_PREFIX(finish)
-#define rb_va_new RB_BACKEND_PREFIX(va_new)
-#define rb_va_bind RB_BACKEND_PREFIX(va_bind)
-#define rb_attr_on RB_BACKEND_PREFIX(attr_on)
-#define rb_attr_off RB_BACKEND_PREFIX(attr_off)
-#define rb_attr_pointer RB_BACKEND_PREFIX(attr_pointer)
-#define rb_attr_const4fv RB_BACKEND_PREFIX(attr_const4fv)
-#define rb_attr_const4f RB_BACKEND_PREFIX(attr_const4f)
-#define rb_draw_elements RB_BACKEND_PREFIX(draw_elements)
-#define rb_draw_arrays RB_BACKEND_PREFIX(draw_arrays)
+#define rb_draw RB_BACKEND_PREFIX(draw)
 #define rb_query_new RB_BACKEND_PREFIX(query_new)
 #define rb_query_begin RB_BACKEND_PREFIX(query_begin)
 #define rb_query_end RB_BACKEND_PREFIX(query_end)
@@ -77,8 +56,6 @@
 #define rb_init_state RB_BACKEND_PREFIX(init_state)
 #define rb_thread_start RB_BACKEND_PREFIX(thread_start)
 #define rb_pump RB_BACKEND_PREFIX(pump)
-#define rb_errors_drain RB_BACKEND_PREFIX(errors_drain)
-#define rb_error RB_BACKEND_PREFIX(error)
 #define rb_overlay_init RB_BACKEND_PREFIX(overlay_init)
 #define rb_overlay_draw RB_BACKEND_PREFIX(overlay_draw)
 #define rb_threaded RB_BACKEND_PREFIX(threaded)
@@ -92,6 +69,12 @@
     rb_bind_vertex, \
     rb_pipeline, \
     rb_bind_pipeline, \
+    rb_buf_make, \
+    rb_buf_written, \
+    rb_fence, \
+    rb_fence_wait, \
+    rb_fence_free, \
+    rb_wait_idle, \
     rb_cbuf_bind, \
     rb_program_slots, \
     rb_tex_make, \
@@ -105,12 +88,9 @@
     rb_program_build, \
     rb_program_build_async, \
     rb_program_ready, \
-    rb_program_gen, \
     rb_pipes_ahead, \
-    rb_shader_compile, \
     rb_program_stats, \
     rb_program_load_ticks, \
-    rb_use_program, \
     rb_program_delete, \
     rb_target_make, \
     rb_target_free, \
@@ -125,35 +105,11 @@
     rb_read_map, \
     rb_read_done, \
     rb_target_boost, \
-    rb_bind_vbuf, \
-    rb_vbuf_lost, \
-    rb_vbuf_bound_set, \
     rb_window_present, \
     rb_set_overlay, \
     rb_gpu_frame_stats, \
     rb_window_stats, \
-    rb_buf_bind, \
-    rb_buf_data, \
-    rb_buf_sub, \
-    rb_buf_storage, \
-    rb_buf_map, \
-    rb_buf_unmap, \
-    rb_buf_new, \
-    rb_buf_delete, \
-    rb_fence, \
-    rb_fence_wait, \
-    rb_fence_delete, \
-    rb_fence_signaled, \
-    rb_finish, \
-    rb_va_new, \
-    rb_va_bind, \
-    rb_attr_on, \
-    rb_attr_off, \
-    rb_attr_pointer, \
-    rb_attr_const4fv, \
-    rb_attr_const4f, \
-    rb_draw_elements, \
-    rb_draw_arrays, \
+    rb_draw, \
     rb_query_new, \
     rb_query_begin, \
     rb_query_end, \
@@ -163,8 +119,6 @@
     rb_init_state, \
     rb_thread_start, \
     rb_pump, \
-    rb_errors_drain, \
-    rb_error, \
     rb_overlay_init, \
     rb_overlay_draw, \
     rb_threaded, \

@@ -9,30 +9,21 @@
  * Values that are Xbox GPU / D3D enums (compare functions, blend factors and
  * equations, stencil ops, cull faces, front faces) are passed as the Xbox GPU
  * gives them -- the same numbers as OpenGL's enums -- and each backend maps
- * them to its own. */
+ * them to its own. Nothing else here is OpenGL's: the renderer does not
+ * include its header (step 6.5). */
 #ifndef RENDER_BACKEND_H
 #define RENDER_BACKEND_H
 
 #include <stdint.h>
 #include <stddef.h>
 
-/* ── fixed-function state (everything a draw needs that isn't a shader) ── */
-typedef struct {
-    uint8_t  depth_test, depth_mask;
-    uint8_t  stencil_test;
-    uint8_t  blend;
-    uint8_t  cull;
-    uint8_t  poly_offset;            /* the hardware depth bias (not the shader's) */
-    uint8_t  cmask;                  /* colour writes: 1 R, 2 G, 4 B, 8 A */
-    uint8_t  pad_;
-    uint32_t depth_func;
-    uint32_t stencil_func, stencil_ref, stencil_mask, stencil_wmask;
-    uint32_t stencil_fail, stencil_zfail, stencil_zpass;
-    uint32_t blend_src, blend_dst, blend_eq;
-    float    blend_color[4];
-    float    poly_factor, poly_units;
-    uint32_t cull_face, front_face;
-} RbFixed;
+/* the Xbox GPU's numbers the renderer itself names */
+enum {
+    RB_CMP_LESS = 0x0201, RB_CMP_LEQUAL = 0x0203, RB_CMP_GREATER = 0x0204, RB_CMP_GEQUAL = 0x0206,
+    RB_CMP_ALWAYS = 0x0207,
+    RB_BLEND_ONE = 1, RB_BLEND_ADD = 0x8006,
+    RB_CULL_BACK = 0x0405, RB_FRONT_CCW = 0x0901
+};
 
 /* ── vertex layouts (step 6.5) ─────────────────────────────────────────────
  * A layout is the vertex input a pipeline reads: each input's location, type, component count,
@@ -54,7 +45,7 @@ typedef struct {
 } RbLayoutDesc;                      /* unused entries zero: the description is compared whole */
 uint32_t rb_layout(const RbLayoutDesc *d);
 /* for the draws that follow: the layout, its streams in buffer vbuf at offset[] (one per stream),
- * the indices in ibuf, and the values of its RB_VT_CONST inputs (cval[i] for input i) */
+ * the 32-bit indices in ibuf, and the values of its RB_VT_CONST inputs (cval[i] for input i) */
 void rb_bind_vertex(uint32_t layout, uint32_t vbuf, const intptr_t *offset, uint32_t ibuf,
                     const float (*cval)[4]);
 
@@ -81,9 +72,23 @@ typedef struct {
 uint32_t rb_pipeline(const RbPipeDesc *d);
 void rb_bind_pipeline(uint32_t pipe, const RbDynamic *dyn);
 
+/* ── buffers and fences (step 6.5) ────────────────────────────────────── */
+/* A buffer is memory the CPU writes and the GPU reads, there for the run. The renderer keeps out of
+ * the GPU's way itself (its rings, by fences). What was written is said with rb_buf_written before a
+ * draw reads it: nothing to do where the memory is the GPU's own to read (RbCaps.shared_buffers),
+ * else it is sent then. */
+enum { RB_BUF_VERTEX, RB_BUF_INDEX, RB_BUF_CONST };
+void *rb_buf_make(int kind, size_t size, uint32_t *buf);          /* NULL: it can't be */
+void rb_buf_written(uint32_t buf, intptr_t off, intptr_t size);
+/* a mark after everything drawn so far; 1 once the GPU is past it, waiting up to ns for that */
+void *rb_fence(void);
+int  rb_fence_wait(void *f, uint64_t ns);
+void rb_fence_free(void *f);
+void rb_wait_idle(void);                                          /* all of it done */
+
 /* ── constant buffers ─────────────────────────────────────────────────── */
 /* A shader's constants come in blocks (GLSL: a std140 uniform block named for its slot), each read
- * from a range of a buffer (made with rb_buf_new on the uniform-buffer target): the range bound to
+ * from a range of an RB_BUF_CONST buffer: the range bound to
  * a slot is what the draws that follow read, as Direct3D's constant buffers. */
 enum {
     RB_CB_VSCONST,      /* the vertex program's 192 constants: block VsConst */
@@ -147,22 +152,14 @@ uint32_t rb_program_build(const char *vsrc, const char *fsrc);
  * the program), 0 not yet, -1 it failed. rb_program_delete takes either. */
 uint32_t rb_program_build_async(const char *vsrc, const char *fsrc, uint32_t like);
 int  rb_program_ready(uint32_t *id);
-/* v312h: a count that grows each time a background build finishes, read
- * from any thread without waiting: while it stays the same, an answer of 0
- * from rb_program_ready stays 0 (0 always: a backend that builds at once) */
-uint32_t rb_program_gen(void);
 /* v312i: of the pipelines made ahead at start-up (Vulkan: vk_pipes.bin),
  * how many are made so far, and of how many; from any thread (0 and 0: none) */
 void rb_pipes_ahead(unsigned *made, unsigned *total);
-/* one shader on its own, for programs put together by the caller (AA) */
-uint32_t rb_shader_compile(int vertex, const char *src);
 /* programs loaded from the cache, built, and the time building took (TM ticks) */
 void rb_program_stats(unsigned *hits, unsigned *misses, uint64_t *ticks);
 void rb_program_load_ticks(uint64_t *ticks);   /* time spent loading programs from the cache */
 
-/* the program draws use from now on; a program no longer needed */
-void rb_use_program(uint32_t p);
-void rb_program_delete(uint32_t p);
+void rb_program_delete(uint32_t p);            /* no longer needed */
 
 /* ── targets and passes (step 6.5) ────────────────────────────────────── */
 /* A target is a colour image drawn into, a depth buffer one drawn with; each has its shape for
@@ -197,11 +194,6 @@ void rb_read_done(void);
  * (the speed lines), the clear centre in 0..1 of the picture, from the bottom */
 void rb_target_boost(uint32_t target, float strength, float t, float cx, float cy);
 
-/* the vertex buffer writes go to (rb_vbuf_lost when something else changed it) */
-void     rb_bind_vbuf(uint32_t b);
-void     rb_vbuf_lost(void);
-void     rb_vbuf_bound_set(uint32_t b);
-
 /* ── the window ────────────────────────────────────────────────────────── */
 /* a target's picture shown in the game window, anti-aliased (RECOMP_GL_AA) and fitted (4:3 or
  * widescreen), with the side fill of wide menus (v217b; 0 = none); 0: the window path can't (yet),
@@ -209,38 +201,16 @@ void     rb_vbuf_bound_set(uint32_t b);
 int  rb_window_present(uint32_t target, double rowk);
 /* drawn over each shown frame: our menus (flip: rows top-down, DXGI) */
 void rb_set_overlay(void (*fn)(int cw, int ch, int flip));
-/* Linux: the SDL window the GL context was made with */
 /* v101: the GPU-side spacing of shown frames, for the log; 0 = nothing yet */
 int  rb_gpu_frame_stats(char *buf, size_t n);
 /* v89: the window's pacing since the last call (render_window_stats) */
 void rb_window_stats(uint64_t *frames, double *behind_avg, uint64_t *behind_max,
                      uint64_t *behind2, double *iv_max_ms, uint64_t *iv20, uint64_t *iv34);
 
-/* ── vertex data, fences, draws ────────────────────────────────────────── */
-void rb_buf_bind(uint32_t target, uint32_t b);
-void rb_buf_data(uint32_t target, intptr_t size, const void *data, uint32_t usage);
-void rb_buf_sub(uint32_t target, intptr_t off, intptr_t size, const void *data);
-void rb_buf_storage(uint32_t target, intptr_t size, const void *data, uint32_t flags);
-void *rb_buf_map(uint32_t target, intptr_t off, intptr_t len, uint32_t access);
-int rb_buf_unmap(uint32_t target);
-void rb_buf_new(int n, uint32_t *ids);
-void rb_buf_delete(int n, const uint32_t *ids);
-void *rb_fence(uint32_t cond, uint32_t flags);
-uint32_t rb_fence_wait(void *f, uint32_t flags, uint64_t timeout_ns);
-void rb_fence_delete(void *f);
-/* vk17: 1 when the GPU is known to be past f -- cheap, from any thread
- * (0: not known; then rb_fence_wait) */
-int rb_fence_signaled(void *f);
-void rb_finish(void);
-void rb_va_new(int n, uint32_t *ids);
-void rb_va_bind(uint32_t va);
-void rb_attr_on(uint32_t loc);
-void rb_attr_off(uint32_t loc);
-void rb_attr_pointer(uint32_t loc, int size, uint32_t type, int norm, int stride, const void *ptr);
-void rb_attr_const4fv(uint32_t loc, const float *v);
-void rb_attr_const4f(uint32_t loc, float x, float y, float z, float w);
-void rb_draw_elements(uint32_t mode, int count, uint32_t type, const void *off, int base);
-void rb_draw_arrays(uint32_t mode, int first, int count);
+/* ── draws ─────────────────────────────────────────────────────────────── */
+/* count indices from the first-th on, as triangles, base added to each: with the pipeline, vertices,
+ * constants and textures bound, into the pass */
+void rb_draw(uint32_t count, uint32_t first, int32_t base);
 
 /* ── occlusion queries ── */
 void rb_query_new(int n, uint32_t *ids);
@@ -253,11 +223,9 @@ typedef struct {
     const char *version, *renderer, *vendor;   /* for the log */
     int max_target;            /* largest render target side */
     int max_samples;           /* MSAA */
-    int vs_uniform_comps;      /* vertex-stage uniform components */
-    int persistent_buffers;    /* mapped rings possible (GL: ARB_buffer_storage) */
+    int shared_buffers;        /* the GPU reads a buffer's memory itself (GL: ARB_buffer_storage) */
     int dxt;                   /* S3TC textures */
     int aniso;                 /* anisotropic filtering: the most, 0 for none */
-    int attrib_binding;        /* vertex formats apart from buffers (GL: VAB + multi_bind) */
     int fp64;                  /* double precision in shaders (GL: ARB_gpu_shader_fp64) */
     int cbuf_align;            /* a constant buffer's offset is a multiple of this */
 } RbCaps;
@@ -272,11 +240,6 @@ void rb_init_state(int clip_planes);
 void rb_thread_start(void);
 /* the window's events, once a frame */
 void rb_pump(void);
-/* errors: all dropped; the next one (0 for none) */
-void rb_errors_drain(void);
-uint32_t rb_error(void);
-
-
 /* ── our menus over the frame (the quit window, the list menu, notes) ── */
 typedef struct { float x, y, u, v, r, g, b, a; } RbOvVert;   /* window pixels, row 0 at the top; u < 0: no texture */
 /* the shader and vertex layout, and the font atlas (one channel, may be
@@ -294,7 +257,7 @@ void rb_frame_end(void);           /* a frame queued (at most RECOMP_GL_THREAD_L
 void rb_gpu_frame_mark(void);      /* GPU timing: a frame's work starts here */
 /* the backend calls made since the last report, per draw, the most made,
  * and the thread's waits: one line for [PERF]; 0 when not counted */
-int  rb_call_stats(char *buf, size_t n, uint64_t draws, uint64_t layouts_new);
+int  rb_call_stats(char *buf, size_t n, uint64_t draws);
 /* the on-disk shader cache: on, and the file for a pair of sources */
 int  rb_shader_cache_on(void);
 void rb_shader_cache_path(char *b, size_t n, const char *vsrc, const char *fsrc);

@@ -41,12 +41,29 @@ int _stricmp(const char *a, const char *b);   /* platform/win32_compat.c (v311g-
  * so the draw stages' bindings stay as they are */
 #define RD_SCRATCH_UNIT 15
 
+/* ── fixed-function state (everything a draw needs that isn't a shader) ── */
+typedef struct {
+    uint8_t  depth_test, depth_mask;
+    uint8_t  stencil_test;
+    uint8_t  blend;
+    uint8_t  cull;
+    uint8_t  poly_offset;            /* the hardware depth bias (not the shader's) */
+    uint8_t  cmask;                  /* colour writes: 1 R, 2 G, 4 B, 8 A */
+    uint8_t  pad_;
+    uint32_t depth_func;
+    uint32_t stencil_func, stencil_ref, stencil_mask, stencil_wmask;
+    uint32_t stencil_fail, stencil_zfail, stencil_zpass;
+    uint32_t blend_src, blend_dst, blend_eq;
+    float    blend_color[4];
+    float    poly_factor, poly_units;
+    uint32_t cull_face, front_face;
+} RbFixed;
 static RbFixed s_rbf;                /* what GL has now */
 static int s_rbf_valid;
 
 static void rb_fixed_lost(void) { s_rbf_valid = 0; }
 
-static GLuint s_gl_prog;              /* the program in use (rb_use_program, rb_bind_pipeline) */
+static GLuint s_gl_prog;              /* the program in use (rb_bind_pipeline) */
 
 #define RBF_CH(a, b) (all || memcmp(&f->a, &s_rbf.a, sizeof f->a) || (b))
 static void rb_fixed(const RbFixed *f)
@@ -317,7 +334,7 @@ GLuint rb_program_build(const char *vsrc, const char *fsrc)
 }
 
 
-GLuint rb_shader_compile(int vertex, const char *src)
+static GLuint rb_shader_compile(int vertex, const char *src)
 {
     return rbg_compile(vertex ? GL_VERTEX_SHADER : GL_FRAGMENT_SHADER, src);
 }
@@ -329,7 +346,6 @@ uint32_t rb_program_build_async(const char *vsrc, const char *fsrc, uint32_t lik
     return 0;
 }
 int rb_program_ready(uint32_t *id) { (void)id; return 1; }
-uint32_t rb_program_gen(void) { return 0; }
 void rb_pipes_ahead(unsigned *made, unsigned *total) { *made = *total = 0; }
 
 void rb_program_load_ticks(uint64_t *ticks) { *ticks = s_tm_load; }
@@ -340,10 +356,6 @@ void rb_program_stats(unsigned *hits, unsigned *misses, uint64_t *ticks)
     *misses = s_cache_misses;
     *ticks = s_tm_compile;
 }
-
-/* ── uniforms ───────────────────────────────────────────────────────────── */
-
-void rb_use_program(uint32_t p) { glUseProgram(p); s_gl_prog = p; }
 
 /* Pipelines: GL has no such object, so a pipeline is its description, kept in a table (open
  * addressing on its hash); binding one sends the program if it differs and the state through
@@ -407,18 +419,18 @@ void rb_bind_pipeline(uint32_t pipe, const RbDynamic *dyn)
     f.cull = d->cull; f.cull_face = d->cull_face; f.front_face = d->front_face;
     rb_fixed(&f);
 }
-void rb_program_delete(uint32_t p) { glDeleteProgram(p); }
+/* (the name may come back for another program: it is not the one in use then) */
+void rb_program_delete(uint32_t p)
+{
+    if (s_gl_prog == p) {
+        glUseProgram(0);
+        s_gl_prog = 0;
+    }
+    glDeleteProgram(p);
+}
 
 /* ── bindings: what GL has bound, cached (moved from the renderer) ──────────── */
 
-static GLuint s_bound_ab = (GLuint)-1;
-void rb_bind_vbuf(uint32_t b)
-{
-    if (b != s_bound_ab) {
-        glBindBuffer(GL_ARRAY_BUFFER, b);
-        s_bound_ab = b;
-    }
-}
 static GLuint s_unit2d[16], s_unitcube[16];
 static int    s_active_unit = -1;
 static GLuint s_bound_fbo = (GLuint)-1;
@@ -481,8 +493,6 @@ static void rb_bind_draw(uint32_t fbo)
 
 static uint32_t rb_draw_bound(void) { return s_bound_fbo; }        /* (GLuint)-1: not known */
 static void rb_draw_bound_set(uint32_t fbo) { s_bound_fbo = fbo; }  /* bound by other means */
-void rb_vbuf_lost(void) { s_bound_ab = (GLuint)-1; }
-void rb_vbuf_bound_set(uint32_t b) { s_bound_ab = b; }
 
 /* the viewport at the origin, w x h */
 static void rb_viewport(int w, int h)
@@ -2460,34 +2470,77 @@ void rb_tex_bind(int slot, uint32_t tex, uint32_t sampler)
     }
 }
 
-/* ── vertex data, fences and draws (OpenGL's meaning; the Vulkan backend
- *    keeps vertex layouts itself) ───────────────────────────────────────── */
+/* ── buffers, fences, vertex layouts, draws ───────────────────────────── */
 
-void rb_buf_bind(uint32_t target, uint32_t b) { glBindBuffer(target, b); }
-void rb_buf_data(uint32_t target, intptr_t size, const void *data, uint32_t usage) { glBufferData(target, (GLsizeiptr)size, data, usage); }
-void rb_buf_sub(uint32_t target, intptr_t off, intptr_t size, const void *data) { glBufferSubData(target, (GLintptr)off, (GLsizeiptr)size, data); }
-void rb_buf_storage(uint32_t target, intptr_t size, const void *data, uint32_t flags) { glBufferStorage(target, (GLsizeiptr)size, data, flags); }
-void *rb_buf_map(uint32_t target, intptr_t off, intptr_t len, uint32_t access) { return glMapBufferRange(target, (GLintptr)off, (GLsizeiptr)len, access); }
-int rb_buf_unmap(uint32_t target) { return glUnmapBuffer(target); }
-void rb_buf_new(int n, uint32_t *ids) { glGenBuffers(n, ids); }
-void rb_buf_delete(int n, const uint32_t *ids) { glDeleteBuffers(n, ids); }
-void *rb_fence(uint32_t cond, uint32_t flags) { return (void *)glFenceSync(cond, flags); }
-uint32_t rb_fence_wait(void *f, uint32_t flags, uint64_t timeout_ns) { return glClientWaitSync((GLsync)f, flags, timeout_ns); }
-void rb_fence_delete(void *f) { glDeleteSync((GLsync)f); }
-int rb_fence_signaled(void *f) { (void)f; return 0; }
-void rb_finish(void) { glFinish(); }
-void rb_va_new(int n, uint32_t *ids) { glGenVertexArrays(n, ids); }
+/* With ARB_buffer_storage a buffer is mapped once, persistently and coherently (v117): a write is a
+ * memcpy, where glBufferSubData was a driver copy and its bookkeeping, 100-130 thousand of them a
+ * second in play. Without it (or RECOMP_GL_PERSIST=0) the memory is ours and rb_buf_written sends
+ * it. Made and filled through the copy binding, which no draw reads. */
+#define RB_BUFS 16
+typedef struct { GLuint id; uint8_t *mem; } RbBufGL;
+static RbBufGL s_bf[RB_BUFS];              /* handle: index + 1 */
+static unsigned s_bfs;
 static RbCaps s_rb_caps;
+
+static GLuint buf_id(uint32_t b) { return b && b <= s_bfs ? s_bf[b - 1].id : 0; }
+
+void *rb_buf_make(int kind, size_t size, uint32_t *buf)
+{
+    const GLbitfield f = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
+    RbBufGL *b;
+    static int said;
+    (void)kind;                            /* OpenGL's buffers are for anything */
+    *buf = 0;
+    if (s_bfs >= RB_BUFS)
+        return NULL;
+    b = &s_bf[s_bfs];
+    glGenBuffers(1, &b->id);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, b->id);
+    if (s_rb_caps.shared_buffers) {
+        glBufferStorage(GL_COPY_WRITE_BUFFER, (GLsizeiptr)size, NULL, f);
+        b->mem = (uint8_t *)glMapBufferRange(GL_COPY_WRITE_BUFFER, 0, (GLsizeiptr)size, f);
+        if (!b->mem && !s_bfs) {           /* the driver won't after all: storage is for good, so anew */
+            glDeleteBuffers(1, &b->id);
+            glGenBuffers(1, &b->id);
+            glBindBuffer(GL_COPY_WRITE_BUFFER, b->id);
+            s_rb_caps.shared_buffers = 0;
+        }
+    }
+    if (!s_rb_caps.shared_buffers) {
+        glBufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)size, NULL, GL_DYNAMIC_DRAW);
+        b->mem = (uint8_t *)malloc(size);
+    }
+    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+    if (!said++)
+        fprintf(stderr, "[GL] vertex, index and constant data: %s\n", s_rb_caps.shared_buffers
+                ? "persistent mapped rings (RECOMP_GL_PERSIST=0 for glBufferSubData)"
+                : "glBufferSubData");
+    if (!b->mem)
+        return NULL;
+    *buf = ++s_bfs;
+    return b->mem;
+}
+
+void rb_buf_written(uint32_t buf, intptr_t off, intptr_t size)
+{
+    if (s_rb_caps.shared_buffers || !buf_id(buf))
+        return;
+    glBindBuffer(GL_COPY_WRITE_BUFFER, buf_id(buf));
+    glBufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)off, (GLsizeiptr)size, s_bf[buf - 1].mem + off);
+}
+
+void *rb_fence(void) { return (void *)glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0); }
+int rb_fence_wait(void *f, uint64_t ns)
+{
+    return glClientWaitSync((GLsync)f, GL_SYNC_FLUSH_COMMANDS_BIT, ns) != GL_TIMEOUT_EXPIRED;
+}
+void rb_fence_free(void *f) { glDeleteSync((GLsync)f); }
+void rb_wait_idle(void) { glFinish(); }
+
+static int s_attrib_binding;               /* vertex formats apart from buffers (VAB and multi bind) */
 static GLuint s_va_bound;                  /* the vertex array object in use */
 static uint32_t s_const_ok;                /* the inputs whose current value s_const holds */
-/* (the renderer's own arrays draw from here: constant inputs' current values sent again after) */
-void rb_va_bind(uint32_t va) { glBindVertexArray(va); s_va_bound = va; s_const_ok = 0; }
-void rb_attr_on(uint32_t loc) { glEnableVertexAttribArray(loc); }
-void rb_attr_off(uint32_t loc) { glDisableVertexAttribArray(loc); }
-void rb_attr_pointer(uint32_t loc, int size, uint32_t type, int norm, int stride, const void *ptr) { glVertexAttribPointer(loc, size, type, norm ? GL_TRUE : GL_FALSE, stride, ptr); }
 static float s_const[16][4];
-void rb_attr_const4fv(uint32_t loc, const float *v) { glVertexAttrib4fv(loc, v); s_const_ok &= ~(1u << (loc & 15)); }
-void rb_attr_const4f(uint32_t loc, float x, float y, float z, float w) { glVertexAttrib4f(loc, x, y, z, w); s_const_ok &= ~(1u << (loc & 15)); }
 
 /* Vertex layouts. With vertex attribute binding (GL 4.3 / ARB_vertex_attrib_binding and multi
  * bind) each layout gets a vertex array object of its own, its formats set once: changing layout
@@ -2543,7 +2596,7 @@ uint32_t rb_layout(const RbLayoutDesc *d)
             memset(L, 0, sizeof *L);
             L->d = *d;
             L->hash = h;
-            L->own = s_rb_caps.attrib_binding && d->nattr <= 16 && d->nstream >= 1 && d->nstream <= 16;
+            L->own = s_attrib_binding && d->nattr <= 16 && d->nstream >= 1 && d->nstream <= 16;
             for (k = 0; k < d->nstream && L->own; k++)
                 if (!d->stride[k] || d->stride[k] > 2048)
                     L->own = 0;
@@ -2564,9 +2617,10 @@ uint32_t rb_layout(const RbLayoutDesc *d)
     return 0;
 }
 
-void rb_bind_vertex(uint32_t layout, uint32_t vbuf, const intptr_t *offset, uint32_t ibuf,
+void rb_bind_vertex(uint32_t layout, uint32_t vb, const intptr_t *offset, uint32_t ib,
                     const float (*cval)[4])
 {
+    const GLuint vbuf = buf_id(vb), ibuf = buf_id(ib);
     RbLayoutGL *L;
     const RbLayoutDesc *d;
     uint32_t k, en;
@@ -2650,7 +2704,6 @@ void rb_bind_vertex(uint32_t layout, uint32_t vbuf, const intptr_t *offset, uint
             s_shared_key = layout;
             s_shared_vbuf = vbuf;
             memcpy(s_shared_off, offset, d->nstream * sizeof *s_shared_off);
-            rb_vbuf_bound_set(vbuf);
         }
     }
     s_const_ok &= ~en;                      /* drawn from arrays: their current values unknown */
@@ -2666,8 +2719,18 @@ void rb_bind_vertex(uint32_t layout, uint32_t vbuf, const intptr_t *offset, uint
         }
     }
 }
-void rb_draw_elements(uint32_t mode, int count, uint32_t type, const void *off, int base) { glDrawElementsBaseVertex(mode, count, type, off, base); }
-void rb_draw_arrays(uint32_t mode, int first, int count) { glDrawArrays(mode, first, count); }
+void rb_draw(uint32_t count, uint32_t first, int32_t base)
+{
+    static int checks;
+    glDrawElementsBaseVertex(GL_TRIANGLES, (GLsizei)count, GL_UNSIGNED_INT,
+                             (const void *)((uintptr_t)first * 4), base);
+    if (checks < 8) {                      /* the first few only: asking waits for the GL thread */
+        GLenum e = glGetError();
+        checks++;
+        if (e != GL_NO_ERROR)
+            fprintf(stderr, "[GL] error 0x%X after draw %d\n", e, checks);
+    }
+}
 
 /* ── occlusion queries (samples passed) ───────────────────────────────── */
 void rb_query_new(int n, uint32_t *ids) { glGenQueries(n, ids); }
@@ -2719,15 +2782,17 @@ int rb_init(void)
     s_rb_caps.vendor   = (const char *)glGetString(GL_VENDOR);
     v = 0; glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &v);          s_rb_caps.max_target = v;
     v = 0; glGetIntegerv(GL_MAX_SAMPLES, &v);                    s_rb_caps.max_samples = v;
-    v = 0; glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &v);  s_rb_caps.vs_uniform_comps = v;
-    s_rb_caps.persistent_buffers = GLAD_GL_ARB_buffer_storage && glad_glBufferStorage;
+    {
+        const char *e = getenv("RECOMP_GL_PERSIST");
+        s_rb_caps.shared_buffers = GLAD_GL_ARB_buffer_storage && glad_glBufferStorage && !(e && e[0] == '0');
+    }
     v = 256; glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &v);   s_rb_caps.cbuf_align = v > 0 ? v : 256;
     s_rb_caps.dxt = GLAD_GL_EXT_texture_compression_s3tc;
     if (GLAD_GL_ARB_texture_filter_anisotropic || GLAD_GL_EXT_texture_filter_anisotropic) {
         v = 0; glGetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &v);
         s_rb_caps.aniso = v >= 2 ? v : 0;
     }
-    s_rb_caps.attrib_binding = GLAD_GL_ARB_vertex_attrib_binding && GLAD_GL_ARB_multi_bind
+    s_attrib_binding = GLAD_GL_ARB_vertex_attrib_binding && GLAD_GL_ARB_multi_bind
                                && glad_glBindVertexBuffers && glad_glVertexAttribFormat
                                && glad_glVertexAttribBinding;
     s_rb_caps.fp64 = GLAD_GL_ARB_gpu_shader_fp64;
@@ -2752,7 +2817,7 @@ static void cbuf_bind_run(void *a)
 void rb_cbuf_bind(int slot, uint32_t buf, intptr_t off, intptr_t size)
 {
     CbBind b;
-    b.slot = (GLuint)slot; b.buf = buf; b.off = (GLintptr)off; b.size = (GLsizeiptr)size;
+    b.slot = (GLuint)slot; b.buf = buf_id(buf); b.off = (GLintptr)off; b.size = (GLsizeiptr)size;
     gt_call(cbuf_bind_run, &b, sizeof b);
 }
 static void program_slots_run(void *a)
@@ -2790,6 +2855,7 @@ void rb_init_state(int clip_planes)
     glEnable(GL_SCISSOR_TEST);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    while (glGetError() != GL_NO_ERROR) {}         /* start-up's tries */
 }
 
 void rb_thread_start(void)
@@ -2797,8 +2863,6 @@ void rb_thread_start(void)
     gt_start(s_rb_win, s_rb_ctx);
 }
 void rb_pump(void) { if (s_rb_win) SDL_PumpEvents(); }
-void rb_errors_drain(void) { while (glGetError() != GL_NO_ERROR) {} }
-uint32_t rb_error(void) { return glGetError(); }
 
 /* ── our menus over the frame (moved from render_quit.h) ────────────────
  * One tiny shader draws coloured or font-textured triangles; the font is
@@ -2959,7 +3023,7 @@ void rb_shader_cache_path(char *b, size_t n, const char *vsrc, const char *fsrc)
 /* v169: the GL calls made since the last report: per draw, and the ones
  * made most (each is a driver call; under Proton a crossing into Wine's
  * unix side, which the executor profile cannot see into) */
-int rb_call_stats(char *buf, size_t n, uint64_t draws, uint64_t layouts_new)
+int rb_call_stats(char *buf, size_t n, uint64_t draws)
 {
 #ifndef RD_NO_COUNT
     static unsigned long long l_c[RD_GLC_N], l_d;
@@ -2976,7 +3040,6 @@ int rb_call_stats(char *buf, size_t n, uint64_t draws, uint64_t layouts_new)
         if (j < 8) { top[j] = i; if (nt < 8) nt++; }
     }
     {
-        (void)layouts_new;
         snprintf(buf, n, "%llu in all, %.1f a draw; most:", tot, d ? (double)tot / (double)d : 0.0);
     }
     for (i = 0; i < nt; i++) {
