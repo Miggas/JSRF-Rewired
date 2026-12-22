@@ -34,11 +34,6 @@ typedef struct {
     uint32_t cull_face, front_face;
 } RbFixed;
 
-/* ── pipelines (step 6.5) ─────────────────────────────────────────────────
- * A pipeline is a program with the state a draw fixes when it's made (Vulkan bakes it in):
- * depth, stencil's test and ops and masks, blending's factors and equation, the colour mask,
- * culling, whether the depth bias is on. The rest is set with it at each bind (RbDynamic). The
- * backend makes a pipeline at its first use and keeps it; the handle stays valid for the run. */
 /* ── vertex layouts (step 6.5) ─────────────────────────────────────────────
  * A layout is the vertex input a pipeline reads: each input's location, type, component count,
  * stream and byte offset within it, and each stream's stride. An input of type RB_VT_CONST has one
@@ -63,6 +58,11 @@ uint32_t rb_layout(const RbLayoutDesc *d);
 void rb_bind_vertex(uint32_t layout, uint32_t vbuf, const intptr_t *offset, uint32_t ibuf,
                     const float (*cval)[4]);
 
+/* ── pipelines (step 6.5) ─────────────────────────────────────────────────
+ * A pipeline is a program with the state a draw fixes when it's made (Vulkan bakes it in):
+ * depth, stencil's test and ops and masks, blending's factors and equation, the colour mask,
+ * culling, whether the depth bias is on. The rest is set with it at each bind (RbDynamic). The
+ * backend makes a pipeline at its first use and keeps it; the handle stays valid for the run. */
 typedef struct {
     uint32_t prog;
     uint32_t layout;                 /* rb_layout's handle */
@@ -94,8 +94,41 @@ enum {
     RB_CB_N
 };
 void rb_cbuf_bind(int slot, uint32_t buf, intptr_t off, intptr_t size);
-/* a program's blocks are read from their slots (each program once, after it is built) */
-void rb_cbuf_slots(uint32_t prog);
+/* a program's blocks are read from their slots, and its samplers (GLSL: u_s0..3 2D, u_c0..3 cube)
+ * from the texture slots below (each program once, after it is built) */
+void rb_program_slots(uint32_t prog);
+
+/* ── textures and samplers (step 6.5) ─────────────────────────────────── */
+/* A texture has its shape for life: format, size, levels, 2D or cube. Its texels are written a
+ * whole level at a time, rows top-down, or copied from a target. Another shape is another
+ * texture. How it is read (filters, wrapping, anisotropy) is a sampler's, apart from it. */
+enum {
+    RB_TF_BGRA8,                     /* 32 bits, B G R A bytes */
+    RB_TF_BGRX8,                     /* the same, alpha read as 1 */
+    RB_TF_DXT1, RB_TF_DXT3, RB_TF_DXT5
+};
+typedef struct { uint32_t format, cube, w, h, levels; } RbTexDesc;
+uint32_t rb_tex_make(const RbTexDesc *d);      /* 0: it can't be */
+void rb_tex_free(uint32_t tex);
+/* a level (of a cube's face) written: 0 when the driver refused the format */
+int  rb_tex_write(uint32_t tex, int face, int level, uint32_t size, const void *data);
+void rb_tex_mips(uint32_t tex);                /* its other levels made from level 0 */
+/* the bottom of a target sh high into the texture, flipped (a target's rows run bottom-up) */
+void rb_tex_from_target(uint32_t tex, uint32_t src_target, int sh);
+
+enum { RB_FILTER_NEAREST, RB_FILTER_LINEAR };
+enum { RB_MIP_NONE, RB_MIP_NEAREST, RB_MIP_LINEAR };
+enum { RB_ADDR_WRAP, RB_ADDR_MIRROR, RB_ADDR_CLAMP };
+typedef struct {
+    uint8_t mag, min, mip;           /* RB_FILTER_*, RB_FILTER_*, RB_MIP_* */
+    uint8_t addr_u, addr_v, addr_w;  /* RB_ADDR_* */
+    uint8_t aniso;                   /* 1 (off) to 16, no more than RbCaps.aniso */
+} RbSamplerDesc;
+uint32_t rb_sampler(const RbSamplerDesc *d);   /* a handle, valid for the run */
+
+/* what a texture stage reads: a 2D texture and a cube, a slot each */
+enum { RB_TS_2D = 0, RB_TS_CUBE = 4, RB_TS_N = 8 };
+void rb_tex_bind(int slot, uint32_t tex, uint32_t sampler);
 /* something outside rb_fixed changed that state: send it all next time */
 void rb_fixed_lost(void);
 
@@ -132,27 +165,6 @@ void rb_program_load_ticks(uint64_t *ticks);   /* time spent loading programs fr
 void rb_use_program(uint32_t p);
 void rb_program_delete(uint32_t p);
 
-/* ── uniforms ──────────────────────────────────────────────────────────── */
-/* a uniform's location in a program (-1: not there); an array's elements
- * follow its first: name[i] is loc + i */
-int  rb_uniform_loc(uint32_t p, const char *name);
-/* a vec4 array's live length (0: not there, -1: its locations don't run on) */
-int  rb_uniform_vec4_len(uint32_t p, const char *name, int loc0);
-/* set on the program in use; each program keeps its own values */
-void rb_u1i(int l, int a);
-void rb_u1ui(int l, uint32_t a);
-void rb_u1f(int l, float a);
-void rb_u2f(int l, float a, float b);
-void rb_u3f(int l, float a, float b, float c);
-void rb_u4f(int l, float a, float b, float c, float d);
-void rb_u1iv(int l, int n, const int32_t *v);
-void rb_u1uiv(int l, int n, const uint32_t *v);
-void rb_u1fv(int l, int n, const float *v);
-void rb_u2fv(int l, int n, const float *v);
-void rb_u3fv(int l, int n, const float *v);
-void rb_u4fv(int l, int n, const float *v);
-void rb_umat4(int l, int n, int transpose, const float *v);   /* n 4x4 matrices */
-
 /* ── bindings ──────────────────────────────────────────────────────────── */
 /* Targets are framebuffer handles (0: the window). The backend caches what
  * is bound; rb_bindings_lost / rb_vbuf_lost when something else changed it. */
@@ -164,8 +176,6 @@ void     rb_scissor(int x, int y, int w, int h);
 void     rb_scissor_get(int sc[4]);
 void     rb_scissor_once(int x, int y, int w, int h);
 void     rb_bindings_lost(void);
-void     rb_active_unit(int u);
-void     rb_unit_bind(int u, uint32_t target_kind, uint32_t tex);   /* GL_TEXTURE_2D / _CUBE_MAP */
 void     rb_bind_vbuf(uint32_t b);
 void     rb_vbuf_lost(void);
 void     rb_vbuf_bound_set(uint32_t b);
@@ -217,20 +227,6 @@ void     rb_read_pixels(uint32_t fbo, int w, int h, uint32_t *px);
 uint32_t rb_resolve(uint32_t fbo, uint32_t tex, int w, int h);
 uint32_t rb_target_scaled(uint32_t fbo, int sw, int sh, int gw, int gh);
 
-/* ── textures (on the active unit's binding; OpenGL's numbers) ─────────── */
-void rb_tex_new(uint32_t *id);
-void rb_tex_delete(uint32_t *id);
-void rb_tex_image(uint32_t target, int level, int ifmt, int w, int h, int border,
-                  uint32_t format, uint32_t type, const void *data);
-void rb_tex_image_dxt(uint32_t target, int level, uint32_t cfmt, int w, int h, int border,
-                      int size, const void *data);
-void rb_tex_param(uint32_t target, uint32_t pname, int v);
-void rb_tex_mipmaps(uint32_t target);
-void rb_errors_clear(void);
-int  rb_no_error(void);
-int  rb_max_aniso(void);
-void rb_tex_from_target(uint32_t id, int remake, int one_alpha, int w, int h, uint32_t src_fbo, int sh);
-
 /* ── vertex data, fences, draws ────────────────────────────────────────── */
 void rb_buf_bind(uint32_t target, uint32_t b);
 void rb_buf_data(uint32_t target, intptr_t size, const void *data, uint32_t usage);
@@ -252,9 +248,6 @@ void rb_va_bind(uint32_t va);
 void rb_attr_on(uint32_t loc);
 void rb_attr_off(uint32_t loc);
 void rb_attr_pointer(uint32_t loc, int size, uint32_t type, int norm, int stride, const void *ptr);
-void rb_attr_format(uint32_t loc, int size, uint32_t type, int norm, uint32_t rel);
-void rb_attr_binding(uint32_t loc, uint32_t stream);
-void rb_vbufs(uint32_t first, int n, const uint32_t *bufs, const intptr_t *offs, const int *strides);
 void rb_attr_const4fv(uint32_t loc, const float *v);
 void rb_attr_const4f(uint32_t loc, float x, float y, float z, float w);
 void rb_draw_elements(uint32_t mode, int count, uint32_t type, const void *off, int base);
@@ -283,7 +276,7 @@ typedef struct {
     int vs_uniform_comps;      /* vertex-stage uniform components */
     int persistent_buffers;    /* mapped rings possible (GL: ARB_buffer_storage) */
     int dxt;                   /* S3TC textures */
-    int aniso;                 /* anisotropic filtering */
+    int aniso;                 /* anisotropic filtering: the most, 0 for none */
     int attrib_binding;        /* vertex formats apart from buffers (GL: VAB + multi_bind) */
     int fp64;                  /* double precision in shaders (GL: ARB_gpu_shader_fp64) */
     int cbuf_align;            /* a constant buffer's offset is a multiple of this */
@@ -299,8 +292,6 @@ void rb_init_state(int clip_planes);
 void rb_thread_start(void);
 /* the window's events, once a frame */
 void rb_pump(void);
-/* a texture onto the active unit, past the binding caches (start-up only) */
-void rb_tex_bind_raw(uint32_t target, uint32_t id);
 /* errors: all dropped; the next one (0 for none) */
 void rb_errors_drain(void);
 uint32_t rb_error(void);

@@ -408,56 +408,6 @@ void rb_bind_pipeline(uint32_t pipe, const RbDynamic *dyn)
     rb_fixed(&f);
 }
 void rb_program_delete(uint32_t p) { glDeleteProgram(p); }
-int rb_uniform_loc(uint32_t p, const char *name) { return glGetUniformLocation(p, name); }
-
-/* v117: how much of a vec4 array is live, and whether its elements'
- * locations run on from element 0 (loc0), so a changed range can be sent by
- * itself: the live length, -1 when they don't, 0 when it isn't there */
-int rb_uniform_vec4_len(uint32_t id, const char *name, int loc0)
-{
-    GLint nu = 0, k;
-    int n = 0;
-    char n0[64];
-    snprintf(n0, sizeof n0, "%s[0]", name);
-    glGetProgramiv(id, GL_ACTIVE_UNIFORMS, &nu);
-    for (k = 0; k < nu; k++) {
-        char nm[64];
-        GLint sz = 0;
-        GLenum ty = 0;
-        nm[0] = 0;
-        glGetActiveUniform(id, (GLuint)k, sizeof nm, NULL, &sz, &ty, nm);
-        if (!strcmp(nm, n0) || !strcmp(nm, name)) {
-            n = ty == GL_FLOAT_VEC4 ? sz : -1;
-            break;
-        }
-    }
-    if (n > 1) {
-        char b[64];
-        GLint l1, lz;
-        snprintf(b, sizeof b, "%s[1]", name);
-        l1 = glGetUniformLocation(id, b);
-        snprintf(b, sizeof b, "%s[%d]", name, n - 1);
-        lz = glGetUniformLocation(id, b);
-        if (l1 != loc0 + 1 || lz != loc0 + n - 1)
-            n = -1;
-    }
-    return n;
-}
-
-/* the current program's uniforms (OpenGL: each program keeps its own) */
-void rb_u1i(int l, int a) { glUniform1i(l, a); }
-void rb_u1ui(int l, uint32_t a) { glUniform1ui(l, a); }
-void rb_u1f(int l, float a) { glUniform1f(l, a); }
-void rb_u2f(int l, float a, float b) { glUniform2f(l, a, b); }
-void rb_u3f(int l, float a, float b, float c) { glUniform3f(l, a, b, c); }
-void rb_u4f(int l, float a, float b, float c, float d) { glUniform4f(l, a, b, c, d); }
-void rb_u1iv(int l, int n, const int32_t *v) { glUniform1iv(l, n, (const GLint *)v); }
-void rb_u1uiv(int l, int n, const uint32_t *v) { glUniform1uiv(l, n, v); }
-void rb_u1fv(int l, int n, const float *v) { glUniform1fv(l, n, v); }
-void rb_u2fv(int l, int n, const float *v) { glUniform2fv(l, n, v); }
-void rb_u3fv(int l, int n, const float *v) { glUniform3fv(l, n, v); }
-void rb_u4fv(int l, int n, const float *v) { glUniform4fv(l, n, v); }
-void rb_umat4(int l, int n, int transpose, const float *v) { glUniformMatrix4fv(l, n, transpose ? GL_TRUE : GL_FALSE, v); }
 
 /* ── bindings: what GL has bound, cached (moved from the renderer) ──────────── */
 
@@ -488,7 +438,7 @@ void rb_copy_target(uint32_t src, int sw, int sh, uint32_t dst, int dw, int dh, 
     rb_fixed_lost();
     rb_bind_draw(prev == (GLuint)-1 ? 0 : prev);
 }
-void rb_active_unit(int u)
+static void rb_active_unit(int u)
 {
     if (s_active_unit != u) {
         glActiveTexture(GL_TEXTURE0 + u);
@@ -496,7 +446,7 @@ void rb_active_unit(int u)
     }
 }
 
-void rb_unit_bind(int u, GLenum target, uint32_t id)
+static void rb_unit_bind(int u, GLenum target, uint32_t id)
 {
     GLuint *slot = target == GL_TEXTURE_CUBE_MAP ? &s_unitcube[u] : &s_unit2d[u];
     if (*slot != id) {
@@ -504,6 +454,19 @@ void rb_unit_bind(int u, GLenum target, uint32_t id)
         glBindTexture(target, id);
         *slot = id;
     }
+}
+
+/* a texture's name given back, after the calls queued with it. OpenGL unbinds it from every unit,
+ * and may hand the name out again: the cached bindings forget it. */
+static void tex_free_run(void *a) { glad_glDeleteTextures(1, (const GLuint *)a); }
+static void tex_name_free(GLuint id)
+{
+    int u;
+    for (u = 0; u < 16; u++) {
+        if (s_unit2d[u] == id) s_unit2d[u] = 0;
+        if (s_unitcube[u] == id) s_unitcube[u] = 0;
+    }
+    gt_call(tex_free_run, &id, sizeof id);
 }
 
 void rb_bind_draw(uint32_t fbo)
@@ -1944,7 +1907,7 @@ void rb_target_shape(uint32_t *fbo, uint32_t *tex, uint32_t *ms_tex, int w, int 
     glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, 0);
     glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, 0);
     if (*ms_tex)
-        glDeleteTextures(1, ms_tex);    /* the previous shape's */
+        tex_name_free(*ms_tex);         /* the previous shape's */
     *ms_tex = 0;
     rb_unit_bind(RD_SCRATCH_UNIT, GL_TEXTURE_2D, *tex); rb_active_unit(RD_SCRATCH_UNIT);
     glTexImage2D(GL_TEXTURE_2D, 0, alpha ? GL_RGBA8 : GL_RGB8, (GLsizei)w, (GLsizei)h, 0, GL_BGRA,
@@ -2153,48 +2116,126 @@ uint32_t rb_target_scaled(uint32_t fbo, int sw, int sh, int gw, int gh)
     return s_dn_fbo;
 }
 
-/* ── textures ──────────────────────────────────────────────────────────────
- * On the texture bound to the active unit's target (rb_unit_bind /
- * rb_active_unit), as OpenGL does; targets, formats and parameter names are
- * OpenGL's numbers, which the Vulkan backend maps too. */
+/* ── textures and samplers ─────────────────────────────────────────────────
+ * A texture is a name and its shape here; OpenGL takes the shape with each level written. Written
+ * and copied into on the scratch unit, so the stages' bindings stay as they are. */
+#define RB_TEXTURES 2048
+typedef struct {
+    RbTexDesc d;
+    GLuint    id;          /* 0: a free entry */
+    int       stored;      /* level 0 has storage */
+} RbTexGL;
+static RbTexGL s_tx[RB_TEXTURES];              /* handle: index + 1 */
 
-void rb_tex_new(uint32_t *id) { glGenTextures(1, id); }
-void rb_tex_delete(uint32_t *id) { glDeleteTextures(1, id); }
-void rb_tex_image(uint32_t target, int level, int ifmt, int w, int h, int border,
-                  uint32_t format, uint32_t type, const void *data)
+static RbTexGL *tex_of(uint32_t tex)
 {
-    glTexImage2D(target, level, ifmt, w, h, border, format, type, data);
+    return tex && tex <= RB_TEXTURES && s_tx[tex - 1].id ? &s_tx[tex - 1] : NULL;
 }
-void rb_tex_image_dxt(uint32_t target, int level, uint32_t cfmt, int w, int h, int border,
-                      int size, const void *data)
+static GLenum tex_kind(const RbTexGL *x) { return x->d.cube ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D; }
+static GLenum tex_dxt(uint32_t f)
 {
-    glCompressedTexImage2D(target, level, cfmt, w, h, border, size, data);
+    return f == RB_TF_DXT1 ? GL_COMPRESSED_RGBA_S3TC_DXT1_EXT
+         : f == RB_TF_DXT3 ? GL_COMPRESSED_RGBA_S3TC_DXT3_EXT
+         : f == RB_TF_DXT5 ? GL_COMPRESSED_RGBA_S3TC_DXT5_EXT : 0;
 }
-void rb_tex_param(uint32_t target, uint32_t pname, int v) { glTexParameteri(target, pname, v); }
-void rb_tex_mipmaps(uint32_t target) { glGenerateMipmap(target); }
-void rb_errors_clear(void) { int q = 8; while (q-- && glGetError() != GL_NO_ERROR) {} }
-int  rb_no_error(void) { return glGetError() == GL_NO_ERROR; }
-int  rb_max_aniso(void) { GLint mx = 0; glGetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &mx); return mx; }
+static void tex_scratch(const RbTexGL *x)
+{
+    rb_unit_bind(RD_SCRATCH_UNIT, tex_kind(x), x->id);
+    rb_active_unit(RD_SCRATCH_UNIT);
+}
 
-/* A surface's image into a texture, flipped (a surface's rows run
- * bottom-up, a texture's top-down): the bottom w x h of a target sh high,
- * into texture id, (re)made w x h first when `remake` (alpha read as 1 with
- * one_alpha). */
-void rb_tex_from_target(uint32_t id, int remake, int one_alpha, int w, int h, uint32_t src_fbo, int sh)
+uint32_t rb_tex_make(const RbTexDesc *d)
+{
+    static uint32_t next;
+    uint32_t n;
+    for (n = 0; n < RB_TEXTURES; n++) {
+        RbTexGL *x = &s_tx[next];
+        uint32_t tex = ++next;
+        if (next == RB_TEXTURES) next = 0;
+        if (x->id)
+            continue;
+        glGenTextures(1, &x->id);
+        if (!x->id)
+            return 0;
+        x->d = *d;
+        x->stored = 0;
+        tex_scratch(x);
+        glTexParameteri(tex_kind(x), GL_TEXTURE_MAX_LEVEL, (GLint)d->levels - 1);
+        if (d->format == RB_TF_BGRX8)
+            glTexParameteri(tex_kind(x), GL_TEXTURE_SWIZZLE_A, GL_ONE);
+        return tex;
+    }
+    return 0;
+}
+
+void rb_tex_free(uint32_t tex)
+{
+    RbTexGL *x = tex_of(tex);
+    if (!x)
+        return;
+    tex_name_free(x->id);
+    x->id = 0;
+}
+
+int rb_tex_write(uint32_t tex, int face, int level, uint32_t size, const void *data)
+{
+    /* v172: asking for errors waits for the GL thread; once 16 textures went through without one,
+     * the format is taken as good */
+    static int dxt_good;
+    RbTexGL *x = tex_of(tex);
+    GLenum c, at;
+    GLsizei w, h;
+    if (!x)
+        return 0;
+    w = (GLsizei)(x->d.w >> level); h = (GLsizei)(x->d.h >> level);
+    if (!w) w = 1;
+    if (!h) h = 1;
+    at = x->d.cube ? GL_TEXTURE_CUBE_MAP_POSITIVE_X + (GLenum)face : GL_TEXTURE_2D;
+    tex_scratch(x);
+    if (!level)
+        x->stored = 1;
+    if ((c = tex_dxt(x->d.format)) != 0) {
+        int check = !rb_threaded() || dxt_good < 16, q = 8;
+        while (check && q-- && glGetError() != GL_NO_ERROR) {}
+        glCompressedTexImage2D(at, level, c, w, h, 0, (GLsizei)size, data);
+        if (check && glGetError() != GL_NO_ERROR)
+            return 0;
+        if (check && !level)
+            dxt_good++;
+        return 1;
+    }
+    glTexImage2D(at, level, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, data);
+    return 1;
+}
+
+void rb_tex_mips(uint32_t tex)
+{
+    RbTexGL *x = tex_of(tex);
+    if (!x)
+        return;
+    tex_scratch(x);
+    glGenerateMipmap(tex_kind(x));
+}
+
+void rb_tex_from_target(uint32_t tex, uint32_t src_fbo, int sh)
 {
     static GLuint s_copy_fbo;
+    RbTexGL *x = tex_of(tex);
     GLuint prev = rb_draw_bound();
+    int w, h;
+    if (!x)
+        return;
+    w = (int)x->d.w; h = (int)x->d.h;
     if (!s_copy_fbo)
         glGenFramebuffers(1, &s_copy_fbo);
-    if (remake) {
-        rb_unit_bind(RD_SCRATCH_UNIT, GL_TEXTURE_2D, id); rb_active_unit(RD_SCRATCH_UNIT);
+    if (!x->stored) {
+        tex_scratch(x);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)w, (GLsizei)h,
                      0, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, NULL);
-        if (one_alpha)
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_ONE);
+        x->stored = 1;
     }
     rb_bind_draw(s_copy_fbo);
-    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, id, 0);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, x->id, 0);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, src_fbo);
     glDisable(GL_SCISSOR_TEST);             /* v172: as blit_fb */
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -2202,6 +2243,57 @@ void rb_tex_from_target(uint32_t id, int remake, int one_alpha, int w, int h, ui
     glEnable(GL_SCISSOR_TEST);
     rb_fixed_lost();
     rb_bind_draw(prev == (GLuint)-1 ? 0 : prev);
+}
+
+/* A sampler's handle is its description packed (15 bits), plus one; the object behind it is made
+ * on the GL thread at its first bind. The passes that draw on the stages' units (anti-aliasing, the
+ * MSAA upscale, the boost effect, the menus) put back the samplers they found. */
+static GLuint s_samp[1 << 15];                 /* the GL thread's */
+static uint32_t s_unit_samp[RB_TS_N];
+
+uint32_t rb_sampler(const RbSamplerDesc *d)
+{
+    uint32_t an = d->aniso < 1 ? 1 : d->aniso > 16 ? 16 : d->aniso;
+    return 1u + ((d->mag & 1u) | (d->min & 1u) << 1 | (d->mip & 3u) << 2 | (d->addr_u & 3u) << 4
+                 | (d->addr_v & 3u) << 6 | (d->addr_w & 3u) << 8 | (an - 1u) << 10);
+}
+
+typedef struct { GLuint unit; uint32_t samp; } SampBind;
+static void samp_bind_run(void *a)
+{
+    static const GLint wrap[4] = {GL_REPEAT, GL_MIRRORED_REPEAT, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE};
+    static const GLint mins[4][2] = {
+        {GL_NEAREST, GL_LINEAR},
+        {GL_NEAREST_MIPMAP_NEAREST, GL_LINEAR_MIPMAP_NEAREST},
+        {GL_NEAREST_MIPMAP_LINEAR, GL_LINEAR_MIPMAP_LINEAR},
+        {GL_NEAREST, GL_LINEAR}
+    };
+    const SampBind *b = (const SampBind *)a;
+    uint32_t k = b->samp - 1u;
+    GLuint *s = &s_samp[k];
+    if (!*s) {
+        glad_glGenSamplers(1, s);
+        glad_glSamplerParameteri(*s, GL_TEXTURE_MAG_FILTER, k & 1 ? GL_LINEAR : GL_NEAREST);
+        glad_glSamplerParameteri(*s, GL_TEXTURE_MIN_FILTER, mins[k >> 2 & 3][k >> 1 & 1]);
+        glad_glSamplerParameteri(*s, GL_TEXTURE_WRAP_S, wrap[k >> 4 & 3]);
+        glad_glSamplerParameteri(*s, GL_TEXTURE_WRAP_T, wrap[k >> 6 & 3]);
+        glad_glSamplerParameteri(*s, GL_TEXTURE_WRAP_R, wrap[k >> 8 & 3]);
+        if (k >> 10)
+            glad_glSamplerParameteri(*s, GL_TEXTURE_MAX_ANISOTROPY, (GLint)(k >> 10) + 1);
+    }
+    glad_glBindSampler(b->unit, *s);
+}
+
+void rb_tex_bind(int slot, uint32_t tex, uint32_t sampler)
+{
+    const RbTexGL *x = tex_of(tex);
+    rb_unit_bind(slot, slot >= RB_TS_CUBE ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D, x ? x->id : 0);
+    if (sampler && sampler <= 1u << 15 && s_unit_samp[slot] != sampler) {
+        SampBind b;
+        b.unit = (GLuint)slot; b.samp = sampler;
+        gt_call(samp_bind_run, &b, sizeof b);
+        s_unit_samp[slot] = sampler;
+    }
 }
 
 /* ── vertex data, fences and draws (OpenGL's meaning; the Vulkan backend
@@ -2229,9 +2321,6 @@ void rb_va_bind(uint32_t va) { glBindVertexArray(va); s_va_bound = va; s_const_o
 void rb_attr_on(uint32_t loc) { glEnableVertexAttribArray(loc); }
 void rb_attr_off(uint32_t loc) { glDisableVertexAttribArray(loc); }
 void rb_attr_pointer(uint32_t loc, int size, uint32_t type, int norm, int stride, const void *ptr) { glVertexAttribPointer(loc, size, type, norm ? GL_TRUE : GL_FALSE, stride, ptr); }
-void rb_attr_format(uint32_t loc, int size, uint32_t type, int norm, uint32_t rel) { glVertexAttribFormat(loc, size, type, norm ? GL_TRUE : GL_FALSE, rel); }
-void rb_attr_binding(uint32_t loc, uint32_t stream) { glVertexAttribBinding(loc, stream); }
-void rb_vbufs(uint32_t first, int n, const uint32_t *bufs, const intptr_t *offs, const int *strides) { glBindVertexBuffers(first, n, bufs, (const GLintptr *)offs, (const GLsizei *)strides); }
 static float s_const[16][4];
 void rb_attr_const4fv(uint32_t loc, const float *v) { glVertexAttrib4fv(loc, v); s_const_ok &= ~(1u << (loc & 15)); }
 void rb_attr_const4f(uint32_t loc, float x, float y, float z, float w) { glVertexAttrib4f(loc, x, y, z, w); s_const_ok &= ~(1u << (loc & 15)); }
@@ -2521,8 +2610,10 @@ int rb_init(void)
     s_rb_caps.persistent_buffers = GLAD_GL_ARB_buffer_storage && glad_glBufferStorage;
     v = 256; glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &v);   s_rb_caps.cbuf_align = v > 0 ? v : 256;
     s_rb_caps.dxt = GLAD_GL_EXT_texture_compression_s3tc;
-    s_rb_caps.aniso = GLAD_GL_ARB_texture_filter_anisotropic
-                      || GLAD_GL_EXT_texture_filter_anisotropic;
+    if (GLAD_GL_ARB_texture_filter_anisotropic || GLAD_GL_EXT_texture_filter_anisotropic) {
+        v = 0; glGetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &v);
+        s_rb_caps.aniso = v >= 2 ? v : 0;
+    }
     s_rb_caps.attrib_binding = GLAD_GL_ARB_vertex_attrib_binding && GLAD_GL_ARB_multi_bind
                                && glad_glBindVertexBuffers && glad_glVertexAttribFormat
                                && glad_glVertexAttribBinding;
@@ -2551,19 +2642,30 @@ void rb_cbuf_bind(int slot, uint32_t buf, intptr_t off, intptr_t size)
     b.slot = (GLuint)slot; b.buf = buf; b.off = (GLintptr)off; b.size = (GLsizeiptr)size;
     gt_call(cbuf_bind_run, &b, sizeof b);
 }
-static void cbuf_slots_run(void *a)
+static void program_slots_run(void *a)
 {
     GLuint p = *(const GLuint *)a, i;
+    GLint was = 0;
     for (i = 0; i < RB_CB_N; i++) {
         GLuint k = glad_glGetUniformBlockIndex(p, s_cb_name[i]);
         if (k != GL_INVALID_INDEX)
             glad_glUniformBlockBinding(p, k, i);
     }
+    glad_glGetIntegerv(GL_CURRENT_PROGRAM, &was);
+    glad_glUseProgram(p);
+    for (i = 0; i < 4; i++) {
+        char n[8];
+        snprintf(n, sizeof n, "u_s%u", i);
+        glad_glUniform1i(glad_glGetUniformLocation(p, n), RB_TS_2D + (GLint)i);
+        snprintf(n, sizeof n, "u_c%u", i);
+        glad_glUniform1i(glad_glGetUniformLocation(p, n), RB_TS_CUBE + (GLint)i);
+    }
+    glad_glUseProgram((GLuint)was);
 }
-void rb_cbuf_slots(uint32_t prog)
+void rb_program_slots(uint32_t prog)
 {
     GLuint p = prog;
-    gt_call(cbuf_slots_run, &p, sizeof p);
+    gt_call(program_slots_run, &p, sizeof p);
 }
 
 void rb_init_state(int clip_planes)
@@ -2582,7 +2684,6 @@ void rb_thread_start(void)
     gt_start(s_rb_win, s_rb_ctx);
 }
 void rb_pump(void) { if (s_rb_win) SDL_PumpEvents(); }
-void rb_tex_bind_raw(uint32_t target, uint32_t id) { glBindTexture(target, id); }
 void rb_errors_drain(void) { while (glGetError() != GL_NO_ERROR) {} }
 uint32_t rb_error(void) { return glGetError(); }
 

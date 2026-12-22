@@ -1715,3 +1715,23 @@ a time, each checked against the old output:
   pointer and float paths, `s_vao2`, `s_cur_vao`, its constant-value cache, `s_nat_ptr/stride/reset`,
   `RECOMP_GL_VAO_CACHE` and `RECOMP_GL_VAB` (render.c about 300 lines shorter). Next: (4) textures
   and samplers.
+  p230's run: right; 6.13 us a draw and 4.5 GL calls a draw, as p228 (6.06, 4.5); no layout refused.
+  Its slow frames of 848, 516 and 1147 ms are the pause menu holding the game (waits), not stutters.
+- (2026-12-22) p231, 6.5 (4): textures and samplers are backend objects. A texture has its shape for
+  life (`RbTexDesc`: format `RB_TF_BGRA8/BGRX8/DXT1/DXT3/DXT5`, 2D or cube, size, levels):
+  `rb_tex_make`, `rb_tex_write` (a whole level), `rb_tex_mips`, `rb_tex_from_target`, `rb_tex_free`;
+  the texture cache keeps an entry's texture while the shape is the same and makes another when it
+  isn't (`tex_shape`). How it is read is apart from it: `rb_sampler(RbSamplerDesc)` (filters, mips,
+  wrapping, anisotropy), and `rb_tex_bind(slot, texture, sampler)`, slots 0-3 2D and 4-7 cube. In
+  OpenGL these are sampler objects, made on the GL thread at their first bind. A program's sampler
+  units are set with its constant buffers (`rb_program_slots`, was `rb_cbuf_slots`).
+  - Gone from the interface: the active unit, texture parameters, OpenGL's formats, the error
+    checks round a DXT upload (the backend's now), `rb_attr_format/binding/vbufs` and the plain
+    uniforms (nothing set one any more): 120 calls to 96. From the renderer: the parameters last
+    set on each texture (`p_mag`, `p_min`, `p_ws`, `p_wt`, `p_aniso`, `p_maxlev`), `alloc`, `nlev`.
+  - Found on the way: `glDeleteTextures` was not one of the calls the GL thread forwards, so an MSAA
+    target made again in another size never gave its old image back. It goes through the thread now.
+  - Checked before sending: the backend alone on Mesa's software OpenGL (layouts, constant inputs,
+    filters, wrapping, mips, DXT1, cube, alpha as 1, copies from a target, textures freed and made
+    again, samplers after an MSAA pass), with and without the GL thread and attribute binding.
+  Next: (5) targets as passes, with explicit copies and readbacks.

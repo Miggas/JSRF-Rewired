@@ -48,7 +48,8 @@ static int s_state = -1;              /* -1 untried, 0 failed/off, 1 active */
 static int s_scale = 1;               /* v87: internal resolution, see SC() */
 static int s_msaa  = 1;               /* multisampled colour/depth (1 = off) */
 static GLuint s_resolve_fbo;
-static GLuint s_vao, s_vbo, s_ebo, s_white2d, s_whitecube;
+static GLuint s_vao, s_vbo, s_ebo;
+static uint32_t s_white2d, s_whitecube, s_white_samp;   /* what a stage without a texture reads */
 static uint64_t s_n_draws, s_n_tris, s_n_uploads, s_n_readbacks, s_n_texup;
 static uint64_t s_n_gpucopy, s_n_present_reads, s_n_cpu_taken;
 static uint32_t s_frame = 1;
@@ -85,7 +86,6 @@ static double s_rf_k;                   /* the latched k for the paths without a
 
 typedef struct GlProg {
     GLuint id;
-    GLint L_s2d[4], L_scube[4];          /* the samplers' units, set once */
     /* For generated vertex programs: the program it was built from. */
     uint32_t key_hash, key_n;
     uint32_t (*key)[4];
@@ -1077,29 +1077,6 @@ static const char *fs_nz(void)
 
 static GLuint link_with2(const char *vsrc, const char *fsrc) { return rb_program_build(vsrc, fsrc); }
 
-/* Uniform locations of a freshly linked program, and its texture units. */
-static void get_locs(GlProg *p)
-{
-    GLuint id = p->id;
-    int i;
-    GlProg *was = P;
-    rb_use_program(id);
-    for (i = 0; i < 4; i++) {
-        char n[16];
-        snprintf(n, sizeof n, "u_s%d", i);
-        p->L_s2d[i] = rb_uniform_loc(id, n);
-        snprintf(n, sizeof n, "u_c%d", i);
-        p->L_scube[i] = rb_uniform_loc(id, n);
-        rb_u1i(p->L_s2d[i], i);        /* 2D on units 0-3 */
-        rb_u1i(p->L_scube[i], 4 + i);  /* cube on units 4-7 */
-    }
-    rb_cbuf_slots(id);                 /* step 6.5: its constant buffers */
-    if (was)
-        rb_use_program(was->id);
-    else
-        rb_use_program(id);
-}
-
 /* v78: fixed-function variants -- bit 0 lighting, bit 1 texgen -- so a batch
  * that needs neither runs a shader without them. */
 static GlProg s_p_ffv[4];
@@ -1127,7 +1104,7 @@ static GlProg *ff_prog(int key)
         p->id = link_with(ff_source(key & 3));
         if (!p->id)
             return &s_p_ff;
-        get_locs(p);
+        rb_program_slots(p->id);
         p->vsrc = ff_source(key & 3);
     }
     return p;
@@ -1138,13 +1115,13 @@ static int build_program(void)
     s_p_old.id = link_with(VS_OLD);
     if (!s_p_old.id)
         return 0;
-    get_locs(&s_p_old);
+    rb_program_slots(s_p_old.id);
     s_p_old.vsrc = VS_OLD;
     if (!getenv("RECOMP_GL_CPU_VERTEX")) {
         if (rb_caps()->vs_uniform_comps >= 1536) {
             s_p_ff.id = link_with(ff_source(3));      /* the general one */
             if (s_p_ff.id) {
-                get_locs(&s_p_ff);
+                rb_program_slots(s_p_ff.id);
                 s_p_ff.vsrc = ff_source(3);
             }
         } else {
@@ -1469,7 +1446,7 @@ static GlProg *vsh_find(const uint32_t (*prog)[4], int n, int build, int exact)
         p->exact = exact;
         p->serial = ++s_vsh_serial;
         p->used = ++s_prog_clock;
-        get_locs(p);
+        rb_program_slots(p->id);
         p->vsrc = src; p->vsrc_owned = 1;      /* kept for the twin */
         if (!exact)                            /* the shader list builds the usual variant only */
             rcp_note(2, 0, 0, NULL, prog, n);  /* v241 */
@@ -1492,7 +1469,7 @@ static GlProg *vsh_find(const uint32_t (*prog)[4], int n, int build, int exact)
 static void zvar_set(GlProg *p, GlProg *q)
 {
     static unsigned nb;
-    get_locs(q);
+    rb_program_slots(q->id);
     p->nz = q;
     rcp_note_prog(p, 1, NULL);     /* v241 */
     if (nb++ == 0)
@@ -1742,7 +1719,7 @@ static GlProg *pick_prog(GlProg *p, const RdState *st)
                         fprintf(stderr, "[GL] a specialised fragment shader did not build;"
                                 " that setup keeps the general one\n");
                 } else {
-                    get_locs(e->prog);
+                    rb_program_slots(e->prog->id);
                     rcp_note_prog(p, nz, k);
                     if (s_spec_built++ == 0)
                         fprintf(stderr, "[GL] fragment shaders specialised to each combiner setup"
@@ -1779,7 +1756,7 @@ static GlProg *pick_prog(GlProg *p, const RdState *st)
             free(src);
             if (rb_program_ready(&e->prog->id) == 1) {   /* made ahead at start-up */
                 e->pending = 0;
-                get_locs(e->prog);
+                rb_program_slots(e->prog->id);
                 rcp_note_prog(p, nz, k);
                 return e->prog;
             }
@@ -1788,7 +1765,7 @@ static GlProg *pick_prog(GlProg *p, const RdState *st)
         if (q) {
             q->id = link_with2(p->vsrc, src);
             if (q->id) {
-                get_locs(q);
+                rb_program_slots(q->id);
                 e->prog = q;
                 rcp_note_prog(p, nz, k);       /* v241 */
                 if (s_spec_built++ == 0)
@@ -2373,19 +2350,23 @@ static int init_gl(void)
 
     /* Stand-ins for a stage whose texture is unusable: the software sampler
      * reads such a stage as white, and so does this. */
-    rb_tex_new(&s_white2d);
-    rb_tex_bind_raw(GL_TEXTURE_2D, s_white2d);
-    rb_tex_image(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_BGRA,
-                 GL_UNSIGNED_INT_8_8_8_8_REV, &white);
-    rb_tex_param(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    rb_tex_param(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    rb_tex_new(&s_whitecube);
-    rb_tex_bind_raw(GL_TEXTURE_CUBE_MAP, s_whitecube);
-    for (i = 0; i < 6; i++)
-        rb_tex_image(GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, GL_RGBA8, 1, 1, 0,
-                     GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, &white);
-    rb_tex_param(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    rb_tex_param(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    {
+        RbTexDesc d;
+        RbSamplerDesc sd;
+        memset(&d, 0, sizeof d);
+        d.format = RB_TF_BGRA8; d.w = d.h = d.levels = 1;
+        s_white2d = rb_tex_make(&d);
+        rb_tex_write(s_white2d, 0, 0, 4, &white);
+        d.cube = 1;
+        s_whitecube = rb_tex_make(&d);
+        for (i = 0; i < 6; i++)
+            rb_tex_write(s_whitecube, i, 0, 4, &white);
+        memset(&sd, 0, sizeof sd);
+        sd.mag = sd.min = RB_FILTER_NEAREST; sd.mip = RB_MIP_NONE;
+        sd.addr_u = sd.addr_v = sd.addr_w = RB_ADDR_CLAMP;
+        sd.aniso = 1;
+        s_white_samp = rb_sampler(&sd);
+    }
 
     /* v77: the vertex ring of the GPU vertex path (its layouts are the backend's, step 6.5) */
     if (s_gpu_vs) {
@@ -3366,19 +3347,15 @@ typedef struct {
     uint64_t shash;           /* v143: sparse hash, see tex_sparse */
     uint32_t full_frame;      /* v143: frame of the last full hash */
     uint32_t used;
-    int      mips;
-    GLuint   id;
-    GLint    p_mag, p_min, p_ws, p_wt;   /* parameters last set on id; 0 unknown */
-    GLint    p_aniso;                    /* v187v: anisotropy last set (0 unknown) */
+    uint32_t id;         /* the backend's texture, 0 before the first upload */
+    RbTexDesc d;         /* ...its shape */
+    int      mips;       /* its other levels hold level 0's mips */
     int      rewritten;  /* seen changing between two binds of one frame */
-    int      alloc;      /* storage allocated (w x h RGBA8) */
     int      from_gpu;   /* contents copied from a render target on the GPU */
     GLuint   src_fbo;    /* ...from this surface */
     uint32_t src_draws;  /* ...as of this many draws into it */
     int      comp;       /* v80: uploaded as S3TC with the guest's mip chain */
-    int      nlev;       /* ...this many levels of it */
     int      standin;    /* v310i: a bigger stand-in went up: mips whatever the filter */
-    GLint    p_maxlev;   /* GL_TEXTURE_MAX_LEVEL last set (GL default 1000) */
     XboxGwMark wm, wmp;  /* v117: write-watch over its bytes and its palette */
     uint32_t w_dirty_frame, w_ban;   /* ...last frame it reported a write; off until */
     int      w_streak;   /* ...frames in a row it did */
@@ -3388,15 +3365,39 @@ typedef struct {
 static int s_dxt_ok = -1;      /* S3TC uploads usable */
 static uint32_t s_n_texcomp;   /* of the uploads, how many went up compressed */
 
-/* The S3TC format and block bytes for a guest DXT colour format, or 0. */
-static GLenum dxt_gl_format(uint32_t color, uint32_t *block)
+/* The compressed format and block bytes for a guest DXT colour format, or -1. */
+static int tex_dxt_format(uint32_t color, uint32_t *block)
 {
     switch (color) {
-    case 0x0C: *block = 8;  return GL_COMPRESSED_RGBA_S3TC_DXT1_EXT;
-    case 0x0E: *block = 16; return GL_COMPRESSED_RGBA_S3TC_DXT3_EXT;
-    case 0x0F: *block = 16; return GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
+    case 0x0C: *block = 8;  return RB_TF_DXT1;
+    case 0x0E: *block = 16; return RB_TF_DXT3;
+    case 0x0F: *block = 16; return RB_TF_DXT5;
     }
-    return 0;
+    return -1;
+}
+
+/* e's backend texture in this shape: the one it has when that is it, else a new one */
+static int tex_shape(GlTex *e, int format, int cube, uint32_t w, uint32_t h, uint32_t levels)
+{
+    RbTexDesc d;
+    d.format = (uint32_t)format; d.cube = cube ? 1 : 0; d.w = w; d.h = h; d.levels = levels;
+    if (e->id && !memcmp(&d, &e->d, sizeof d))
+        return 1;
+    rb_tex_free(e->id);
+    e->d = d;
+    e->id = rb_tex_make(&d);
+    return e->id != 0;
+}
+static uint32_t tex_levels(uint32_t w, uint32_t h)      /* down to 1x1 */
+{
+    uint32_t n = 1;
+    while (w > 1 || h > 1) { w >>= 1; h >>= 1; n++; }
+    return n;
+}
+/* mipmapped when the title asks: a power of two each way and normalised coordinates */
+static int tex_mippable(const RdTexture *t)
+{
+    return !(t->width & (t->width - 1)) && !(t->height & (t->height - 1)) && t->normalised;
 }
 static GlTex s_tex[RD_TEXTURES];
 static uint32_t s_tex_clock;
@@ -3765,10 +3766,29 @@ void render_dxt3_decode(const void *src, int w, int h, void *bgra)
         }
 }
 
-/* The stand-in for t (its level 0's hash h): its own levels, then the
+/* The guest's DXT chain at t: the levels of it in memory, each one's bytes in size[]. */
+static uint32_t dxt_chain(const RdTexture *t, uint32_t block, uint32_t size[16])
+{
+    uint32_t n, levels = t->levels ? t->levels : 1, w = t->width, h = t->height;
+    uint32_t off = 0, limit = 2u * t->bytes;             /* chain < 4/3 */
+    for (n = 0; n < levels && n < 16; ) {
+        uint32_t bw = (w + 3) / 4, bh = (h + 3) / 4;
+        size[n] = (bw ? bw : 1) * (bh ? bh : 1) * block;
+        if (off + size[n] > limit)
+            break;
+        off += size[n++];
+        if (w == 1 && h == 1)
+            break;
+        w = w > 1 ? w >> 1 : 1;
+        h = h > 1 ? h >> 1 : 1;
+    }
+    return n;
+}
+
+/* The stand-in for t (its level 0's hash h) into tex: its own levels, then the
  * guest's chain from mem. How many levels went up, or 0; -1 for one
  * uncompressed level (v310i). */
-static int standin_upload(const RdTexture *t, const uint8_t *mem, uint64_t h, GLenum cfmt,
+static int standin_upload(GlTex *tex, const RdTexture *t, const uint8_t *mem, uint64_t h, int fmt,
                           uint32_t block)
 {
     int i, n = 0;
@@ -3778,8 +3798,9 @@ static int standin_upload(const RdTexture *t, const uint8_t *mem, uint64_t h, GL
     for (i = 0; i < STANDIN_MAX; i++) {
         StandIn *e = &s_standin[i];
         if (e->nlev && e->key == h && e->n == t->bytes && e->rgba) {
-            rb_tex_image(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)e->w, (GLsizei)e->h, 0, GL_BGRA,
-                         GL_UNSIGNED_INT_8_8_8_8_REV, e->lev[0]);
+            tex_shape(tex, RB_TF_BGRA8, 0, (uint32_t)e->w, (uint32_t)e->h,
+                      tex_levels((uint32_t)e->w, (uint32_t)e->h));
+            rb_tex_write(tex->id, 0, 0, (uint32_t)e->lsz[0], e->lev[0]);
             e->used = ++s_standin_clock;
             if (e->hits++ < 3)
                 fprintf(stderr, "[GL] stand-in %dx%d (uncompressed) used for texture %ux%u at 0x%08X\n",
@@ -3788,23 +3809,15 @@ static int standin_upload(const RdTexture *t, const uint8_t *mem, uint64_t h, GL
             break;
         }
         if (e->nlev && e->key == h && e->n == t->bytes) {
-            uint32_t lv, levels = t->levels ? t->levels : 1, w = t->width, hh = t->height;
-            uint32_t off = t->offset, limit = t->offset + 2u * t->bytes;
+            uint32_t size[16], lv, chain = dxt_chain(t, block, size), off = t->offset;
+            if (chain > 16u - (uint32_t)e->nlev)
+                chain = 16u - (uint32_t)e->nlev;
+            tex_shape(tex, fmt, 0, (uint32_t)e->w, (uint32_t)e->h, (uint32_t)e->nlev + chain);
             for (n = 0; n < e->nlev; n++)
-                rb_tex_image_dxt(GL_TEXTURE_2D, n, cfmt, (GLsizei)(e->w >> n),
-                                       (GLsizei)(e->h >> n), 0, (GLsizei)e->lsz[n], e->lev[n]);
-            for (lv = 0; lv < levels && n < 16; lv++) {
-                uint32_t bw = (w + 3) / 4, bh = (hh + 3) / 4;
-                uint32_t sz = (bw ? bw : 1) * (bh ? bh : 1) * block;
-                if (off + sz > limit)
-                    break;
-                rb_tex_image_dxt(GL_TEXTURE_2D, n++, cfmt, (GLsizei)w, (GLsizei)hh, 0,
-                                       (GLsizei)sz, mem + off);
-                off += sz;
-                if (w == 1 && hh == 1)
-                    break;
-                w = w > 1 ? w >> 1 : 1;
-                hh = hh > 1 ? hh >> 1 : 1;
+                rb_tex_write(tex->id, 0, n, (uint32_t)e->lsz[n], e->lev[n]);
+            for (lv = 0; lv < chain; lv++) {
+                rb_tex_write(tex->id, 0, n++, size[lv], mem + off);
+                off += size[lv];
             }
             e->used = ++s_standin_clock;
             if (e->hits++ < 3)
@@ -3918,7 +3931,7 @@ static int rgba_find(const uint32_t *px, int W, int H, const uint32_t *small, in
  * 1. Texel coordinates are scaled by the guest's size, so a bigger GL
  * texture is drawn the same either way. */
 #define RGBA_FOUND_MAX 8
-static int rgba_standin_upload(const RdTexture *t, const uint32_t *px)
+static int rgba_standin_upload(GlTex *tex, const RdTexture *t, const uint32_t *px)
 {
     int i, done = 0, nf = 0, K = 1;
     uint64_t key = 0;
@@ -3937,8 +3950,9 @@ static int rgba_standin_upload(const RdTexture *t, const uint32_t *px)
             if (!key)
                 key = hash_bytes((const uint8_t *)px, (size_t)W * (size_t)H * 4u);
             if (e->key == key) {
-                rb_tex_image(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)e->w, (GLsizei)e->h, 0, GL_BGRA,
-                             GL_UNSIGNED_INT_8_8_8_8_REV, e->data);
+                tex_shape(tex, RB_TF_BGRA8, 0, (uint32_t)e->w, (uint32_t)e->h,
+                          tex_mippable(t) ? tex_levels((uint32_t)e->w, (uint32_t)e->h) : 1);
+                rb_tex_write(tex->id, 0, 0, (uint32_t)e->w * (uint32_t)e->h * 4u, e->data);
                 e->used = ++s_standin_clock;
                 if (e->hits++ < 2)
                     fprintf(stderr, "[GL] stand-in %dx%d used for texture %ux%u format 0x%02X at 0x%08X\n",
@@ -3976,8 +3990,9 @@ static int rgba_standin_upload(const RdTexture *t, const uint32_t *px)
                 }
                 fe[n]->used = ++s_standin_clock;
             }
-            rb_tex_image(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)BW, (GLsizei)BH, 0, GL_BGRA,
-                         GL_UNSIGNED_INT_8_8_8_8_REV, big);
+            tex_shape(tex, RB_TF_BGRA8, 0, (uint32_t)BW, (uint32_t)BH,
+                      tex_mippable(t) ? tex_levels((uint32_t)BW, (uint32_t)BH) : 1);
+            rb_tex_write(tex->id, 0, 0, (uint32_t)(BW * BH * 4u), big);
             free(big);
             done = 1;
             if (logged < 24) {
@@ -4000,13 +4015,40 @@ static uint64_t tex_hash(const RdTexture *t, const uint8_t *mem)
 }
 
 
-static GLenum gl_wrap(uint32_t mode)
+static uint8_t tex_addr(uint32_t mode)
 {
-    switch (mode) {
-    case 1:  return GL_REPEAT;
-    case 2:  return GL_MIRRORED_REPEAT;
-    default: return GL_CLAMP_TO_EDGE;
+    return mode == 1 ? RB_ADDR_WRAP : mode == 2 ? RB_ADDR_MIRROR : RB_ADDR_CLAMP;
+}
+
+/* v80: DXT textures go up as they are. Decoding every block to RGBA8 on the CPU, uploading four to
+ * eight times the bytes and then generating mips was the other half of the area-entry hitches (run
+ * 79: 96-120 uploads, 180-220 ms in one frame). The GPU reads S3TC natively and the guest's own mip
+ * chain follows level 0 in memory, so there is nothing to decode or generate. RECOMP_GL_DXT=0
+ * restores the CPU decode. 0: the driver refused it. */
+static int dxt_upload(GlTex *e, const RdTexture *t, const uint8_t *mem, int dxt, uint32_t block)
+{
+    uint32_t size[16], lv, n = dxt_chain(t, block, size), off = t->offset;
+    if (!n || !tex_shape(e, dxt, 0, t->width, t->height, n))
+        return 0;
+    for (lv = 0; lv < n; lv++) {
+        /* v312b: DXT3/5 see-through texels take their visible neighbours' colour
+         * (dxt_bleed_level) */
+        const uint8_t *src = mem + off;
+        uint8_t *cp = NULL;
+        int ok;
+        if (block == 16 && dxt_fringe_on() && (cp = (uint8_t *)malloc(size[lv])) != NULL) {
+            uint32_t bw = ((t->width >> lv) + 3) / 4, bh = ((t->height >> lv) + 3) / 4;
+            memcpy(cp, src, size[lv]);
+            dxt_bleed_level(cp, bw ? bw : 1, bh ? bh : 1, dxt == RB_TF_DXT5);
+            src = cp;
+        }
+        ok = rb_tex_write(e->id, 0, (int)lv, size[lv], src);
+        free(cp);
+        if (!ok)
+            return 0;
+        off += size[lv];
     }
+    return 1;
 }
 
 /* Can `g`'s GL texture stand for texture `t`? Same memory from its first
@@ -4048,30 +4090,29 @@ static void tex_copy_from_surface(GlTex *e, const RdTexture *t, GlSurf *g)
         small_native = !(v && v[0] == 's');
     }
     native = small_native && s_scale > 1 && g->w <= 128 && g->h <= 128;
-    /* alloc 2: storage at the scaled size (v87); a CPU upload in between
-     * re-specified it at the guest size (alloc 1) */
-    int remake = native ? e->alloc != 1 : s_scale == 1 ? !e->alloc : e->alloc != 2;
-    if (remake)
-        e->alloc = native || s_scale == 1 ? 1 : 2;
     /* v277: with MSAA the surface's samples are resolved first: a copy out
      * of a multisampled framebuffer may not flip or move (GL), so the
      * game's frame-as-texture effects (the boost blur, the garage previews)
      * would read nothing */
     if (s_msaa > 1)
         surf_resolve(g);
+    /* at the scaled size (v87), or the guest's */
+    tex_shape(e, t->color == 0x1E ? RB_TF_BGRX8 : RB_TF_BGRA8, 0,
+              native ? t->width : (uint32_t)SC(t->width),
+              native ? t->height : (uint32_t)SC(t->height), 1);
     if (native)
-        rb_tex_from_target(e->id, remake, t->color == 0x1E, (int)t->width, (int)t->height,
-                           guest_res_fbo(s_msaa > 1 ? s_resolve_fbo : g->fbo, g->w, g->h), (int)g->h);
+        rb_tex_from_target(e->id, guest_res_fbo(s_msaa > 1 ? s_resolve_fbo : g->fbo, g->w, g->h),
+                           (int)g->h);
     else
-        rb_tex_from_target(e->id, remake, t->color == 0x1E, SC(t->width), SC(t->height),
-                           s_msaa > 1 ? s_resolve_fbo : g->fbo, SC(g->h));
+        rb_tex_from_target(e->id, s_msaa > 1 ? s_resolve_fbo : g->fbo, SC(g->h));
     e->from_gpu = 1;
     e->src_fbo = g->fbo;
     e->src_draws = g->draws;
     e->hash = 0;            /* guest bytes are not what it holds */
     e->wm.ok = 0;
     e->checked_frame = s_frame;
-    e->mips = -1;
+    e->comp = 0;
+    e->standin = 0;
     s_n_gpucopy++;
 }
 
@@ -4125,7 +4166,7 @@ void render_cpu_access(uint32_t va, uint32_t bytes)
 }
 
 /* Anisotropic filtering, the settings menu's choice (host/settings_menu.cpp): 0 for RECOMP_GL_ANISO;
-   each change counted, and every texture set to it again at its next use */
+   each change counted (tex_aniso) */
 static volatile int s_aniso_set, s_aniso_gen;
 
 void render_set_aniso(int n)
@@ -4152,6 +4193,31 @@ static int tex_nearest(void)
     return on;
 }
 
+/* v187v: RECOMP_GL_ANISO=2/4/8/16, or the settings menu's choice (render_set_aniso, read again when
+ * it changes): anisotropic filtering of mipmapped textures (sharper ground and walls at an angle);
+ * the original is off (1). Capped at what the driver offers. */
+static int tex_aniso(void)
+{
+    static int aniso = -1, seen;
+    if (aniso < 0 || seen != s_aniso_gen) {
+        const char *ev = getenv("RECOMP_GL_ANISO");
+        int mx = rb_caps()->aniso;
+        seen = s_aniso_gen;
+        aniso = s_aniso_set > 0 ? s_aniso_set : ev ? atoi(ev) : 1;
+        if (aniso > 1 && mx) {
+            if (aniso > mx) aniso = mx;
+            if (aniso > 16) aniso = 16;
+            fprintf(stderr, "[GL] anisotropic filtering %dx (RECOMP_GL_ANISO; driver"
+                    " maximum reported %d)\n", aniso, mx);
+        } else {
+            if (aniso > 1)
+                fprintf(stderr, "[GL] anisotropic filtering not offered by the driver\n");
+            aniso = 1;
+        }
+    }
+    return aniso;
+}
+
 static void bind_texture(int stage, const RdTexture *t)
 {
     const uint8_t *mem = (const uint8_t *)xbox_GetMemoryOffset();
@@ -4160,11 +4226,10 @@ static void bind_texture(int stage, const RdTexture *t)
         const char *ev = getenv("RECOMP_GL_TEX_PROBES");
         s_tex_probes = ev ? atoi(ev) : 3;
     }
-    GLenum target = t->cube ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D;
     uint32_t mag = (t->filter >> 24) & 0xF, min = (t->filter >> 16) & 0xFF;
     int i, linear, mips, gpu_now = 0;
 
-#define TEX_MATCH(c) ((c)->id && (c)->va == t->offset && (c)->w == t->width \
+#define TEX_MATCH(c) ((c)->used && (c)->va == t->offset && (c)->w == t->width \
         && (c)->h == t->height && (c)->color == t->color && (c)->palette == t->palette \
         && (c)->cube == (uint32_t)t->cube && (c)->pitch == t->pitch)
     /* v117: a direct-mapped hint before the scan of all 512 */
@@ -4178,24 +4243,18 @@ static void bind_texture(int stage, const RdTexture *t)
             e = c;
             break;
         }
-        if (!c->id || c->used < victim->used)
+        if (c->used < victim->used)
             victim = c;
     }
 #undef TEX_MATCH
     if (!e) {
         e = victim;
-        if (!e->id) {
-            rb_tex_new(&e->id);
-            e->p_mag = e->p_min = e->p_ws = e->p_wt = 0;
-            e->p_aniso = 0;
-            e->p_maxlev = 1000;
-        }
         e->va = t->offset; e->w = t->width; e->h = t->height;
         e->color = t->color; e->palette = t->palette; e->cube = (uint32_t)t->cube;
         e->pitch = t->pitch; e->bytes = t->bytes;
-        e->hash = 0; e->checked_frame = 0; e->mips = -1; e->rewritten = 0;
-        e->alloc = 0; e->from_gpu = 0; e->src_fbo = 0; e->src_draws = 0;
-        e->comp = 0; e->nlev = 0; e->standin = 0;
+        e->hash = 0; e->checked_frame = 0; e->mips = 0; e->rewritten = 0;
+        e->from_gpu = 0; e->src_fbo = 0; e->src_draws = 0;
+        e->comp = 0; e->standin = 0;
         e->wm.ok = e->wmp.ok = 0; e->w_streak = 0; e->w_ban = 0;
     }
     s_tex_hint[hk] = (uint16_t)(e - s_tex + 1);
@@ -4243,11 +4302,6 @@ static void bind_texture(int stage, const RdTexture *t)
         }
     }
 
-    rb_unit_bind(t->cube ? 4 + stage : stage, target, e->id);
-    /* v169: the unit is made active only before a call that needs it (an
-     * upload, a parameter change) -- most binds need none, and making it
-     * active every time was 1.5 glActiveTexture calls a draw */
-    const int bt_unit = t->cube ? 4 + stage : stage;
     /* Small textures are re-checked on every bind: a title that streams
      * decals through one buffer rewrites it between draws of a frame, and
      * checking once a frame drew every one of them with the first image --
@@ -4315,9 +4369,10 @@ static void bind_texture(int stage, const RdTexture *t)
             s_tm[2] += TM_NOW() - t0;
         }
     }
+    if (!e->id)
+        need = 1;                      /* nothing uploaded yet */
     if (need) {
         uint64_t t0 = TM_NOW();
-        rb_active_unit(bt_unit);
         uint64_t h;
         int same_frame = e->checked_frame == s_frame;
         if ((int32_t)(e->w_ban - s_frame) <= 0) {
@@ -4338,15 +4393,8 @@ static void bind_texture(int stage, const RdTexture *t)
             e->rewritten = 1;
         if (h != e->hash) {
             uint32_t faces = t->cube ? 6 : 1, f, block = 0;
-            GLenum cfmt = dxt_gl_format(t->color, &block);
+            int dxt = tex_dxt_format(t->color, &block), n;
             uint32_t *px;
-            /* v80: DXT textures go up as they are. Decoding every block to
-             * RGBA8 on the CPU, uploading four to eight times the bytes and
-             * then generating mips was the other half of the area-entry
-             * hitches (run 79: 96-120 uploads, 180-220 ms in one frame). The
-             * GPU reads S3TC natively and the guest's own mip chain follows
-             * level 0 in memory, so there is nothing to decode or generate.
-             * RECOMP_GL_DXT=0 restores the CPU decode. */
             if (s_dxt_ok < 0) {
                 const char *ev = getenv("RECOMP_GL_DXT");
                 s_dxt_ok = rb_caps()->dxt
@@ -4357,203 +4405,76 @@ static void bind_texture(int stage, const RdTexture *t)
             e->standin = 0;
             if (s_standin_any)
                 standin_miss(t, h);
-            if (cfmt == GL_COMPRESSED_RGBA_S3TC_DXT3_EXT && s_dxt_ok && !t->cube && !t->palette
+            /* v310: a bigger stand-in (render_tex_standin); v310i: an
+             * uncompressed one gets mips from level 0, as any other */
+            if (dxt == RB_TF_DXT3 && s_dxt_ok && !t->cube && !t->palette
                     && !(t->width & 3) && !(t->height & 3)
-                    && (e->nlev = standin_upload(t, mem, h, cfmt, block)) != 0) {
-                /* v310: a bigger stand-in (render_tex_standin); v310i: an
-                 * uncompressed one gets mips from level 0, as any other */
-                e->comp = e->nlev > 0;
-                if (e->nlev < 0) e->nlev = 0;
+                    && (n = standin_upload(e, t, mem, h, dxt, block)) != 0) {
+                e->comp = n > 0;
                 e->standin = 1;
-                e->hash = h;
-                e->mips = -1;
-                e->alloc = 1;
-                e->from_gpu = 0;
-                s_n_texup++;
-                s_n_texcomp += e->comp;
-                s_tm[3] += TM_NOW() - t0;
-                goto uploaded;
-            }
-            if (cfmt && s_dxt_ok && !t->cube && !t->palette
-                    && !(t->width & 3) && !(t->height & 3)) {
-                uint32_t lv, levels = t->levels ? t->levels : 1, n = 0;
-                uint32_t w = t->width, hh = t->height, off = t->offset;
-                uint32_t limit = t->offset + 2u * t->bytes;  /* chain < 4/3 */
-                /* v172: the error checks are waits for the GL thread; once 16
-                 * uploads went through without one, they are taken as good */
-                static int dxt_good;
-                int check = !rb_threaded() || dxt_good < 16;
-                if (check) rb_errors_clear();
-                for (lv = 0; lv < levels && lv < 16; lv++) {
-                    uint32_t bw = (w + 3) / 4, bh = (hh + 3) / 4;
-                    uint32_t sz = (bw ? bw : 1) * (bh ? bh : 1) * block;
-                    if (off + sz > limit)
-                        break;
-                    {
-                        /* v312b: DXT3/5 see-through texels take their
-                         * visible neighbours' colour (dxt_bleed_level) */
-                        const uint8_t *src = mem + off;
-                        uint8_t *cp = NULL;
-                        if (block == 16 && dxt_fringe_on()
-                                && (cp = (uint8_t *)malloc(sz)) != NULL) {
-                            memcpy(cp, src, sz);
-                            dxt_bleed_level(cp, bw ? bw : 1, bh ? bh : 1,
-                                            cfmt == GL_COMPRESSED_RGBA_S3TC_DXT5_EXT);
-                            src = cp;
-                        }
-                        rb_tex_image_dxt(GL_TEXTURE_2D, (GLint)lv, cfmt,
-                                               (GLsizei)w, (GLsizei)hh, 0,
-                                               (GLsizei)sz, src);
-                        free(cp);
-                    }
-                    off += sz;
-                    n++;
-                    if (w == 1 && hh == 1)
-                        break;
-                    w = w > 1 ? w >> 1 : 1;
-                    hh = hh > 1 ? hh >> 1 : 1;
-                }
-                if (n && (!check || rb_no_error())) {
-                    if (check) dxt_good++;
-                    e->comp = 1;
-                    e->nlev = (int)n;
-                    e->hash = h;
-                    e->mips = -1;
-                    e->alloc = 1;
-                    e->from_gpu = 0;
-                    s_n_texup++;
-                    s_n_texcomp++;
-                    s_tm[3] += TM_NOW() - t0;
-                    goto uploaded;
-                }
-                /* the driver refused it: the CPU decode below */
-            }
-            e->comp = 0;
-            e->nlev = 0;
-            px = (uint32_t *)malloc((size_t)t->width * t->height * 4);
-            if (px) {
-                for (f = 0; f < faces; f++) {
+            } else if (dxt >= 0 && s_dxt_ok && !t->cube && !t->palette
+                    && !(t->width & 3) && !(t->height & 3) && dxt_upload(e, t, mem, dxt, block)) {
+                e->comp = 1;
+            } else {                   /* decoded on the CPU */
+                e->comp = 0;
+                px = (uint32_t *)malloc((size_t)t->width * t->height * 4);
+                for (f = 0; px && f < faces; f++) {
                     if (!host_texture_decode(t, f, px))
                         memset(px, 0xFF, (size_t)t->width * t->height * 4);
-                    else if (!f && s_rstandin_any && rgba_standin_upload(t, px))
+                    else if (!f && s_rstandin_any && rgba_standin_upload(e, t, px))
                         continue;           /* v310e: a bigger one went up */
-                    rb_tex_image(t->cube ? GL_TEXTURE_CUBE_MAP_POSITIVE_X + f
-                                         : GL_TEXTURE_2D,
-                                 0, GL_RGBA8, (GLsizei)t->width,
-                                 (GLsizei)t->height, 0, GL_BGRA,
-                                 GL_UNSIGNED_INT_8_8_8_8_REV, px);
+                    if (!f)
+                        tex_shape(e, RB_TF_BGRA8, t->cube, t->width, t->height,
+                                  tex_mippable(t) ? tex_levels(t->width, t->height) : 1);
+                    rb_tex_write(e->id, (int)f, 0, t->width * t->height * 4u, px);
                 }
                 free(px);
             }
             e->hash = h;
-            e->mips = -1;
-            e->alloc = 1;
+            e->mips = 0;
             e->from_gpu = 0;
             s_n_texup++;
+            s_n_texcomp += e->comp;
             s_tm[3] += TM_NOW() - t0;
         }
     }
-uploaded:
     /* Mip-mapped minification when the title asks for it. The Xbox GPU would
      * read the title's own mip chain; generating one from level 0 is close
      * and is what stops distant textures shimmering into noise. */
     linear = (mag == 2 || min == 2 || min == 4 || min == 6);
-    mips = (min >= 3 && min <= 6) && !(t->width & (t->width - 1))
-        && !(t->height & (t->height - 1)) && t->normalised;
+    mips = (min >= 3 && min <= 6) && tex_mippable(t);
     if (e->standin && min == 2 && t->normalised) {
         /* v310i: a stand-in is bigger than the guest's texture, so the
          * game's plain linear filter would shimmer: trilinear over its mips */
         mips = 1;
         min = 6;
     }
-    if (e->comp) {
-        /* the guest's chain: only as many levels as it has, and with one
-         * level no mip filter at all (what the Xbox GPU does: LOD clamps to the
-         * levels in FORMAT) */
-        GLint want = e->nlev - 1;
-        if (want < 0) want = 0;
-        mips = mips && e->nlev > 1;
-        if (e->p_maxlev != want) {
-            rb_active_unit(bt_unit); rb_tex_param(target, GL_TEXTURE_MAX_LEVEL, want);
-            e->p_maxlev = want;
-        }
-    } else {
-        if (e->p_maxlev != 1000) {
-            rb_active_unit(bt_unit); rb_tex_param(target, GL_TEXTURE_MAX_LEVEL, 1000);
-            e->p_maxlev = 1000;
-        }
-        if (mips && e->mips != 1) {
-            rb_active_unit(bt_unit); rb_tex_mipmaps(target);
-            e->mips = 1;
-        }
+    /* a compressed one has the guest's own chain, with one level no mip filter at all (what the
+     * Xbox GPU does: LOD clamps to the levels in FORMAT); the others' are made from level 0 */
+    mips = mips && e->id && e->d.levels > 1;
+    if (mips && !e->comp && !e->mips) {
+        rb_tex_mips(e->id);
+        e->mips = 1;
     }
     {
-        GLint want_mag = mag == 2 ? GL_LINEAR : GL_NEAREST;
-        GLint want_min = mips ? ((min == 3) ? GL_NEAREST_MIPMAP_NEAREST
-                               : (min == 4) ? GL_LINEAR_MIPMAP_NEAREST
-                               : (min == 5) ? GL_NEAREST_MIPMAP_LINEAR
-                                            : GL_LINEAR_MIPMAP_LINEAR)
-                              : (linear ? GL_LINEAR : GL_NEAREST);
-        GLint ws = (GLint)gl_wrap(t->addr_u), wt = (GLint)gl_wrap(t->addr_v);
+        RbSamplerDesc sd;
+        sd.mag = mag == 2 ? RB_FILTER_LINEAR : RB_FILTER_NEAREST;
+        if (mips) {
+            sd.min = min == 3 || min == 5 ? RB_FILTER_NEAREST : RB_FILTER_LINEAR;
+            sd.mip = min == 3 || min == 4 ? RB_MIP_NEAREST : RB_MIP_LINEAR;
+        } else {
+            sd.min = linear ? RB_FILTER_LINEAR : RB_FILTER_NEAREST;
+            sd.mip = RB_MIP_NONE;
+        }
         if (tex_nearest()) {
-            want_mag = GL_NEAREST;
-            want_min = mips ? GL_NEAREST_MIPMAP_LINEAR : GL_NEAREST;
+            sd.mag = sd.min = RB_FILTER_NEAREST;
+            if (mips) sd.mip = RB_MIP_LINEAR;
         }
-        if (e->p_mag != want_mag) {
-            rb_active_unit(bt_unit); rb_tex_param(target, GL_TEXTURE_MAG_FILTER, want_mag);
-            e->p_mag = want_mag;
-        }
-        if (e->p_min != want_min) {
-            rb_active_unit(bt_unit); rb_tex_param(target, GL_TEXTURE_MIN_FILTER, want_min);
-            e->p_min = want_min;
-        }
-        {
-            /* v187v: RECOMP_GL_ANISO=2/4/8/16 -- anisotropic filtering of
-             * mipmapped textures (sharper ground and walls at an angle);
-             * the original is off (1). Capped at what the driver offers. */
-            /* the settings menu's choice (render_set_aniso): read again when it changes */
-            static GLint aniso = -1;
-            static int seen;
-            GLint want_a;
-            if (aniso < 0 || seen != s_aniso_gen) {
-                const char *ev = getenv("RECOMP_GL_ANISO");
-                seen = s_aniso_gen;
-                aniso = s_aniso_set > 0 ? s_aniso_set : ev ? atoi(ev) : 1;
-                if (aniso > 1 && rb_caps()->aniso) {
-                    /* v187x: through the calls the GL thread forwards
-                     * (glGetIntegerv, glTexParameteri): with GL calls on a
-                     * thread of their own, glGetFloatv / glTexParameterf
-                     * ran on the executor, which has no context -- v187v's
-                     * maximum read 1 and the setting never reached the
-                     * driver (run 187w: read back as 0) */
-                    GLint mx = rb_max_aniso();
-                    if (mx >= 2 && aniso > mx) aniso = mx;
-                    if (aniso > 16) aniso = 16;
-                    fprintf(stderr, "[GL] anisotropic filtering %dx (RECOMP_GL_ANISO; driver"
-                            " maximum reported %d)\n", aniso, (int)mx);
-                } else {
-                    if (aniso > 1)
-                        fprintf(stderr, "[GL] anisotropic filtering not offered by the driver\n");
-                    aniso = 1;
-                }
-            }
-            want_a = mips ? aniso : 1;
-            if ((aniso > 1 || e->p_aniso > 1) && e->p_aniso != want_a) {   /* back to 1 too */
-                rb_active_unit(bt_unit);
-                rb_tex_param(target, GL_TEXTURE_MAX_ANISOTROPY, want_a);
-                e->p_aniso = want_a;
-            }
-        }
-        if (e->p_ws != ws) {
-            rb_active_unit(bt_unit); rb_tex_param(target, GL_TEXTURE_WRAP_S, ws);
-            e->p_ws = ws;
-        }
-        if (e->p_wt != wt) {
-            rb_active_unit(bt_unit); rb_tex_param(target, GL_TEXTURE_WRAP_T, wt);
-            if (t->cube)
-                rb_tex_param(target, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
-            e->p_wt = wt;
-        }
+        sd.addr_u = tex_addr(t->addr_u);
+        sd.addr_v = tex_addr(t->addr_v);
+        sd.addr_w = RB_ADDR_CLAMP;
+        sd.aniso = (uint8_t)(mips ? tex_aniso() : 1);
+        rb_tex_bind((t->cube ? RB_TS_CUBE : RB_TS_2D) + stage, e->id, rb_sampler(&sd));
     }
 }
 
@@ -4794,12 +4715,12 @@ static void apply_state(const RdState *st, const GlSurf *s)
             bind_texture(i, t);
             /* The other binding point of the stage gets the stand-in. */
             if (t->cube)
-                rb_unit_bind(i, GL_TEXTURE_2D, s_white2d);
+                rb_tex_bind(RB_TS_2D + i, s_white2d, s_white_samp);
             else
-                rb_unit_bind(4 + i, GL_TEXTURE_CUBE_MAP, s_whitecube);
+                rb_tex_bind(RB_TS_CUBE + i, s_whitecube, s_white_samp);
         } else {
-            rb_unit_bind(i, GL_TEXTURE_2D, s_white2d);
-            rb_unit_bind(4 + i, GL_TEXTURE_CUBE_MAP, s_whitecube);
+            rb_tex_bind(RB_TS_2D + i, s_white2d, s_white_samp);
+            rb_tex_bind(RB_TS_CUBE + i, s_whitecube, s_white_samp);
         }
     }
     for (i = 0; i < 4; i++) {

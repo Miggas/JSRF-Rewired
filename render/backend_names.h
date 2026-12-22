@@ -7,7 +7,14 @@
 #define rb_pipeline RB_BACKEND_PREFIX(pipeline)
 #define rb_bind_pipeline RB_BACKEND_PREFIX(bind_pipeline)
 #define rb_cbuf_bind RB_BACKEND_PREFIX(cbuf_bind)
-#define rb_cbuf_slots RB_BACKEND_PREFIX(cbuf_slots)
+#define rb_program_slots RB_BACKEND_PREFIX(program_slots)
+#define rb_tex_make RB_BACKEND_PREFIX(tex_make)
+#define rb_tex_free RB_BACKEND_PREFIX(tex_free)
+#define rb_tex_write RB_BACKEND_PREFIX(tex_write)
+#define rb_tex_mips RB_BACKEND_PREFIX(tex_mips)
+#define rb_tex_from_target RB_BACKEND_PREFIX(tex_from_target)
+#define rb_sampler RB_BACKEND_PREFIX(sampler)
+#define rb_tex_bind RB_BACKEND_PREFIX(tex_bind)
 #define rb_fixed_lost RB_BACKEND_PREFIX(fixed_lost)
 #define rb_shader_options RB_BACKEND_PREFIX(shader_options)
 #define rb_program_build RB_BACKEND_PREFIX(program_build)
@@ -20,21 +27,6 @@
 #define rb_program_load_ticks RB_BACKEND_PREFIX(program_load_ticks)
 #define rb_use_program RB_BACKEND_PREFIX(use_program)
 #define rb_program_delete RB_BACKEND_PREFIX(program_delete)
-#define rb_uniform_loc RB_BACKEND_PREFIX(uniform_loc)
-#define rb_uniform_vec4_len RB_BACKEND_PREFIX(uniform_vec4_len)
-#define rb_u1i RB_BACKEND_PREFIX(u1i)
-#define rb_u1ui RB_BACKEND_PREFIX(u1ui)
-#define rb_u1f RB_BACKEND_PREFIX(u1f)
-#define rb_u2f RB_BACKEND_PREFIX(u2f)
-#define rb_u3f RB_BACKEND_PREFIX(u3f)
-#define rb_u4f RB_BACKEND_PREFIX(u4f)
-#define rb_u1iv RB_BACKEND_PREFIX(u1iv)
-#define rb_u1uiv RB_BACKEND_PREFIX(u1uiv)
-#define rb_u1fv RB_BACKEND_PREFIX(u1fv)
-#define rb_u2fv RB_BACKEND_PREFIX(u2fv)
-#define rb_u3fv RB_BACKEND_PREFIX(u3fv)
-#define rb_u4fv RB_BACKEND_PREFIX(u4fv)
-#define rb_umat4 RB_BACKEND_PREFIX(umat4)
 #define rb_bind_draw RB_BACKEND_PREFIX(bind_draw)
 #define rb_draw_bound RB_BACKEND_PREFIX(draw_bound)
 #define rb_draw_bound_set RB_BACKEND_PREFIX(draw_bound_set)
@@ -43,8 +35,6 @@
 #define rb_scissor_get RB_BACKEND_PREFIX(scissor_get)
 #define rb_scissor_once RB_BACKEND_PREFIX(scissor_once)
 #define rb_bindings_lost RB_BACKEND_PREFIX(bindings_lost)
-#define rb_active_unit RB_BACKEND_PREFIX(active_unit)
-#define rb_unit_bind RB_BACKEND_PREFIX(unit_bind)
 #define rb_bind_vbuf RB_BACKEND_PREFIX(bind_vbuf)
 #define rb_vbuf_lost RB_BACKEND_PREFIX(vbuf_lost)
 #define rb_vbuf_bound_set RB_BACKEND_PREFIX(vbuf_bound_set)
@@ -63,16 +53,6 @@
 #define rb_read_pixels RB_BACKEND_PREFIX(read_pixels)
 #define rb_resolve RB_BACKEND_PREFIX(resolve)
 #define rb_target_scaled RB_BACKEND_PREFIX(target_scaled)
-#define rb_tex_new RB_BACKEND_PREFIX(tex_new)
-#define rb_tex_delete RB_BACKEND_PREFIX(tex_delete)
-#define rb_tex_image RB_BACKEND_PREFIX(tex_image)
-#define rb_tex_image_dxt RB_BACKEND_PREFIX(tex_image_dxt)
-#define rb_tex_param RB_BACKEND_PREFIX(tex_param)
-#define rb_tex_mipmaps RB_BACKEND_PREFIX(tex_mipmaps)
-#define rb_errors_clear RB_BACKEND_PREFIX(errors_clear)
-#define rb_no_error RB_BACKEND_PREFIX(no_error)
-#define rb_max_aniso RB_BACKEND_PREFIX(max_aniso)
-#define rb_tex_from_target RB_BACKEND_PREFIX(tex_from_target)
 #define rb_buf_bind RB_BACKEND_PREFIX(buf_bind)
 #define rb_buf_data RB_BACKEND_PREFIX(buf_data)
 #define rb_buf_sub RB_BACKEND_PREFIX(buf_sub)
@@ -91,9 +71,6 @@
 #define rb_attr_on RB_BACKEND_PREFIX(attr_on)
 #define rb_attr_off RB_BACKEND_PREFIX(attr_off)
 #define rb_attr_pointer RB_BACKEND_PREFIX(attr_pointer)
-#define rb_attr_format RB_BACKEND_PREFIX(attr_format)
-#define rb_attr_binding RB_BACKEND_PREFIX(attr_binding)
-#define rb_vbufs RB_BACKEND_PREFIX(vbufs)
 #define rb_attr_const4fv RB_BACKEND_PREFIX(attr_const4fv)
 #define rb_attr_const4f RB_BACKEND_PREFIX(attr_const4f)
 #define rb_draw_elements RB_BACKEND_PREFIX(draw_elements)
@@ -111,7 +88,6 @@
 #define rb_init_state RB_BACKEND_PREFIX(init_state)
 #define rb_thread_start RB_BACKEND_PREFIX(thread_start)
 #define rb_pump RB_BACKEND_PREFIX(pump)
-#define rb_tex_bind_raw RB_BACKEND_PREFIX(tex_bind_raw)
 #define rb_errors_drain RB_BACKEND_PREFIX(errors_drain)
 #define rb_error RB_BACKEND_PREFIX(error)
 #define rb_overlay_init RB_BACKEND_PREFIX(overlay_init)
@@ -128,7 +104,14 @@
     rb_pipeline, \
     rb_bind_pipeline, \
     rb_cbuf_bind, \
-    rb_cbuf_slots, \
+    rb_program_slots, \
+    rb_tex_make, \
+    rb_tex_free, \
+    rb_tex_write, \
+    rb_tex_mips, \
+    rb_tex_from_target, \
+    rb_sampler, \
+    rb_tex_bind, \
     rb_fixed_lost, \
     rb_shader_options, \
     rb_program_build, \
@@ -141,21 +124,6 @@
     rb_program_load_ticks, \
     rb_use_program, \
     rb_program_delete, \
-    rb_uniform_loc, \
-    rb_uniform_vec4_len, \
-    rb_u1i, \
-    rb_u1ui, \
-    rb_u1f, \
-    rb_u2f, \
-    rb_u3f, \
-    rb_u4f, \
-    rb_u1iv, \
-    rb_u1uiv, \
-    rb_u1fv, \
-    rb_u2fv, \
-    rb_u3fv, \
-    rb_u4fv, \
-    rb_umat4, \
     rb_bind_draw, \
     rb_draw_bound, \
     rb_draw_bound_set, \
@@ -164,8 +132,6 @@
     rb_scissor_get, \
     rb_scissor_once, \
     rb_bindings_lost, \
-    rb_active_unit, \
-    rb_unit_bind, \
     rb_bind_vbuf, \
     rb_vbuf_lost, \
     rb_vbuf_bound_set, \
@@ -184,16 +150,6 @@
     rb_read_pixels, \
     rb_resolve, \
     rb_target_scaled, \
-    rb_tex_new, \
-    rb_tex_delete, \
-    rb_tex_image, \
-    rb_tex_image_dxt, \
-    rb_tex_param, \
-    rb_tex_mipmaps, \
-    rb_errors_clear, \
-    rb_no_error, \
-    rb_max_aniso, \
-    rb_tex_from_target, \
     rb_buf_bind, \
     rb_buf_data, \
     rb_buf_sub, \
@@ -212,9 +168,6 @@
     rb_attr_on, \
     rb_attr_off, \
     rb_attr_pointer, \
-    rb_attr_format, \
-    rb_attr_binding, \
-    rb_vbufs, \
     rb_attr_const4fv, \
     rb_attr_const4f, \
     rb_draw_elements, \
@@ -232,7 +185,6 @@
     rb_init_state, \
     rb_thread_start, \
     rb_pump, \
-    rb_tex_bind_raw, \
     rb_errors_drain, \
     rb_error, \
     rb_overlay_init, \
