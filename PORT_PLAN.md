@@ -1886,3 +1886,13 @@ a time, each checked against the old output:
   programs, 31 combiner setups, 37 layouts), 13 KB. A draw that had to wait now has its stand-in made
   after it, so that the next combiner setup with the same vertices and blending needn't: in the
   600-picture check with an empty list, 348 draws wait where 462 did.
+  p238's run: 120 of the 136 made before the start in 0.03 s (the driver's work kept, 2.2 MB), the rest
+  when the game created their vertex programs; 9 draws waited, 0.6 s in all, where 128 did, all for
+  setups not in the list; 14 draws had a stand-in. 5.4 us a draw, those waits included.
+- (2026-12-24) p239, 6.6 (7), the choice: Renderer (OpenGL, Vulkan) in the settings menu's Video tab,
+  from the next start. The list has 144 setups. Of the 8 new, 4 are known shaders and layouts with
+  another blending: the log now says whether the GPU can set blending and layouts per draw, which
+  would need fewer pipelines.
+  - Recording on a thread of its own: left out. A frame of 1000 draws takes about 5 ms of the game's
+    thread, out of 16.7.
+  Next: the list from more of the game; the two renderers compared, then which is the default.

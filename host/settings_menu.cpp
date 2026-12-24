@@ -12,7 +12,7 @@
      the cutscenes' black bars                     port_letterbox_set (screen.cpp)
      early test runs                               port_early_testruns_set (mission_select.cpp)
      the menus' transparency                       read by the renderer (xbox_MenuOpacity)
-   The scale, MSAA and widescreen are set up once at start (the 3D's targets and the game's screen
+   The renderer, scale, MSAA and widescreen are set up once at start (the 3D's targets and the game's screen
    width): changed, they take effect at the next start, and the row shows a "*" while its choice
    differs from the one the game started with.
 
@@ -48,7 +48,7 @@ namespace {
 
 enum Id {
 	CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, BOOST, BOOST_STRENGTH, OBJ_DIST, POP_IN, HUD_SCALE, MENU_CLEAR, LETTERBOX, TEST_RUNS,
-	SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN,
+	RENDERER, SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN,
 	VOLUME,
 	COUNT
 };
@@ -74,6 +74,7 @@ struct Setting {
 
 const Option kOffOn[] = { { "Off", "0" }, { "On", "1" } };
 const Option kBoost[] = { { "On", "new" }, { "Smooth", "smooth" }, { "Original", "original" } };
+const Option kRenderer[] = { { "OpenGL", "opengl" }, { "Vulkan", "vulkan" } };
 const Option kScale[] = { { "Auto", "auto" }, { "1x", "1" }, { "2x", "2" }, { "3x", "3" }, { "4x", "4" },
                           { "5x", "5" }, { "6x", "6" }, { "7x", "7" }, { "8x", "8" } };
 const Option kWindow[] = { { "Windowed", "0" }, { "Full Screen", "1" } };
@@ -98,6 +99,7 @@ Setting g_set[COUNT] = {
 	{ L"game", L"menu_transparency", "Menu Transparency", NULL, 0, 0.0f, 0.9f, 0.05f, "%.0f%%", 100.0f, 1 },
 	{ L"game", L"letterbox", "Black Bars", LIST(kOffOn), 1 },
 	{ L"game", L"early_testruns", "Early Test Runs", LIST(kTestRuns), 1 },
+	{ L"video", L"renderer", "Renderer", LIST(kRenderer), 0 },
 	{ L"video", L"scale", "Scale", LIST(kScale), 0 },
 	{ L"video", L"fullscreen", "Window Mode", LIST(kWindow), 1 },
 	{ L"video", L"aa", "Anti-Aliasing", LIST(kAA), 1 },
@@ -122,6 +124,7 @@ const char *const kHelp[COUNT] = {
 	"How much of the game shows through the menus' background. The outlines and text stay solid.",
 	"The black bars at the top and bottom of cutscenes and conversations. Off: the whole picture.",
 	"Roboy's test runs before the end of the story. Story: as each stage's part of the story is done. Souls: once its souls are all held.",
+	"What draws the game: the picture is the same. Vulkan costs the processor less; where it can't start, OpenGL is used.",
 	"The resolution the game is drawn at: 640x480 times this. Auto: the largest that fits your screen.",
 	"Play in a window or full screen (F11 or Alt+Enter also switch).",
 	"Smooths jagged edges after the picture is drawn. SMAA looks better, FXAA costs less.",
@@ -138,7 +141,7 @@ int g_help;   // the help box shown
 const char *const kHeadings[] = { "Camera", "Boost", "Draw Distance", "Menus", "HUD", "Cutscenes", "Missions" };
 const int kGameplay[] = { -1, CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, -2, BOOST, BOOST_STRENGTH,
                           -3, OBJ_DIST, POP_IN, -5, HUD_SCALE, -6, LETTERBOX, -7, TEST_RUNS, -4, MENU_CLEAR };
-const int kVideo[] = { SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN };
+const int kVideo[] = { RENDERER, SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN };
 const int kSound[] = { VOLUME };
 struct Tab { const char *name; const int *rows; int count; };
 const Tab kTabs[] = {
@@ -194,6 +197,7 @@ void Load() {
 			else if (s.options == kWide && !strcmp(v, "0")) s.choice = 0;
 			else if (s.options == kWide && !v[0]) s.choice = 1;   // the default, auto
 			else if (s.options == kScale && !v[0]) s.choice = 0;
+			else if (s.options == kRenderer) s.choice = 0;
 			else if (s.options == kBoost) s.choice = !_stricmp(v, "0") ? 2 : 0;
 			else if (s.options == kAA) s.choice = 0;
 			else if (s.options == kTestRuns) s.choice = !strcmp(v, "1") ? 1 : 0;

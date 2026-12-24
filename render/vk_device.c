@@ -227,6 +227,9 @@ static int make_device(void)
     if (pv.provokingVertexLast) { g_vk.last_vertex = 1; ext[n++] = VK_EXT_PROVOKING_VERTEX_EXTENSION_NAME; f13.pNext = &pv; }
     if (ns.nonSeamlessCubeMap) { g_vk.cube_edges = 1; ext[n++] = VK_EXT_NON_SEAMLESS_CUBE_MAP_EXTENSION_NAME; ns.pNext = f13.pNext; f13.pNext = &ns; }
     if (n < 3) VK_LOG("not here: %s%s\n", g_vk.last_vertex ? "" : "the last vertex's flat values ", g_vk.cube_edges ? "" : "cube faces filtered apart");
+    /* (not used: whether fewer pipelines would do, with the vertices' layout and the blending set per draw) */
+    VK_LOG("could be set per draw here: vertex layouts %s, blending %s\n", has_ext(g_vk.pd, "VK_EXT_vertex_input_dynamic_state") ? "yes" : "no",
+           has_ext(g_vk.pd, "VK_EXT_extended_dynamic_state3") ? "yes" : "no");
     ci.enabledExtensionCount = n;
     ci.ppEnabledExtensionNames = ext;
     if (!vkd_ok(vkCreateDevice(g_vk.pd, &ci, NULL, &g_vk.dev), "vkCreateDevice"))

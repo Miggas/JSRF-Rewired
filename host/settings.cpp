@@ -1,7 +1,7 @@
 /* port/host/settings.cpp -- jsrf_port.ini, next to the program: the player's settings, turned into
    the renderer's and the mixer's switches before either starts. Written with its defaults when it
    is missing. A switch already set in the environment wins over the file.
-     [video] renderer    opengl, or vulkan (being written: RECOMP_RENDERER)
+     [video] renderer    opengl or vulkan (RECOMP_RENDERER)
              scale       1-8: the 3D drawn at 480 x that many lines and the window that size (made
                          to fit the desktop); auto: the most whole times 480 that fit the screen
              fullscreen  1: full screen from the start (F11 or Alt+Enter switch either way)
@@ -43,7 +43,7 @@ static const char g_default[] =
 	"; JSRF native port settings. Delete this file to get the defaults back.\r\n"
 	"\r\n"
 	"[video]\r\n"
-	"; opengl, or vulkan (being written: doesn't draw the game yet)\r\n"
+	"; opengl or vulkan: what draws the game (the picture is the same)\r\n"
 	"renderer=opengl\r\n"
 	"; 1-8: the 3D is drawn at 640x480 times this and the window opens at that size (shrunk to fit\r\n"
 	"; the desktop). auto: the largest that fits the screen (3 on a 1440p screen, 2 on 1080p).\r\n"
