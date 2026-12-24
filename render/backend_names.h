@@ -13,7 +13,6 @@
 #define rb_fence_free RB_BACKEND_PREFIX(fence_free)
 #define rb_wait_idle RB_BACKEND_PREFIX(wait_idle)
 #define rb_cbuf_bind RB_BACKEND_PREFIX(cbuf_bind)
-#define rb_program_slots RB_BACKEND_PREFIX(program_slots)
 #define rb_tex_make RB_BACKEND_PREFIX(tex_make)
 #define rb_tex_free RB_BACKEND_PREFIX(tex_free)
 #define rb_tex_write RB_BACKEND_PREFIX(tex_write)
@@ -23,8 +22,7 @@
 #define rb_tex_bind RB_BACKEND_PREFIX(tex_bind)
 #define rb_shader_options RB_BACKEND_PREFIX(shader_options)
 #define rb_program_build RB_BACKEND_PREFIX(program_build)
-#define rb_program_build_async RB_BACKEND_PREFIX(program_build_async)
-#define rb_program_ready RB_BACKEND_PREFIX(program_ready)
+#define rb_pipeline_ahead RB_BACKEND_PREFIX(pipeline_ahead)
 #define rb_pipes_ahead RB_BACKEND_PREFIX(pipes_ahead)
 #define rb_program_stats RB_BACKEND_PREFIX(program_stats)
 #define rb_program_load_ticks RB_BACKEND_PREFIX(program_load_ticks)
@@ -62,8 +60,6 @@
 #define rb_frame_end RB_BACKEND_PREFIX(frame_end)
 #define rb_gpu_frame_mark RB_BACKEND_PREFIX(gpu_frame_mark)
 #define rb_call_stats RB_BACKEND_PREFIX(call_stats)
-#define rb_shader_cache_on RB_BACKEND_PREFIX(shader_cache_on)
-#define rb_shader_cache_path RB_BACKEND_PREFIX(shader_cache_path)
 #define RB_OPS_TABLE(label) { label, \
     rb_layout, \
     rb_bind_vertex, \
@@ -76,7 +72,6 @@
     rb_fence_free, \
     rb_wait_idle, \
     rb_cbuf_bind, \
-    rb_program_slots, \
     rb_tex_make, \
     rb_tex_free, \
     rb_tex_write, \
@@ -86,8 +81,7 @@
     rb_tex_bind, \
     rb_shader_options, \
     rb_program_build, \
-    rb_program_build_async, \
-    rb_program_ready, \
+    rb_pipeline_ahead, \
     rb_pipes_ahead, \
     rb_program_stats, \
     rb_program_load_ticks, \
@@ -124,7 +118,5 @@
     rb_threaded, \
     rb_frame_end, \
     rb_gpu_frame_mark, \
-    rb_call_stats, \
-    rb_shader_cache_on, \
-    rb_shader_cache_path }
+    rb_call_stats }
 #endif

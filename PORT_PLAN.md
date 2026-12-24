@@ -1855,3 +1855,27 @@ a time, each checked against the old output:
     OpenGL's against Vulkan's: 0 to 6 pixels of 432000 differ. The drawing checks (102) and the 600
     pictures again, with 1 sample and with 4. No validation errors.
   Next: 6.6 (6), pipelines made ahead and in the background.
+  p236's run: reported fine (no log).
+- (2026-12-24) p237, 6.6 (6): shaders and pipelines made before they are wanted. (The idea of a list
+  that comes with the program and a first start that makes all of it is Jet2's, seen in its v0.10.3;
+  nothing of its code or its list is used.)
+  - `render/setups.c`: what the game is known to draw with, a setup each: the vertex program or fixed
+    function variant, the combiners, the vertices' layout, the blending. Read from `setup_list.h`, which
+    comes with the program (empty still: it is made from play), and `shader_cache/setups.bin`, where
+    each new one is written as it is drawn. A vertex program is named by a hash; the program itself is
+    the game's, taken when the game creates it. It replaces recipes.bin and its code, for both
+    backends. `tools/setup_list.py <setups.bin>...` adds files to the list.
+  - At the first frame in the window every known setup's program is made and its pipeline asked for
+    (`rb_pipeline_ahead`), the game held with "Building Shaders" until they are there.
+  - `render/vk_pipeline.c`: up to six threads of low priority make the pipelines, and the SPIR-V before
+    them. A draw whose pipeline isn't there is drawn with the general combiner shader, the same picture
+    slower, while its own is made; if that one isn't there either, it waits. The general ones are made
+    too, last and one at a time. What the driver made is kept in `shader_cache/pipelines.vk`.
+  - `rb_program_build` takes the program that stands in; `rb_program_build_async`, `_ready`, `_slots` and
+    the shader cache's two calls are gone from `backend.h`, and the renderer's own waiting lists with
+    them. `VS_OLD` is gone too.
+  - Checked: the 600 pictures with an empty list, then again with what that run wrote down: the same,
+    571 pipelines made ahead and no draw waited for (462 in the first run, 28 s). 105 drawing checks on
+    both backends. The threads under ThreadSanitizer: one report, of a pipeline read after its state
+    says it is there, which is the order meant.
+  Next: the list from play; then whether recording on a thread of its own is worth it, and 6.6 (7).

@@ -29,6 +29,7 @@
 #include <SDL.h>
 #include "backend.h"
 #include "backend_ops.h"           /* rb_select */
+#include "setups.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -88,14 +89,19 @@ typedef struct GlProg {
      * that leaves depth to GL (early depth test), built when first needed */
     const char *vsrc; int vsrc_owned;
     struct GlProg *nz;
-    struct GlProg *nz_wait;          /* vk10: the twin, being built in the background */
+    /* what it was made from, for setups.h: the program with the general fragment shader (itself, for
+     * one such), whether depth is left to the GPU, the combiner setup it was specialised to */
+    const struct GlProg *base;
+    int is_nz;
+    const uint32_t *spec;
 } GlProg;
 static GlProg *P;                    /* the draw's program (pick_prog), for its pipeline */
-static GlProg s_p_old, s_p_ff;     /* passthrough, fixed function */
-#define RD_VSH_PROGS 96
+static GlProg s_p_ff;                /* fixed function */
+#define RD_VSH_PROGS 512             /* (the game has some 130) */
 static GlProg s_p_vsh[RD_VSH_PROGS];
 static uint32_t s_prog_clock;
 static uint32_t s_draw_layout;     /* step 6.5: the draw's vertex layout (rb_layout) */
+static RbLayoutDesc s_draw_layout_desc;
 
 static const char *VS_FF =
 "#version 330 core\n"
@@ -456,82 +462,6 @@ static const char *VSH_TAIL =
 "}\n"
 "\n";
 
-/* v77: the vertex shader before GPU vertex processing, kept as the fallback
- * when the new one does not build on a driver. */
-static const char *VS_OLD =
-"#version 330 core\n"
-"layout(location=0) in vec4 a_pos;\n"
-"layout(location=1) in vec4 a_d0;\n"
-"layout(location=2) in vec4 a_d1;\n"
-"layout(location=3) in vec4 a_t0;\n"
-"layout(location=4) in vec4 a_t1;\n"
-"layout(location=5) in vec4 a_t2;\n"
-"layout(location=6) in vec4 a_t3;\n"
-"layout(location=7) in float a_fog;\n"
-"layout(std140) uniform VsDraw {\n"   /* step 6.5: render.c's CbVsDraw */
-"  vec2 u_vp; float u_zs; float u_zbase;\n"
-"  vec4 u_hud4;\n"
-"  vec2 u_fogp; int u_scr; uint u_present;\n"
-"  int u_fog_en; uint u_fog_mode;\n"
-"};\n"
-"#define u_hud u_hud4.xyz\n"
-"#ifdef OLD_CLIP\n"
-"out vec4 v_d0; out vec4 v_d1; out vec4 v_t0; out vec4 v_t1; out vec4 v_t2;\n"
-"out vec4 v_t3; out float v_fog;\n"
-"out vec2 v_zw;\n"
-"#else\n"
-"noperspective out vec4 q_d0; noperspective out vec4 q_d1; noperspective out vec4 q_t0;\n"
-"noperspective out vec4 q_t1; noperspective out vec4 q_t2; noperspective out vec4 q_t3;\n"
-"noperspective out float q_fog; noperspective out float v_iw;\n"
-"#endif\n"
-"noperspective out float v_z; noperspective out float v_zr;\n"
-"noperspective out float v_behind;\nflat out float v_flat;\n"
-"void main() {\n"
-"#ifdef OLD_CLIP\n"
-"  float w = a_pos.w;\n"
-"  gl_Position = vec4((a_pos.x * (2.0 / u_vp.x) - 1.0) * w,\n"
-"                     (1.0 - a_pos.y * (2.0 / u_vp.y)) * w,\n"
-"                     (a_pos.z * u_zs * 2.0 - 1.0) * w, w);\n"
-"  v_zw = vec2(a_pos.z * u_zs * w, w);\n"
-"  if (u_scr != 0) {\n"
-"    /* screen space as given: flat, no w clip; depth from z alone */\n"
-"    gl_Position = vec4(a_pos.x * (2.0 / u_vp.x) - 1.0, 1.0 - a_pos.y * (2.0 / u_vp.y),\n"
-"                       a_pos.z * u_zs * 2.0 - 1.0, 1.0);\n"
-"    v_zw = vec2(a_pos.z * u_zs, 1.0);\n"
-"  }\n"
-"#ifndef NO_ZCULL\n"
-"  /* v103: the depth-range cull (v96) and the near-w cull as clip\n"
-"   * distances -- linear in clip space, so exactly the true-depth test the\n"
-"   * fragment shader did, without the discard that cost the early depth\n"
-"   * test */\n"
-"  gl_ClipDistance[0] = v_zw.x + 1.0e-4 * v_zw.y;\n"
-"  gl_ClipDistance[1] = 1.0001 * v_zw.y - v_zw.x;\n"
-"  gl_ClipDistance[2] = v_zw.y - 1.0e-3;\n"
-"#endif\n"
-"  v_d0 = a_d0; v_d1 = a_d1; v_t0 = a_t0; v_t1 = a_t1; v_t2 = a_t2;\n"
-"  v_t3 = a_t3; v_fog = a_fog;\n"
-"#else\n"
-"  float w = a_pos.w;\n"
-"  vec3 ndc = vec3(a_pos.x * (2.0 / u_vp.x) - 1.0, 1.0 - a_pos.y * (2.0 / u_vp.y),\n"
-"                  a_pos.z * u_zs * 2.0 - 1.0);\n"
-"  float iw = (w > 0.0 || w < 0.0) ? 1.0 / w : 1.0;\n"
-"  gl_Position = (w < 0.0) ? vec4(ndc * w, w) : vec4(ndc, 1.0);\n"
-"  v_iw = iw;\n"
-"  q_d0 = a_d0 * iw; q_d1 = a_d1 * iw; q_t0 = a_t0 * iw; q_t1 = a_t1 * iw;\n"
-"  q_t2 = a_t2 * iw; q_t3 = a_t3 * iw; q_fog = a_fog * iw;\n"
-"#endif\n"
-"  /* v312k: the HUD scaled about its corner (or folded into it: hidden) */\n"
-"  if (u_hud.z != 1.0) {\n"
-"    vec2 c = vec2(u_hud.x, u_hud.y != 0.0 ? u_hud.y : (gl_Position.y >= 0.0 ? 1.0 : -1.0));\n"
-"    gl_Position.xy = c * gl_Position.w + (gl_Position.xy - c * gl_Position.w) * u_hud.z;\n"
-"  }\n"
-"  v_z = a_pos.z; v_zr = a_pos.z - u_zbase;\n"
-"  v_behind = 0.0;\n"
-"  v_flat = (u_scr != 0 || abs(a_pos.w - 1.0) < 1.0e-6) ? 1.0 : 0.0;\n"
-"}\n";
-
-/* The register combiners, a line-for-line port of combiner_eval and
- * rc_stage_fetch in the executor, so the two renderers agree. */
 static const char *FS =
 "#version 330 core\n"
 "#ifdef OLD_CLIP\n"
@@ -1033,14 +963,9 @@ static int shader_salt(const char **out, int max)
     return n;
 }
 
-static uint32_t link_with2(const char *vsrc, const char *fsrc);
-static GlProg *zvar(GlProg *p, const RdState *st);
-static int async_on(void);
-static void rcp_note(int kind, int ffkey, int nz, const uint32_t *spec,
-                     const uint32_t (*prog)[4], int n);                 /* v241 */
-static void rcp_note_prog(const GlProg *base, int nz, const uint32_t *spec);
 static void spec_purge(GlProg *base);
-static uint32_t link_with(const char *vsrc) { return link_with2(vsrc, FS); }
+static GlProg *nz_twin(GlProg *p);
+static uint32_t link_with(const char *vsrc) { return rb_program_build(vsrc, FS, 0); }
 
 /* v103: FS without the gl_FragDepth write */
 static const char *fs_nz(void)
@@ -1057,7 +982,6 @@ static const char *fs_nz(void)
     return src;
 }
 
-static uint32_t link_with2(const char *vsrc, const char *fsrc) { return rb_program_build(vsrc, fsrc); }
 
 /* v78: fixed-function variants -- bit 0 lighting, bit 1 texgen -- so a batch
  * that needs neither runs a shader without them. */
@@ -1086,7 +1010,6 @@ static GlProg *ff_prog(int key)
         p->id = link_with(ff_source(key & 3));
         if (!p->id)
             return &s_p_ff;
-        rb_program_slots(p->id);
         p->vsrc = ff_source(key & 3);
     }
     return p;
@@ -1094,32 +1017,16 @@ static GlProg *ff_prog(int key)
 
 static int build_program(void)
 {
-    s_p_old.id = link_with(VS_OLD);
-    if (!s_p_old.id)
-        return 0;
-    rb_program_slots(s_p_old.id);
-    s_p_old.vsrc = VS_OLD;
+    int k;
     s_p_ff.id = link_with(ff_source(3));              /* the general one */
     if (!s_p_ff.id)
         return 0;
-    rb_program_slots(s_p_ff.id);
     s_p_ff.vsrc = ff_source(3);
-    {
-        int k;
-        RdState z;
-        memset(&z, 0, sizeof z);
-        z.zdirect_off = 1;
-        for (k = 0; k < 3; k++)               /* the other variants, now not mid-game */
-            zvar(ff_prog(k), &z);
-        zvar(&s_p_ff, &z);
+    for (k = 0; k < 4; k++) {                 /* the variants, now not mid-game */
+        GlProg *p = ff_prog(k);
+        if (!wdepth()) nz_twin(p);
     }
-    {
-        RdState z;
-        memset(&z, 0, sizeof z);
-        z.zdirect_off = 1;
-        zvar(&s_p_old, &z);
-    }
-    P = &s_p_old;
+    P = &s_p_ff;
     return 1;
 }
 
@@ -1282,47 +1189,6 @@ static uint32_t vsh_hash(const uint32_t (*prog)[4], int n)
     return h ^ (uint32_t)n;
 }
 
-/* vk10: game vertex programs being built in the background */
-#define VSH_WAIT_N 32
-typedef struct {
-    uint32_t h; int n; uint32_t (*key)[4];
-    int exact;
-    char *src;
-    uint32_t id;                         /* the backend's handle */
-    int failed;
-} VshWait;
-static VshWait s_vsh_wait[VSH_WAIT_N];
-static int s_vsh_nwait;
-static int vsh_wait_find(uint32_t h, const uint32_t (*prog)[4], int n, int exact)
-{
-    int i;
-    for (i = 0; i < s_vsh_nwait; i++)
-        if (s_vsh_wait[i].h == h && s_vsh_wait[i].n == n && s_vsh_wait[i].exact == exact
-                && !memcmp(s_vsh_wait[i].key, prog, (size_t)n * 16))
-            return i;
-    return -1;
-}
-static int vsh_wait_add(uint32_t h, const uint32_t (*prog)[4], int n, int exact, char *src, uint32_t id)
-{
-    VshWait *w;
-    if (s_vsh_nwait == VSH_WAIT_N)
-        return 0;
-    w = &s_vsh_wait[s_vsh_nwait];
-    w->key = (uint32_t (*)[4])malloc((size_t)n * 16);
-    if (!w->key)
-        return 0;
-    memcpy(w->key, prog, (size_t)n * 16);
-    w->h = h; w->n = n; w->exact = exact; w->src = src; w->id = id; w->failed = 0;
-    s_vsh_nwait++;
-    return 1;
-}
-/* the entry gone (its src handed on, not freed) */
-static void vsh_wait_drop(int i)
-{
-    free(s_vsh_wait[i].key);
-    s_vsh_wait[i] = s_vsh_wait[--s_vsh_nwait];
-}
-
 static uint32_t s_vsh_serial;
 
 static GlProg *vsh_find(const uint32_t (*prog)[4], int n, int build, int exact)
@@ -1345,64 +1211,21 @@ static GlProg *vsh_find(const uint32_t (*prog)[4], int n, int build, int exact)
     {
         static int fails;
         GlProg *p = &s_p_vsh[victim];
-        char *src = NULL;
-        uint32_t id = 0;
-        unsigned ch, cm;
-        uint64_t c0, c1;                       /* v190: how long the driver took */
-        int w = vsh_wait_find(h, prog, n, exact);
-        rb_program_stats(&ch, &cm, &c0);
-        if (w >= 0) {                          /* vk10: being built in the background */
-            int r = s_vsh_wait[w].failed ? -1 : rb_program_ready(&s_vsh_wait[w].id);
-            if (r == 0)
-                return NULL;                   /* not yet: the CPU meanwhile */
-            if (r < 0) {
-                if (!s_vsh_wait[w].failed && fails++ < 4)
-                    fprintf(stderr, "[GL] vertex program (%d instructions) did not build;"
-                            " it stays on the CPU\n", n);
-                s_vsh_wait[w].failed = 1;      /* kept, so it isn't tried again */
-                return NULL;
-            }
-            id = s_vsh_wait[w].id;
-            src = s_vsh_wait[w].src;
-            vsh_wait_drop(w);
-        } else {
-            src = gen_vsh(prog, n, exact);
-            if (!src)
-                return NULL;
-            if (async_on()) {
-                uint32_t a = rb_program_build_async(src, FS, 0);
-                if (a && rb_program_ready(&a) == 1)
-                    id = a;                    /* made ahead at start-up */
-                else if (a) {
-                    if (vsh_wait_add(h, prog, n, exact, src, a))
-                        return NULL;           /* the CPU until it is ready */
-                    rb_program_delete(a);      /* no room to wait: at once */
-                }
-            }
-            if (!id)
-                id = link_with(src);
-        }
-        rb_program_stats(&ch, &cm, &c1);
-        c0 = c1 - c0;
+        char *src = gen_vsh(prog, n, exact);
+        uint32_t id = src ? link_with(src) : 0;
         if (!id) {
-            if (fails++ < 4) {
-                fprintf(stderr, "[GL] vertex program (%d instructions) did not build;"
-                        " it stays on the CPU. Source:\n%s\n", n, src);
-            }
+            if (fails++ < 4)
+                fprintf(stderr, "[GL] vertex program (%d instructions) did not build. Source:\n%s\n", n, src ? src : "");
             free(src);
             return NULL;
         }
         if (p->id) {
-            if (P == p || (p->nz && P == p->nz)) P = &s_p_old;
+            if (P == p || (p->nz && P == p->nz)) P = &s_p_ff;
             rb_program_delete(p->id);
             free(p->key);
             if (p->nz && p->nz != p) {
                 rb_program_delete(p->nz->id);
                 free(p->nz);
-            }
-            if (p->nz_wait) {                   /* vk10 */
-                rb_program_delete(p->nz_wait->id);
-                free(p->nz_wait);
             }
             spec_purge(p);
             if (p->vsrc_owned)
@@ -1418,18 +1241,7 @@ static GlProg *vsh_find(const uint32_t (*prog)[4], int n, int build, int exact)
         p->exact = exact;
         p->serial = ++s_vsh_serial;
         p->used = ++s_prog_clock;
-        rb_program_slots(p->id);
         p->vsrc = src; p->vsrc_owned = 1;      /* kept for the twin */
-        if (!exact)                            /* the shader list builds the usual variant only */
-            rcp_note(2, 0, 0, NULL, prog, n);  /* v241 */
-        {
-            static unsigned built;
-            double f = (double)SDL_GetPerformanceFrequency();
-            if (built++ < 64)
-                fprintf(stderr, "[GL] vertex program %u ready (%d instructions, %.0f ms; shader cache"
-                        " %u loaded, %u compiled so far, %.0f ms compiling in all)\n", built, n,
-                        (double)c0 * 1000.0 / f, ch, cm, (double)c1 * 1000.0 / f);
-        }
         return p;
     }
 }
@@ -1438,18 +1250,22 @@ static GlProg *vsh_find(const uint32_t (*prog)[4], int n, int build, int exact)
  * write the title's depth, else p's twin whose shader leaves depth to GL, so
  * the GPU tests depth before shading (see zdirect_wanted in the recomp's executor).
  * RECOMP_GL_NZ_TWINS=0 always uses p (pre-v103). */
-static void zvar_set(GlProg *p, GlProg *q)
+static GlProg *nz_twin(GlProg *p)
 {
-    static unsigned nb;
-    rb_program_slots(q->id);
-    p->nz = q;
-    rcp_note_prog(p, 1, NULL);     /* v241 */
-    if (nb++ == 0)
-        fprintf(stderr, "[GL] 3D batches leave depth to GL: the GPU tests it"
-                " before shading (RECOMP_GL_FRAGDEPTH=1 for the old way)\n");
+    if (!p->nz) {
+        GlProg *q = (GlProg *)calloc(1, sizeof *q);
+        p->nz = p;                              /* p itself, should it not build */
+        if (q && (q->id = rb_program_build(p->vsrc, fs_nz(), p->id)) != 0) {
+            q->base = p;
+            q->is_nz = 1;
+            p->nz = q;
+        } else
+            free(q);
+    }
+    return p->nz;
 }
 
-static GlProg *zvar(GlProg *p, const RdState *st)
+static int wants_nz(const RdState *st)
 {
     static int direct = -1, twins = -1;
     if (direct < 0) {
@@ -1458,32 +1274,7 @@ static GlProg *zvar(GlProg *p, const RdState *st)
         e = getenv("RECOMP_GL_NZ_TWINS");
         twins = !(e && !strcmp(e, "0"));
     }
-    if (!twins || !p || !p->id || !p->vsrc || (direct && !st->zdirect_off) || wdepth()
-            || st->bg_far == 1)
-        return p;
-    if (!p->nz) {
-        GlProg *q = (GlProg *)calloc(1, sizeof *q);
-        p->nz = p;                              /* until it builds */
-        if (q && async_on() && (q->id = rb_program_build_async(p->vsrc, fs_nz(), p->id)) != 0)
-            p->nz_wait = q;                     /* vk10: p meanwhile */
-        else if (q) {
-            q->id = link_with2(p->vsrc, fs_nz());
-            if (q->id)
-                zvar_set(p, q);
-            else
-                free(q);
-        }
-    }
-    if (p->nz_wait) {
-        int r = rb_program_ready(&p->nz_wait->id);
-        if (r) {
-            GlProg *q = p->nz_wait;
-            p->nz_wait = NULL;
-            if (r > 0) zvar_set(p, q);
-            else free(q);
-        }
-    }
-    return p->nz;
+    return twins && !(direct && !st->zdirect_off) && !wdepth() && st->bg_far != 1;
 }
 
 /* v105: fragment shaders specialised to the combiner setup. The general
@@ -1502,32 +1293,17 @@ static GlProg *zvar(GlProg *p, const RdState *st)
  * 18,000 cache loads in about a minute, frames at 55 ms). */
 #define SPEC_N 16384
 #define SPEC_PROBE 64
-#define SPEC_KEY 37
+#define SPEC_KEY SETUP_KEY
 typedef struct {
     GlProg *base; int nz;
     uint32_t key[SPEC_KEY];
     GlProg *prog;            /* NULL: built and failed */
     uint32_t used;
     int live;
-    int pending;             /* vk10: being built in the background (prog->id a handle) */
 } SpecEnt;
 static SpecEnt s_spec[SPEC_N];
 static unsigned s_spec_built, s_spec_failed, s_spec_evicted, s_spec_live, s_spec_new;
 static uint32_t s_spec_clock;
-
-/* v311g-vk10: new shaders built in the background where the backend can
- * (the Vulkan backend), drawn meanwhile with what stands in for them: the
- * general fragment shader for a specialised one, p itself for its depth
- * twin, the CPU for a game vertex program. RECOMP_ASYNC_SHADERS=0: at once. */
-static int async_on(void)
-{
-    static int v = -1;
-    if (v < 0) {
-        const char *e = getenv("RECOMP_ASYNC_SHADERS");
-        v = !(e && !strcmp(e, "0"));
-    }
-    return v;
-}
 
 static int spec_on(void)
 {
@@ -1650,7 +1426,7 @@ static void spec_purge(GlProg *base)
     for (i = 0; i < SPEC_N; i++)
         if (s_spec[i].live && s_spec[i].base == base) {
             if (s_spec[i].prog) {
-                if (P == s_spec[i].prog) P = &s_p_old;
+                if (P == s_spec[i].prog) P = &s_p_ff;
                 rb_program_delete(s_spec[i].prog->id);
                 free(s_spec[i].prog);
             }
@@ -1659,332 +1435,74 @@ static void spec_purge(GlProg *base)
         }
 }
 
-static GlProg *pick_prog(GlProg *p, const RdState *st)
+static GlProg *spec_prog(GlProg *p, int nz, const uint32_t k[SPEC_KEY])
 {
-    GlProg *z = zvar(p, st);
-    uint32_t k[SPEC_KEY], h = 2166136261u;
-    int nz = (z != p), i, slot, victim = -1;
-    if (!spec_on() || !st->rc_seen || !p || !p->vsrc)
-        return z;
-    spec_key(st, k);
+    GlProg *z = nz ? nz_twin(p) : p;           /* the general one: drawn with until this one is ready */
+    uint32_t h = 2166136261u;
+    int i, slot, victim = -1;
+    SpecEnt *e;
+    char *src;
+    GlProg *q;
     for (i = 0; i < SPEC_KEY; i++) h = (h ^ k[i]) * 16777619u;
     h ^= (uint32_t)(uintptr_t)p * 2654435761u ^ (uint32_t)nz;
     for (i = 0; i < SPEC_PROBE; i++) {
-        SpecEnt *e;
         slot = (int)((h + (uint32_t)i) & (SPEC_N - 1));
         e = &s_spec[slot];
         /* v107: an empty slot always beats evicting a live one (v105/v106
          * evicted a live entry whenever one came first in the probe, so the
          * table stayed almost empty while thousands were rebuilt) */
         if (!e->live) { if (victim < 0 || s_spec[victim].live) victim = slot; continue; }
-        if (e->base == p && e->nz == nz && !memcmp(e->key, k, sizeof k)) {
+        if (e->base == p && e->nz == nz && !memcmp(e->key, k, sizeof e->key)) {
             e->used = ++s_spec_clock;
-            if (e->pending) {                  /* vk10: built in the background */
-                int r = rb_program_ready(&e->prog->id);
-                if (r == 0)
-                    return z;                  /* not yet: the general one meanwhile */
-                e->pending = 0;
-                if (r < 0) {
-                    free(e->prog);
-                    e->prog = NULL;
-                    if (s_spec_failed++ < 3)
-                        fprintf(stderr, "[GL] a specialised fragment shader did not build;"
-                                " that setup keeps the general one\n");
-                } else {
-                    rb_program_slots(e->prog->id);
-                    rcp_note_prog(p, nz, k);
-                    if (s_spec_built++ == 0)
-                        fprintf(stderr, "[GL] fragment shaders specialised to each combiner setup"
-                                " (RECOMP_GL_RC_SPECIAL=0 for the general one)\n");
-                }
-            }
             return e->prog ? e->prog : z;
         }
         if (victim < 0 || (s_spec[victim].live && e->used < s_spec[victim].used))
             victim = slot;
     }
-    {
-        SpecEnt *e = &s_spec[victim];
-        char *src;
-        GlProg *q;
-        if (e->live && e->prog) {
-            if (P == e->prog) P = &s_p_old;
-            rb_program_delete(e->prog->id);
-            free(e->prog);
-        }
-        if (e->live) s_spec_evicted++; else s_spec_live++;
-        s_spec_new++;
-        memset(e, 0, sizeof *e);
-        e->live = 1; e->base = p; e->nz = nz; memcpy(e->key, k, sizeof k);
-        e->used = ++s_spec_clock;
-        src = spec_src(nz ? fs_nz() : FS, k);
-        if (src && getenv("RECOMP_GL_DUMP_SPEC") && s_spec_built < 2)
-            fprintf(stderr, "[GL] specialised fragment shader:\n%s\n", src);
-        q = src ? (GlProg *)calloc(1, sizeof *q) : NULL;
-        if (q && async_on() && z && z->id
-                && (q->id = rb_program_build_async(p->vsrc, src, z->id)) != 0) {
-            e->prog = q;                       /* vk10: drawn with z until it is ready */
-            e->pending = 1;
-            free(src);
-            if (rb_program_ready(&e->prog->id) == 1) {   /* made ahead at start-up */
-                e->pending = 0;
-                rb_program_slots(e->prog->id);
-                rcp_note_prog(p, nz, k);
-                return e->prog;
-            }
-            return z;
-        }
-        if (q) {
-            q->id = link_with2(p->vsrc, src);
-            if (q->id) {
-                rb_program_slots(q->id);
-                e->prog = q;
-                rcp_note_prog(p, nz, k);       /* v241 */
-                if (s_spec_built++ == 0)
-                    fprintf(stderr, "[GL] fragment shaders specialised to each combiner setup"
-                            " (RECOMP_GL_RC_SPECIAL=0 for the general one)\n");
-            } else {
-                free(q);
-            }
-        }
-        if (!e->prog && s_spec_failed++ < 3)
+    e = &s_spec[victim];
+    if (e->live && e->prog) {
+        if (P == e->prog) P = &s_p_ff;
+        rb_program_delete(e->prog->id);
+        free(e->prog);
+    }
+    if (e->live) s_spec_evicted++; else s_spec_live++;
+    s_spec_new++;
+    memset(e, 0, sizeof *e);
+    e->live = 1; e->base = p; e->nz = nz; memcpy(e->key, k, sizeof e->key);
+    e->used = ++s_spec_clock;
+    src = spec_src(nz ? fs_nz() : FS, k);
+    if (src && getenv("RECOMP_GL_DUMP_SPEC") && s_spec_built < 2)
+        fprintf(stderr, "[GL] specialised fragment shader:\n%s\n", src);
+    q = src ? (GlProg *)calloc(1, sizeof *q) : NULL;
+    if (q && (q->id = rb_program_build(p->vsrc, src, z->id)) != 0) {
+        q->base = p;
+        q->is_nz = nz;
+        q->spec = e->key;
+        e->prog = q;
+        if (s_spec_built++ == 0)
+            fprintf(stderr, "[GL] fragment shaders specialised to each combiner setup"
+                    " (RECOMP_GL_RC_SPECIAL=0 for the general one)\n");
+    } else {
+        free(q);
+        if (s_spec_failed++ < 3)
             fprintf(stderr, "[GL] a specialised fragment shader did not build;"
                     " that setup keeps the general one\n");
-        free(src);
-        return e->prog ? e->prog : z;
     }
+    free(src);
+    return e->prog ? e->prog : z;
 }
 
-/* v241: shaders built ahead (after JSRF Unleashed's 0.5.0/0.5.8 idea).
- * The shader cache (v79) keeps every program compiled, but it is keyed by
- * the shader sources, so a version that changes the shaders starts with an
- * empty cache: every new setup is compiled the first time the game draws it,
- * with the game waiting (tens to hundreds of milliseconds each). Every
- * program built is now also written down as how to make it -- the vertex
- * shader (fixed function, pass-through, or the game's vertex program words),
- * the depth twin, and the combiner setup it was specialised to --
- * in shader_cache/recipes.bin. At later starts, those not in the cache yet
- * are compiled with the current sources a few milliseconds at a time on
- * light frames (menus, loading screens), and only saved to the cache; the
- * game then loads them from there when it needs them (about 1 ms each).
- * The list stays on this machine; nothing is shipped.
- * RECOMP_GL_PREBUILD=0 turns it off. */
-#define RCP_SPEC 37
-typedef struct {
-    uint32_t kind, ffkey, nz, spec, n;   /* kind: 0 fixed function, 1 pass-through, 2 program */
-    uint32_t key[RCP_SPEC];
-    uint32_t *prog;                      /* n * 4 words */
-} Recipe;
-static Recipe *s_rcp;
-static unsigned s_rcp_n, s_rcp_cap, s_rcp_next, s_rcp_built, s_rcp_had;
-static int s_rcp_state;                  /* 0 not read, 1 ready, -1 off */
-static uint64_t s_rcp_seen[16384];       /* hashes of the recipes known */
-static FILE *s_rcp_out;
-
-static int prebuild_on(void)
+/* the program to draw with: p's variant for the draw's depth and combiners */
+static GlProg *pick_prog(GlProg *p, const RdState *st)
 {
-    static int on = -1;
-    if (on < 0) {
-        const char *e = getenv("RECOMP_GL_PREBUILD");
-        on = !(e && e[0] == '0');
-    }
-    return on;
-}
-static uint64_t rcp_hash(const Recipe *r)
-{
-    uint64_t h = 0xCBF29CE484222325ull;
-    uint32_t i, w[5];
-    w[0] = r->kind; w[1] = r->ffkey; w[2] = r->nz; w[3] = r->spec; w[4] = r->n;
-    for (i = 0; i < 5; i++) h = (h ^ w[i]) * 0x100000001B3ull;
-    if (r->spec)
-        for (i = 0; i < RCP_SPEC; i++) h = (h ^ r->key[i]) * 0x100000001B3ull;
-    for (i = 0; r->prog && i < r->n * 4; i++) h = (h ^ r->prog[i]) * 0x100000001B3ull;
-    return h ? h : 1;
-}
-/* 1 when the recipe was new (and is now known) */
-static int rcp_mark(uint64_t h)
-{
-    unsigned i, at = (unsigned)(h ^ (h >> 29)) & 16383u;
-    for (i = 0; i < 16384; i++, at = (at + 1) & 16383u) {
-        if (s_rcp_seen[at] == h) return 0;
-        if (!s_rcp_seen[at]) { s_rcp_seen[at] = h; return 1; }
-    }
-    return 0;                            /* full: treat as known */
-}
-static void rcp_read(void)
-{
-    FILE *f;
-    char magic[8];
-    s_rcp_state = -1;
-    if (!prebuild_on() || !rb_shader_cache_on())
-        return;
-    s_rcp_state = 1;
-#if defined(_WIN32)
-    f = fopen("shader_cache\\recipes.bin", "rb");
-#else
-    f = fopen("shader_cache/recipes.bin", "rb");
-#endif
-    if (!f)
-        return;
-    if (fread(magic, 1, 8, f) == 8 && !memcmp(magic, "JSRFRCP1", 8)) {
-        for (;;) {
-            Recipe r;
-            uint32_t hd[5];
-            memset(&r, 0, sizeof r);
-            if (fread(hd, 4, 5, f) != 5) break;
-            r.kind = hd[0]; r.ffkey = hd[1]; r.nz = hd[2]; r.spec = hd[3]; r.n = hd[4];
-            if (r.kind > 2 || r.n > 136 || (r.kind == 2) != (r.n > 0)) break;
-            if (fread(r.key, 4, RCP_SPEC, f) != RCP_SPEC) break;
-            if (r.n) {
-                r.prog = (uint32_t *)malloc((size_t)r.n * 16);
-                if (!r.prog || fread(r.prog, 16, r.n, f) != r.n) { free(r.prog); break; }
-            }
-            if (!rcp_mark(rcp_hash(&r))) { free(r.prog); continue; }
-            if (s_rcp_n == s_rcp_cap) {
-                unsigned nc = s_rcp_cap ? s_rcp_cap * 2 : 256;
-                Recipe *nr = (Recipe *)realloc(s_rcp, nc * sizeof *nr);
-                if (!nr) { free(r.prog); break; }
-                s_rcp = nr; s_rcp_cap = nc;
-            }
-            s_rcp[s_rcp_n++] = r;
-        }
-    }
-    fclose(f);
-    s_rcp_had = s_rcp_n;
-    if (s_rcp_n)
-        fprintf(stderr, "[GL] shaders to build ahead: %u setups known from earlier runs"
-                " (RECOMP_GL_PREBUILD=0: off)\n", s_rcp_n);
-}
-/* write down a program that has just been built */
-static void rcp_note(int kind, int ffkey, int nz, const uint32_t *spec,
-                     const uint32_t (*prog)[4], int n)
-{
-    Recipe r;
-    if (s_rcp_state == 0)
-        rcp_read();
-    if (s_rcp_state != 1)
-        return;
-    memset(&r, 0, sizeof r);
-    r.kind = (uint32_t)kind; r.ffkey = (uint32_t)ffkey; r.nz = (uint32_t)nz;
-    r.spec = spec ? 1u : 0u; r.n = kind == 2 ? (uint32_t)n : 0u;
-    if (spec) memcpy(r.key, spec, sizeof r.key);
-    r.prog = (uint32_t *)(uintptr_t)(kind == 2 ? &prog[0][0] : NULL);
-    if (!rcp_mark(rcp_hash(&r)))
-        return;
-    if (!s_rcp_out) {
-        int fresh;
-        FILE *t;
-#if defined(_WIN32)
-        const char *path = "shader_cache\\recipes.bin";
-#else
-        const char *path = "shader_cache/recipes.bin";
-#endif
-        t = fopen(path, "rb");
-        fresh = !t;
-        if (t) fclose(t);
-        s_rcp_out = fopen(path, "ab");
-        if (!s_rcp_out) { s_rcp_state = -1; return; }
-        if (fresh) fwrite("JSRFRCP1", 1, 8, s_rcp_out);
-    }
-    {
-        uint32_t hd[5];
-        hd[0] = r.kind; hd[1] = r.ffkey; hd[2] = r.nz; hd[3] = r.spec; hd[4] = r.n;
-        fwrite(hd, 4, 5, s_rcp_out);
-        fwrite(r.key, 4, RCP_SPEC, s_rcp_out);
-        if (r.n) fwrite(r.prog, 16, r.n, s_rcp_out);
-        fflush(s_rcp_out);
-    }
-}
-/* how a base program is made */
-static int rcp_base(const GlProg *p, int *kind, int *ffkey, const uint32_t (**prog)[4], int *n)
-{
-    int i;
-    *prog = NULL; *n = 0; *ffkey = 0;
-    if (p == &s_p_old) { *kind = 1; return 1; }
-    if (p == &s_p_ff) { *kind = 0; *ffkey = 3; return 1; }
-    for (i = 0; i < 3; i++)
-        if (p == &s_p_ffv[i]) { *kind = 0; *ffkey = i; return 1; }
-    if (p->key && p->key_n && !p->exact) {
-        *kind = 2; *prog = (const uint32_t (*)[4])p->key; *n = (int)p->key_n;
-        return 1;
-    }
-    return 0;
-}
-static void rcp_note_prog(const GlProg *base, int nz, const uint32_t *spec)
-{
-    int kind, ffkey, n;
-    const uint32_t (*prog)[4];
-    if (base && rcp_base(base, &kind, &ffkey, &prog, &n))
-        rcp_note(kind, ffkey, nz, spec, prog, n);
-}
-/* build one recipe's program into the shader cache, if it is not there;
- * check_only (v253): only say whether it is missing (1) */
-static int rcp_build2(const Recipe *r, int check_only)
-{
-    int missing = 0;
-    char *vgen = NULL, *fgen = NULL;
-    const char *vsrc, *fsrc;
-    char path[64];
-    FILE *f;
-    if (r->kind == 0) vsrc = ff_source((int)(r->ffkey & 3));
-    else if (r->kind == 1) vsrc = VS_OLD;
-    else {
-        vgen = gen_vsh((const uint32_t (*)[4])r->prog, (int)r->n, 0);
-        if (!vgen) return 0;
-        vsrc = vgen;
-    }
-    if (r->spec) {
-        fgen = spec_src(r->nz ? fs_nz() : FS, r->key);
-        if (!fgen) { free(vgen); return 0; }
-        fsrc = fgen;
-    } else
-        fsrc = r->nz ? fs_nz() : FS;
-    rb_shader_cache_path(path, sizeof path, vsrc, fsrc);
-    f = fopen(path, "rb");
-    if (f)
-        fclose(f);                     /* already built */
-    else if (check_only)
-        missing = 1;
-    else {
-        uint32_t id = link_with2(vsrc, fsrc);
-        if (id) {
-            rb_program_delete(id);
-            s_rcp_built++;
-        }
-    }
-    free(vgen);
-    free(fgen);
-    return missing;
-}
-static void rcp_build(const Recipe *r) { (void)rcp_build2(r, 0); }
-/* at the end of a frame with `draws` draws: some of the list, if light */
-static int s_pre_done;   /* v253: the first-frame check (render_prebuild_hold) has run */
-void render_idle(uint32_t draws)
-{
-    uint64_t t0, budget;
-    if (s_state != 1 || !s_pre_done)
-        return;
-    if (s_rcp_state == 0)
-        rcp_read();
-    if (s_rcp_state != 1 || s_rcp_next >= s_rcp_had)
-        return;
-    if (draws > 400)
-        return;                        /* a busy frame: not now */
-    budget = (uint64_t)SDL_GetPerformanceFrequency() * 6 / 1000;   /* 6 ms */
-    t0 = TM_NOW();
-    while (s_rcp_next < s_rcp_had && TM_NOW() - t0 < budget)
-        rcp_build(&s_rcp[s_rcp_next++]);
-    if (s_rcp_next >= s_rcp_had)
-        fprintf(stderr, "[GL] shaders built ahead: %u of %u setups compiled, the rest were"
-                " in the cache already\n", s_rcp_built, s_rcp_had);
+    const int nz = wants_nz(st);
+    uint32_t k[SPEC_KEY];
+    if (!spec_on() || !st->rc_seen)
+        return nz ? nz_twin(p) : p;
+    spec_key(st, k);
+    return spec_prog(p, nz, k);
 }
 
-int render_prepare_vsh(const uint32_t (*prog)[4], int n, int exact)
-{
-    if (s_state != 1 || n <= 0 || !prog)
-        return 0;
-    return vsh_find(prog, n, 1, exact) != NULL;
-}
 
 /* Step 6.3: the programs Direct3D created, by handle. A draw names its program by handle, so the
  * program it runs is looked up in O(1): the GL program each variant (usual, exact) was last built
@@ -1993,6 +1511,7 @@ int render_prepare_vsh(const uint32_t (*prog)[4], int n, int exact)
 typedef struct {
     uint32_t (*w)[4];
     int      n;
+    uint32_t name[2];        /* setups.h */
     GlProg  *p[2];
     uint32_t ser[2];
     uint32_t cmask[6];       /* the constants it reads (bit r: c[r]); all with a0-relative reads */
@@ -2000,6 +1519,7 @@ typedef struct {
 #define RD_VSH_OBJS 1024
 static VshObj s_vobj[RD_VSH_OBJS];
 static int s_vobj_free[RD_VSH_OBJS], s_vobj_nfree = -1;
+static volatile unsigned s_vobj_made;        /* how many ever: setups wait for theirs (setups_ahead) */
 static SDL_SpinLock s_vobj_lock;            /* shaders may be made on a loading thread */
 
 /* The constants a packed program reads (gsrc's reading of a source: mux 3 is c[reg], or with the
@@ -2051,7 +1571,9 @@ int render_vsh_new(const uint32_t (*prog)[4], int n)
     o->n = n;
     o->p[0] = o->p[1] = NULL;
     vsh_constant_mask(w, n, o->cmask);
+    setups_program(w, n, o->name);
     o->w = w;
+    s_vobj_made++;
     SDL_AtomicUnlock(&s_vobj_lock);
     return h;
 }
@@ -2098,6 +1620,85 @@ int render_prepare_vsh_handle(int h, int exact)
     if (s_state != 1 || h <= 0 || h >= RD_VSH_OBJS || !s_vobj[h].w)
         return 0;
     return vsh_of(h, exact) != NULL;
+}
+
+/* ── setups known (setups.h) ───────────────────────────────────────────── */
+
+/* a pipeline the game drew with, written down the first time: its program as how to make it */
+static void setup_note(const RbPipeDesc *d, uint32_t handle)
+{
+    static uint8_t noted[16384 / 8];           /* by the pipeline's handle: nothing to look up again */
+    const uint32_t bit = 1u << (handle & 7), at = handle >> 3 & (sizeof noted - 1);
+    const GlProg *b = P->base ? P->base : P;
+    const RbLayoutDesc *l = &s_draw_layout_desc;
+    Setup s;
+    if (noted[at] & bit)
+        return;
+    noted[at] |= (uint8_t)bit;
+    memset(&s, 0, sizeof s);
+    if (b->key) {
+        s.program = 1;
+        s.exact = (uint32_t)b->exact;
+        setups_program((const uint32_t (*)[4])b->key, (int)b->key_n, s.vprog);
+    } else
+        s.ff = b == &s_p_ff ? 3u : (uint32_t)(b - s_p_ffv);
+    s.nz = (uint32_t)P->is_nz;
+    if (P->spec) { s.spec = 1; memcpy(s.key, P->spec, sizeof s.key); }
+    s.cmask = d->cmask;
+    if (d->blend) { s.blend = 1; s.blend_src = d->blend_src; s.blend_dst = d->blend_dst; s.blend_eq = d->blend_eq; }
+    s.layout = *l;
+    setups_note(&s);
+}
+
+/* the program of a setup; NULL while the game hasn't created its vertex program */
+static GlProg *setup_prog(const Setup *s, GlProg **general)
+{
+    GlProg *p = NULL;
+    int h;
+    if (!s->program)
+        p = ff_prog((int)(s->ff & 3));
+    else
+        for (h = 1; h < RD_VSH_OBJS && !p; h++)
+            if (s_vobj[h].w && !memcmp(s_vobj[h].name, s->vprog, sizeof s->vprog))
+                p = vsh_of(h, (int)s->exact);
+    if (!p)
+        return NULL;
+    *general = s->nz ? nz_twin(p) : p;
+    return s->spec && spec_on() ? spec_prog(p, s->nz != 0, s->key) : *general;
+}
+
+/* the shaders and pipelines of the known setups asked for, those whose vertex program is there: from
+ * the i-th on, for as long as `until`; where it stopped. done[]: those asked for already. */
+static unsigned s_setups, s_setups_waiting;    /* known at the start; of them, waiting for a program */
+static uint8_t *s_setup_done;
+static unsigned setups_ahead(unsigned i, uint64_t until)
+{
+    for (; i < s_setups; i++) {
+        const Setup s = *setups_at(i);
+        GlProg *p, *general;
+        RbPipeDesc d;
+        if (s_setup_done[i])
+            continue;
+        if (TM_NOW() >= until)
+            break;
+        if (!(p = setup_prog(&s, &general))) {
+            s_setups_waiting++;
+            continue;
+        }
+        s_setup_done[i] = 1;
+        memset(&d, 0, sizeof d);
+        d.prog = p->id;
+        if (!(d.layout = rb_layout(&s.layout)))
+            continue;
+        d.cmask = (uint8_t)s.cmask;
+        d.blend = s.blend != 0; d.blend_src = s.blend_src; d.blend_dst = s.blend_dst; d.blend_eq = s.blend_eq;
+        rb_pipeline_ahead(&d, (uint32_t)s_msaa, wdepth(), 0);
+        /* and, when there is time, the one that stands in for a combiner setup not seen before */
+        d.prog = general->id;
+        if (p != general)
+            rb_pipeline_ahead(&d, (uint32_t)s_msaa, wdepth(), 1);
+    }
+    return i;
 }
 
 /* Vertices, indices and constants stream through ring buffers the CPU writes straight into: each
@@ -3004,105 +2605,68 @@ void render_quit_hold(void)
     fprintf(stderr, "[QUIT] game goes on\n");
 }
 
-/* v253: shaders built before the game starts. At the
- * game's first frame in the window, a quick look at which of the known
- * setups (recipes.bin) are not in the shader cache; if any, the game is held
- * there (as by the quit window, its sound too) and they are all built, with
- * "Building Shaders (xx out of yyy built)" at the bottom of the window, so
- * the game never waits for one later. Nothing to build: no pause at all.
- * Without the game-window path (where the text is drawn) they are built on
- * light frames as before. RECOMP_GL_PREBUILD=0 turns both off. */
-char g_gl_build_msg[64];   /* drawn by render_quit.h while not empty */
-/* v312i: Vulkan's "Building Shaders". Vulkan has no
- * recipes.bin build (its programs come from vk_pipes.bin, made at start-up
- * from the SPIR-V cache); the pipelines listed there are made on the
- * workers while the game boots, and one the game needs before it is made
- * is waited for at that draw, a hitch in the first level. Here, at the
- * game's first frame in the window, the game is held (as for OpenGL's
- * build) until they are all made, with the count on screen.
- * RECOMP_VK_PIPES_WAIT=0: not waited for (made while playing, as before). */
-static void pipes_ahead_wait(void)
-{
-    unsigned made, total;
-    uint64_t t0, sec = (uint64_t)SDL_GetPerformanceFrequency();
-    const char *e = getenv("RECOMP_VK_PIPES_WAIT");
-    if (e && e[0] == '0')
-        return;
-    rb_pipes_ahead(&made, &total);
-    if (!total || made >= total)
-        return;
-    t0 = TM_NOW();
-    xbox_HoldClock(1);
-    InterlockedExchange(&g_xbox_game_held, 1);
-    fprintf(stderr, "[VK] pipelines to make before the start: %u of %u (RECOMP_VK_PIPES_WAIT=0: while playing)\n",
-            total - made, total);
-    for (;;) {
-        rb_pipes_ahead(&made, &total);
-        if (made >= total || TM_NOW() - t0 > sec * 180)
-            break;                         /* all made (or 3 minutes: the rest while playing) */
-        snprintf(g_gl_build_msg, sizeof g_gl_build_msg,
-                 "Building Shaders (%u out of %u built)", made, total);
-        if (!gl_window_present(s_last_win))
-            break;
-        Sleep(16);
-    }
-    g_gl_build_msg[0] = 0;
-    game_unhold();
-    fprintf(stderr, "[VK] pipelines made before the start: %u of %u, waited %.1f s\n", made, total,
-            (double)(TM_NOW() - t0) / (double)sec);
-}
+/* v253: shaders built before the game starts. At the game's first frame in the window the shaders and
+ * pipelines of every known setup (setups.h) are asked for, and the game held there (as by the quit
+ * window, its sound too) until they are made, with "Building Shaders (x of y)" at the bottom of the
+ * window if it takes a moment. After that, once a frame: those whose vertex program the game has
+ * only now created. RECOMP_GL_PREBUILD=0 turns it off. */
+char g_gl_build_msg[64];   /* drawn by overlay.h while not empty */
 
 void render_prebuild_hold(void)
 {
-    static int frames;
-    unsigned *todo, n = 0, i;
-    uint64_t t0, last;
-    if (s_pre_done || s_state != 1)
+    static int done;
+    static unsigned programs;                  /* s_vobj_made when the setups were last gone through */
+    const uint64_t sec = (uint64_t)SDL_GetPerformanceFrequency();
+    const char *e;
+    uint64_t t0, shown;
+    unsigned i = 0, made = 0, total = 0;
+    int held = 0;
+    if (s_state != 1 || !s_last_win)
         return;
-    if (!s_last_win) {
-        if (++frames >= 300)
-            s_pre_done = 1;                /* no game window: the light frames do it */
-        return;
-    }
-    s_pre_done = 1;
-    pipes_ahead_wait();                    /* v312i: Vulkan's */
-    if (s_rcp_state == 0)
-        rcp_read();
-    if (s_rcp_state != 1 || s_rcp_next >= s_rcp_had)
-        return;
-    t0 = TM_NOW();
-    todo = (unsigned *)malloc((s_rcp_had - s_rcp_next) * sizeof *todo);
-    if (!todo)
-        return;
-    for (i = s_rcp_next; i < s_rcp_had; i++)
-        if (rcp_build2(&s_rcp[i], 1))
-            todo[n++] = i;
-    fprintf(stderr, "[GL] shader check: %u of %u setups to build (%.0f ms)\n", n,
-            s_rcp_had - s_rcp_next, (double)(TM_NOW() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency());
-    if (n) {
-        uint64_t sec = (uint64_t)SDL_GetPerformanceFrequency();
-        xbox_HoldClock(1);
-        InterlockedExchange(&g_xbox_game_held, 1);
-        last = 0;
-        for (i = 0; i <= n; i++) {
-            uint64_t now = TM_NOW();
-            if (i == n || !last || now - last > sec / 30) {   /* the count, ~30 times a second */
-                snprintf(g_gl_build_msg, sizeof g_gl_build_msg,
-                         "Building Shaders (%u out of %u built)", i, n);
-                if (!gl_window_present(s_last_win))
-                    break;
-                last = now;
-            }
-            if (i < n)
-                rcp_build(&s_rcp[todo[i]]);
+    if (done) {
+        if (s_setups_waiting && programs != s_vobj_made) {
+            programs = s_vobj_made;
+            s_setups_waiting = 0;
+            setups_ahead(0, ~0ull);
         }
-        g_gl_build_msg[0] = 0;
-        game_unhold();
-        fprintf(stderr, "[GL] shaders built before the start: %u in %.1f s\n", s_rcp_built,
-                (double)(TM_NOW() - t0) / (double)sec);
+        return;
     }
-    free(todo);
-    s_rcp_next = s_rcp_had;                /* nothing left for the light frames */
+    done = 1;
+    e = getenv("RECOMP_GL_PREBUILD");
+    if (e && e[0] == '0')
+        return;
+    s_setups = setups_count();
+    if (!s_setups || !(s_setup_done = (uint8_t *)calloc(s_setups, 1)))
+        return;
+    programs = s_vobj_made;
+    t0 = shown = TM_NOW();
+    for (;;) {
+        if (i < s_setups)
+            i = setups_ahead(i, TM_NOW() + sec / 60);
+        else
+            Sleep(16);
+        rb_pipes_ahead(&made, &total);
+        if ((i == s_setups && made >= total) || TM_NOW() - t0 > sec * 300)
+            break;                             /* all made (or 5 minutes: the rest while playing) */
+        if (TM_NOW() - shown < sec / 30)
+            continue;
+        shown = TM_NOW();
+        if (!held) {
+            held = 1;
+            xbox_HoldClock(1);
+            InterlockedExchange(&g_xbox_game_held, 1);
+        }
+        /* a backend without pipelines of its own: the setups are the count */
+        snprintf(g_gl_build_msg, sizeof g_gl_build_msg, "Building Shaders (%u out of %u built)",
+                 total ? made : i, total && i == s_setups ? total : s_setups);
+        if (!gl_window_present(s_last_win))
+            break;
+    }
+    g_gl_build_msg[0] = 0;
+    if (held)
+        game_unhold();
+    fprintf(stderr, "[SETUPS] ready before the start: %u of %u (%u wait for the game's vertex programs), %u pipelines, %.1f s\n",
+            i - s_setups_waiting, s_setups, s_setups_waiting, made, (double)(TM_NOW() - t0) / (double)sec);
 }
 
 /* v312e: the new boost effect, at the place in the frame
@@ -4446,7 +4010,11 @@ static void apply_state(const RdState *st, const GlSurf *s)
             f.front_face = st->front_face ? st->front_face : RB_FRONT_CCW;
         }
         /* step 6.5: the program and this state as one pipeline (made at its first use) */
-        rb_bind_pipeline(rb_pipeline(&f), &y);
+        {
+            const uint32_t h = rb_pipeline(&f);
+            rb_bind_pipeline(h, &y);
+            setup_note(&f, h);
+        }
     }
 
     /* Step 6.5: the draw's constants for both stages (CbVsDraw's part, CbPsDraw), made
@@ -5511,6 +5079,7 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
         s_draw_layout = rb_layout(&ld);
         if (!s_draw_layout)
             return;
+        s_draw_layout_desc = ld;
     }
     apply_state(st, s);
     TD_MARK(2);

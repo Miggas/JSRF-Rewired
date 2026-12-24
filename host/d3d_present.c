@@ -62,7 +62,6 @@ void d3dn_present(uint32_t surf_va, uint32_t pitch, uint32_t draws)
             show_pitch = last_pitch ? last_pitch : pitch;   /* the previous frame's */
         show = got;
         render_end_frame();
-        render_idle(draws);                 /* shaders built ahead, on light frames */
     }
     if (show) {
         window_Set(show, show_pitch);
@@ -70,7 +69,7 @@ void d3dn_present(uint32_t surf_va, uint32_t pitch, uint32_t draws)
     }
     last_pitch = pitch;
     if (render_active()) {
-        render_prebuild_hold();             /* the shaders known from earlier runs, built first */
+        render_prebuild_hold();             /* the shaders of the known setups, made first */
         host_skip_frame();                  /* the cutscene skip's note */
         host_quit_frame();                  /* the quit window: what it offers this frame */
         host_pause_frame();                 /* the pause menu: whether it may open (pause_menu.cpp) */

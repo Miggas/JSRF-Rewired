@@ -13,9 +13,9 @@ if [ ! -f "$O/libglslang.a" ]; then
 fi
 g++ $GCC -c -o "$O/vk_glsl.o" $R/render/vk_glsl.cpp || exit 1
 for t in ${TESTS:-targets draws show renderer}; do
-	x=; [ $t = renderer ] && x=stub_render.c
+	x=; [ $t = renderer ] && x="stub_render.c $R/render/setups.c"
 	gcc -w -O1 -g -DVK_NO_PROTOTYPES $INC -o "$O/$t" $t.c $x stub.c $R/render/backend.c $R/render/backend_gl.c $R/render/backend_vk.c \
-		$R/render/vk_device.c $R/render/vk_window.c $R/render/vk_draw.c $R/render/vk_shader.c $R/render/vk_post.c $R/render/present_options.c "$O/vk_glsl.o" "$O/libglslang.a" \
+		$R/render/vk_device.c $R/render/vk_window.c $R/render/vk_draw.c $R/render/vk_pipeline.c $R/render/vk_shader.c $R/render/vk_post.c $R/render/present_options.c "$O/vk_glsl.o" "$O/libglslang.a" \
 		$R/third_party/glad/src/gl.c $R/third_party/volk/volk.c /usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0 -lstdc++ -lm -lpthread -ldl || exit 1
 done
 cd "$(mktemp -d "$O/run/XXXX")"             # (an empty shader cache)
@@ -26,6 +26,9 @@ for t in ${TESTS:-targets draws show renderer}; do for b in gl vk; do
 	RECOMP_VK_DEBUG=1 VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" "$O/$t" $b "$a" > "$O/$t.$b.txt" 2>&1 || fail=1
 	grep -q "VALIDATION" "$O/$t.$b.txt" && fail=1
 	grep -E "FAIL|VALIDATION|warning|error|checks|screen:|^(GL|VK|Vulkan):" "$O/$t.$b.txt" | cut -c1-${COLS:-400} | head -${LINES_MAX:-40}
+	# once more with what that run wrote down made ahead: the same pictures, and no draw that waits
+	[ $t$b = renderervk ] && { AHEAD=1 RECOMP_VK_DEBUG=1 timeout 600 xvfb-run -a "$O/renderer" vk "$O/renderer.vk2.px" > "$O/renderer.vk2.txt" 2>&1 || fail=1
+		grep -E "FAIL|VALIDATION|known|Vulkan:" "$O/renderer.vk2.txt" | cut -c1-400; "$O/renderer" cmp "$O/renderer.vk.px" "$O/renderer.vk2.px" || fail=1; }
 done; done
 # the renderer's own pictures, one backend's against the other's
 [[ "${TESTS:-renderer}" == *renderer* ]] && { echo "=== renderer, gl against vk"; "$O/renderer" cmp "$O/renderer.gl.px" "$O/renderer.vk.px" || fail=1; }

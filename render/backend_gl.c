@@ -289,12 +289,15 @@ static void cache_save(const char *path, GLuint pr)
     free(data);
 }
 
-GLuint rb_program_build(const char *vsrc, const char *fsrc)
+static void program_slots(GLuint prog);
+
+uint32_t rb_program_build(const char *vsrc, const char *fsrc, uint32_t like)
 {
     GLuint vs, fs, pr;
     GLint ok = 0;
     char path[64];
     int cache = shader_cache_on();
+    (void)like;                            /* (always built at once) */
     if (cache) {
         uint64_t tl = TM_NOW();
         cache_path(path, sizeof path, vsrc, fsrc);
@@ -302,6 +305,7 @@ GLuint rb_program_build(const char *vsrc, const char *fsrc)
         s_tm_load += TM_NOW() - tl;
         if (pr) {
             s_cache_hits++;
+            program_slots(pr);
             return pr;
         }
         s_cache_misses++;
@@ -330,6 +334,7 @@ GLuint rb_program_build(const char *vsrc, const char *fsrc)
     if (cache)
         cache_save(path, pr);
     s_tm_compile += TM_NOW() - t0;
+    program_slots(pr);
     return pr;
 }
 
@@ -339,13 +344,7 @@ static GLuint rb_shader_compile(int vertex, const char *src)
     return rbg_compile(vertex ? GL_VERTEX_SHADER : GL_FRAGMENT_SHADER, src);
 }
 
-/* no background building here (yet): the caller builds at once */
-uint32_t rb_program_build_async(const char *vsrc, const char *fsrc, uint32_t like)
-{
-    (void)vsrc; (void)fsrc; (void)like;
-    return 0;
-}
-int rb_program_ready(uint32_t *id) { (void)id; return 1; }
+void rb_pipeline_ahead(const RbPipeDesc *d, uint32_t samples, int float32, int later) { (void)d; (void)samples; (void)float32; (void)later; }
 void rb_pipes_ahead(unsigned *made, unsigned *total) { *made = *total = 0; }
 
 void rb_program_load_ticks(uint64_t *ticks) { *ticks = s_tm_load; }
@@ -2683,7 +2682,7 @@ static void program_slots_run(void *a)
     }
     glad_glUseProgram((GLuint)was);
 }
-void rb_program_slots(uint32_t prog)
+static void program_slots(GLuint prog)
 {
     GLuint p = prog;
     gt_call(program_slots_run, &p, sizeof p);
@@ -2844,8 +2843,6 @@ void rb_overlay_draw(const RbOvVert *v, int n, int cw, int ch, int flip, int fon
 int  rb_threaded(void) { return s_gt_on; }
 void rb_frame_end(void) { gt_frame_end(); }
 void rb_gpu_frame_mark(void) { gq_frame_start(); }
-int  rb_shader_cache_on(void) { return shader_cache_on(); }
-void rb_shader_cache_path(char *b, size_t n, const char *vsrc, const char *fsrc) { cache_path(b, n, vsrc, fsrc); }
 
 /* v169: the GL calls made since the last report: per draw, and the ones
  * made most (each is a driver call; under Proton a crossing into Wine's

@@ -17,7 +17,6 @@ typedef struct RbOps {
     void (*fence_free)(void *f);
     void (*wait_idle)(void);
     void (*cbuf_bind)(int slot, uint32_t buf, intptr_t off, intptr_t size);
-    void (*program_slots)(uint32_t prog);
     uint32_t (*tex_make)(const RbTexDesc *d);
     void (*tex_free)(uint32_t tex);
     int (*tex_write)(uint32_t tex, int face, int level, uint32_t size, const void *data);
@@ -26,9 +25,8 @@ typedef struct RbOps {
     uint32_t (*sampler)(const RbSamplerDesc *d);
     void (*tex_bind)(int slot, uint32_t tex, uint32_t sampler);
     void (*shader_options)(const char *(*defs)(void), int (*salt)(const char **out, int max));
-    uint32_t (*program_build)(const char *vsrc, const char *fsrc);
-    uint32_t (*program_build_async)(const char *vsrc, const char *fsrc, uint32_t like);
-    int (*program_ready)(uint32_t *id);
+    uint32_t (*program_build)(const char *vsrc, const char *fsrc, uint32_t like);
+    void (*pipeline_ahead)(const RbPipeDesc *d, uint32_t samples, int float32, int later);
     void (*pipes_ahead)(unsigned *made, unsigned *total);
     void (*program_stats)(unsigned *hits, unsigned *misses, uint64_t *ticks);
     void (*program_load_ticks)(uint64_t *ticks);
@@ -66,8 +64,6 @@ typedef struct RbOps {
     void (*frame_end)(void);
     void (*gpu_frame_mark)(void);
     int (*call_stats)(char *buf, size_t n, uint64_t draws);
-    int (*shader_cache_on)(void);
-    void (*shader_cache_path)(char *b, size_t n, const char *vsrc, const char *fsrc);
 } RbOps;
 
 /* the backend the rb_* calls go to from now on (before rb_init) */

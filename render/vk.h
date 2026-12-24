@@ -1,5 +1,5 @@
 /* vk.h: what the Vulkan backend's files share (backend_vk.c: targets, passes, copies, buffers;
- * vk_draw.c: textures, pipelines, draws; vk_post.c: whole pictures; vk_shader.c and vk_glsl.cpp: programs; vk_device.c: the
+ * vk_draw.c: textures, draws; vk_pipeline.c: pipelines; vk_post.c: whole pictures; vk_shader.c and vk_glsl.cpp: programs; vk_device.c: the
  * device, memory, commands; vk_window.c: showing frames).
  *
  * Time is one counter the GPU moves on (a timeline semaphore): each batch of commands submitted
@@ -105,12 +105,26 @@ const VkBuf *vk_buffer(uint32_t buf);
 int  vk_draw_init(void);
 void vk_draw_lost(void);             /* others' commands went in between: everything is set again */
 void vk_query_break(void);           /* the pass ends: so does the query in it */
-void vk_pipelines_forget(uint32_t prog);
 void vk_draw_stats(char *b, size_t n);   /* since the last call */
 
+/* ── pipelines (vk_pipeline.c) ── */
+void vk_pipelines_init(VkPipelineLayout pl);
+VkPipeline vk_pipeline_for(uint32_t pipe, VkFormat depth, uint32_t samples);   /* to draw that with, now */
+void vk_pipelines_forget(uint32_t prog);
+#ifdef RENDER_BACKEND_H
+const RbPipeDesc *vk_pipe_desc(uint32_t h);              /* the renderer's, by handle; NULL: none */
+const RbLayoutDesc *vk_layout(uint32_t h);
+#endif
+void vk_pipeline_stats(char *b, size_t n);
+uint32_t vk_hash(const void *p, size_t n);
+uint32_t vk_samples(uint32_t n);     /* backend_vk.c: the samples a target asked to have n gets */
+
 /* ── programs (vk_shader.c, vk_glsl.cpp) ── */
+/* A program is only its sources until a pipeline is made with it: then it is made (from any thread). */
 typedef struct { VkShaderModule vs, fs; } VkdProgram;
-const VkdProgram *vk_program(uint32_t id);               /* NULL: none, or deleted */
+const VkdProgram *vk_program_ready(uint32_t id);         /* made if it isn't, waited for; NULL: it can't be */
+uint32_t vk_program_like(uint32_t id);                   /* the one that stands in for it, or 0 */
+int vk_shader_cache_on(void);
 /* the two GLSL sources as SPIR-V (code[0] vertex, code[1] fragment; to be freed), defs after their
  * #version; post: one of post_glsl.h's, its uniforms push constants; 0: they don't compile, the log
  * says why */

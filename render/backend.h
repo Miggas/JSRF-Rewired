@@ -99,9 +99,6 @@ enum {
     RB_CB_N
 };
 void rb_cbuf_bind(int slot, uint32_t buf, intptr_t off, intptr_t size);
-/* a program's blocks are read from their slots, and its samplers (GLSL: u_s0..3 2D, u_c0..3 cube)
- * from the texture slots below (each program once, after it is built) */
-void rb_program_slots(uint32_t prog);
 
 /* ── textures and samplers (step 6.5) ─────────────────────────────────── */
 /* A texture has its shape for life: format, size, levels, 2D or cube. Its texels are written a
@@ -141,19 +138,16 @@ void rb_tex_bind(int slot, uint32_t tex, uint32_t sampler);
  * put after each #version (NULL for none), and strings a cached program
  * depends on besides its sources. Asked for at each compile. */
 void rb_shader_options(const char *(*defs)(void), int (*salt)(const char **out, int max));
-/* a vertex and a fragment shader (GLSL 3.30) linked: a program handle, 0 if
- * it failed (the log says why). The OpenGL backend keeps linked programs
- * on disk (shader_cache). */
-uint32_t rb_program_build(const char *vsrc, const char *fsrc);
-/* step 2 (vk10): the same, built in the background. A handle at once (0 if
- * this backend can't: build it with rb_program_build then); `like` is a
- * program drawn in its place meanwhile, whose pipelines are made for it
- * too (0: none). rb_program_ready: 1 when it can be drawn with (*id is then
- * the program), 0 not yet, -1 it failed. rb_program_delete takes either. */
-uint32_t rb_program_build_async(const char *vsrc, const char *fsrc, uint32_t like);
-int  rb_program_ready(uint32_t *id);
-/* v312i: of the pipelines made ahead at start-up (Vulkan: vk_pipes.bin),
- * how many are made so far, and of how many; from any thread (0 and 0: none) */
+/* a vertex and a fragment shader (GLSL 3.30) linked: a program handle, 0 if it failed (the log says
+ * why). Its blocks are read from their slots (RB_CB_*), its samplers (u_s0..3 2D, u_c0..3 cube) from
+ * the texture slots. Kept on disk (shader_cache). A backend that makes programs in the background
+ * (Vulkan) has the handle at once; draws use the program `like` (0: none) while its own isn't ready,
+ * one that draws the same picture more slowly. */
+uint32_t rb_program_build(const char *vsrc, const char *fsrc, uint32_t like);
+/* a pipeline that will be wanted, for targets with that many samples and a depth buffer of that kind:
+ * made in the background (OpenGL: nothing to do). later: only when nothing else is to be made. */
+void rb_pipeline_ahead(const RbPipeDesc *d, uint32_t samples, int float32, int later);
+/* of those not `later`, how many are made and how many were asked for */
 void rb_pipes_ahead(unsigned *made, unsigned *total);
 /* programs loaded from the cache, built, and the time building took (TM ticks) */
 void rb_program_stats(unsigned *hits, unsigned *misses, uint64_t *ticks);
@@ -258,8 +252,5 @@ void rb_gpu_frame_mark(void);      /* GPU timing: a frame's work starts here */
 /* the backend calls made since the last report, per draw, the most made,
  * and the thread's waits: one line for [PERF]; 0 when not counted */
 int  rb_call_stats(char *buf, size_t n, uint64_t draws);
-/* the on-disk shader cache: on, and the file for a pair of sources */
-int  rb_shader_cache_on(void);
-void rb_shader_cache_path(char *b, size_t n, const char *vsrc, const char *fsrc);
 
 #endif

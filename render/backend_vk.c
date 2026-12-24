@@ -39,7 +39,7 @@ static void use_copy_dst(VkImg *i)
 }
 
 /* the sample count for n: no more than n, and one the GPU has for colour and depth */
-static uint32_t samples_of(uint32_t n)
+uint32_t vk_samples(uint32_t n)
 {
     const VkPhysicalDeviceLimits *l = &g_vk.props.limits;
     const VkSampleCountFlags can = l->framebufferColorSampleCounts & l->framebufferDepthSampleCounts & l->framebufferStencilSampleCounts;
@@ -79,7 +79,7 @@ uint32_t rb_target_make(const RbTargetDesc *d)
     x = &s_tg[i];
     if (!vk_scratch(&x->i, VK_FORMAT_B8G8R8A8_UNORM, d->w, d->h))
         return 0;
-    if (d->samples > 1 && !vkd_img(&x->ms, VK_FORMAT_B8G8R8A8_UNORM, d->w, d->h, 1, samples_of(d->samples), 0,
+    if (d->samples > 1 && !vkd_img(&x->ms, VK_FORMAT_B8G8R8A8_UNORM, d->w, d->h, 1, vk_samples(d->samples), 0,
                                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT
                                    | VK_IMAGE_USAGE_TRANSFER_DST_BIT)) {
         vkd_img_free(&x->i);
@@ -117,7 +117,7 @@ uint32_t rb_depth_make(const RbDepthDesc *d)
     if (i == DEPTHS)
         return 0;
     z = &s_dp[i];
-    if (!vkd_img(&z->i, d->float32 ? VK_FORMAT_D32_SFLOAT_S8_UINT : g_vk.d24s8, d->w, d->h, 1, samples_of(d->samples), 0,
+    if (!vkd_img(&z->i, d->float32 ? VK_FORMAT_D32_SFLOAT_S8_UINT : g_vk.d24s8, d->w, d->h, 1, vk_samples(d->samples), 0,
                  VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))
         return 0;
     z->d = *d;
@@ -439,7 +439,7 @@ int rb_init(void)
     s_caps.max_target = (int)g_vk.props.limits.maxFramebufferWidth;
     if (g_vk.props.limits.maxFramebufferHeight < (uint32_t)s_caps.max_target)
         s_caps.max_target = (int)g_vk.props.limits.maxFramebufferHeight;
-    s_caps.max_samples = (int)samples_of(16);
+    s_caps.max_samples = (int)vk_samples(16);
     s_caps.shared_buffers = 1;
     s_caps.dxt = g_vk.has.textureCompressionBC ? 1 : 0;
     s_caps.aniso = g_vk.has.samplerAnisotropy ? (int)g_vk.props.limits.maxSamplerAnisotropy : 0;

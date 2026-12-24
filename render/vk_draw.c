@@ -1,26 +1,15 @@
-/* vk_draw.c: the Vulkan backend's drawing: textures, samplers, vertex layouts, pipelines, constant
- * buffers, occlusion queries and the draw itself. The binds only note what is bound; rb_draw sends
+/* vk_draw.c: the Vulkan backend's drawing: textures, samplers, constant buffers, occlusion queries and the draw itself. The binds only note what is bound; rb_draw sends
  * the commands for what differs from the draw before it.
  *
- * Depth, stencil, culling and the depth bias are dynamic state (Vulkan 1.3): a VkPipeline is made
- * for a program, a vertex layout, a blend setup, a depth format and a sample count, not for each of the renderer's
- * pipelines. */
+ * The pipelines are vk_pipeline.c's; what they leave open (depth, stencil, culling, the depth bias) is
+ * set here as it changes. */
 #define RB_BACKEND_PREFIX(n) rbvk_##n
 #include "backend_names.h"
 #include "backend.h"
-#include "timing.h"
 #include "vk.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-static uint32_t hash_of(const void *p, size_t n)
-{
-    const uint8_t *b = (const uint8_t *)p;
-    uint32_t h = 2166136261u;
-    while (n--) h = (h ^ *b++) * 16777619u;
-    return h;
-}
 
 /* ── textures ──────────────────────────────────────────────────────────── */
 /* a handle: the texture's place, and a count, so one given back is never taken for another */
@@ -193,32 +182,12 @@ void rb_tex_bind(int slot, uint32_t tex, uint32_t sampler)
     s_b.tex_new = 1;
 }
 
-/* ── vertex layouts ────────────────────────────────────────────────────── */
-#define LAYOUTS 1024
-static struct { RbLayoutDesc d; int used; } s_lay[LAYOUTS];        /* handle: index + 1 */
-
-uint32_t rb_layout(const RbLayoutDesc *d)
-{
-    uint32_t i = hash_of(d, sizeof *d) % LAYOUTS, n;
-    for (n = 0; n < LAYOUTS; n++, i = (i + 1) % LAYOUTS) {
-        if (!s_lay[i].used) {
-            s_lay[i].d = *d;
-            s_lay[i].used = 1;
-            return i + 1;
-        }
-        if (!memcmp(&s_lay[i].d, d, sizeof *d))
-            return i + 1;
-    }
-    return 0;
-}
-
 void rb_bind_vertex(uint32_t layout, uint32_t vbuf, const intptr_t *offset, uint32_t ibuf, const float (*cval)[4])
 {
     const RbLayoutDesc *d;
     uint32_t k;
-    if (!layout || layout > LAYOUTS || !s_lay[layout - 1].used)
+    if (!(d = vk_layout(layout)))
         return;
-    d = &s_lay[layout - 1].d;
     s_b.layout = layout; s_b.vbuf = vbuf; s_b.ibuf = ibuf;
     memcpy(s_b.off, offset, d->nstream * sizeof *offset);
     if (cval)
@@ -228,98 +197,8 @@ void rb_bind_vertex(uint32_t layout, uint32_t vbuf, const intptr_t *offset, uint
     s_b.vtx_new = 1;
 }
 
-static int reads_vertices(VkFormat f)
-{
-    VkFormatProperties p;
-    vkGetPhysicalDeviceFormatProperties(g_vk.pd, f, &p);
-    return (p.bufferFeatures & VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT) != 0;
-}
-
-static VkFormat input_format(int type, int size)
-{
-    static const VkFormat f[3][4] = {
-        { VK_FORMAT_R32_SFLOAT, VK_FORMAT_R32G32_SFLOAT, VK_FORMAT_R32G32B32_SFLOAT, VK_FORMAT_R32G32B32A32_SFLOAT },
-        { VK_FORMAT_R8_UNORM, VK_FORMAT_R8G8_UNORM, VK_FORMAT_R8G8B8_UNORM, VK_FORMAT_R8G8B8A8_UNORM },
-        { VK_FORMAT_R16_SSCALED, VK_FORMAT_R16G16_SSCALED, VK_FORMAT_R16G16B16_SSCALED, VK_FORMAT_R16G16B16A16_SSCALED } };
-    VkFormat r;
-    if (type == RB_VT_BGRA8)
-        return VK_FORMAT_B8G8R8A8_UNORM;
-    if (size < 1) size = 1;
-    if (size > 4) size = 4;
-    r = f[type == RB_VT_FLOAT ? 0 : type == RB_VT_UNORM8 ? 1 : 2][size - 1];
-    if (!reads_vertices(r)) {
-        static int said;
-        if (!said++)
-            VK_LOG("vertex format %d (type %d, %d components) is not read by this GPU: drawn with four\n", (int)r, type, size);
-        r = f[type == RB_VT_FLOAT ? 0 : type == RB_VT_UNORM8 ? 1 : 2][3];
-    }
-    return r;
-}
-
-/* ── pipelines ─────────────────────────────────────────────────────────── */
-/* the renderer's, by handle (index + 1), each with the Vulkan pipeline it was last drawn with */
-#define PIPES 16384
-typedef struct { RbPipeDesc d; uint32_t used; VkPipeline vk; VkFormat depth; uint32_t samples, gen; } Pipe;
-static Pipe s_pipe[PIPES];
-static uint32_t s_pipes, s_gen = 1;            /* s_gen: raised when Vulkan pipelines went away */
-
-uint32_t rb_pipeline(const RbPipeDesc *d)
-{
-    uint32_t i = hash_of(d, sizeof *d) % PIPES, n;
-    for (n = 0; n < PIPES; n++, i = (i + 1) % PIPES) {
-        if (!s_pipe[i].used) {
-            if (s_pipes >= PIPES * 3 / 4) {    /* full: start again (handles last a draw) */
-                memset(s_pipe, 0, sizeof s_pipe);
-                s_pipes = 0;
-                i = hash_of(d, sizeof *d) % PIPES;
-            }
-            s_pipe[i].d = *d;
-            s_pipe[i].used = 1;
-            s_pipes++;
-            return i + 1;
-        }
-        if (!memcmp(&s_pipe[i].d, d, sizeof *d))
-            return i + 1;
-    }
-    return 0;
-}
-
 void rb_bind_pipeline(uint32_t pipe, const RbDynamic *dyn) { s_b.pipe = pipe; s_b.dyn = *dyn; }
 
-/* Vulkan's: what can't be set as a draw is recorded */
-typedef struct { uint32_t prog, layout, blend, src, dst, eq, cmask, depth, samples; } VkKey;
-#define VKPIPES 8192
-static struct { VkKey k; VkPipeline p; int used; } s_vp[VKPIPES];
-static uint32_t s_vps;
-static VkPipelineLayout s_pl;
-static unsigned s_made;                        /* since the last report: how many, their time, the longest */
-static uint64_t s_made_tm, s_made_max;
-
-static VkBlendFactor blend_factor(uint32_t f)
-{
-    switch (f) {
-    case 0:      return VK_BLEND_FACTOR_ZERO;
-    case 0x0300: return VK_BLEND_FACTOR_SRC_COLOR;
-    case 0x0301: return VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
-    case 0x0302: return VK_BLEND_FACTOR_SRC_ALPHA;
-    case 0x0303: return VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-    case 0x0304: return VK_BLEND_FACTOR_DST_ALPHA;
-    case 0x0305: return VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA;
-    case 0x0306: return VK_BLEND_FACTOR_DST_COLOR;
-    case 0x0307: return VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR;
-    case 0x0308: return VK_BLEND_FACTOR_SRC_ALPHA_SATURATE;
-    case 0x8001: return VK_BLEND_FACTOR_CONSTANT_COLOR;
-    case 0x8002: return VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_COLOR;
-    case 0x8003: return VK_BLEND_FACTOR_CONSTANT_ALPHA;
-    case 0x8004: return VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_ALPHA;
-    default:     return VK_BLEND_FACTOR_ONE;
-    }
-}
-static VkBlendOp blend_op(uint32_t e)
-{
-    return e == 0x8007 ? VK_BLEND_OP_MIN : e == 0x8008 ? VK_BLEND_OP_MAX : e == 0x800A ? VK_BLEND_OP_SUBTRACT
-         : e == 0x800B ? VK_BLEND_OP_REVERSE_SUBTRACT : VK_BLEND_OP_ADD;
-}
 static VkCompareOp compare_op(uint32_t f) { return (VkCompareOp)(f & 7); }        /* the same order */
 static VkStencilOp stencil_op(uint32_t o)
 {
@@ -335,142 +214,6 @@ static VkStencilOp stencil_op(uint32_t o)
     }
 }
 
-static VkPipeline pipeline_make(const VkKey *k)
-{
-    static const VkDynamicState dyn[] = {
-        VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_DEPTH_BIAS, VK_DYNAMIC_STATE_BLEND_CONSTANTS,
-        VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK, VK_DYNAMIC_STATE_STENCIL_WRITE_MASK, VK_DYNAMIC_STATE_STENCIL_REFERENCE,
-        VK_DYNAMIC_STATE_CULL_MODE, VK_DYNAMIC_STATE_FRONT_FACE, VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE,
-        VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE, VK_DYNAMIC_STATE_DEPTH_COMPARE_OP, VK_DYNAMIC_STATE_STENCIL_TEST_ENABLE,
-        VK_DYNAMIC_STATE_STENCIL_OP, VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE };
-    const VkFormat color = VK_FORMAT_B8G8R8A8_UNORM;
-    const VkdProgram *pr = vk_program(k->prog);
-    const RbLayoutDesc *d = &s_lay[k->layout - 1].d;
-    VkPipelineShaderStageCreateInfo st[2];
-    VkVertexInputBindingDescription vb[16];
-    VkVertexInputAttributeDescription va[16];
-    VkPipelineVertexInputStateCreateInfo vi = { VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
-    VkPipelineInputAssemblyStateCreateInfo ia = { VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO };
-    VkPipelineViewportStateCreateInfo vp = { VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO };
-    VkPipelineRasterizationStateCreateInfo rs = { VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO };
-    VkPipelineRasterizationProvokingVertexStateCreateInfoEXT pv = {
-        VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_PROVOKING_VERTEX_STATE_CREATE_INFO_EXT };
-    VkPipelineMultisampleStateCreateInfo ms = { VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO };
-    VkPipelineDepthStencilStateCreateInfo ds = { VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
-    VkPipelineColorBlendAttachmentState at;
-    VkPipelineColorBlendStateCreateInfo cb = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
-    VkPipelineDynamicStateCreateInfo dy = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO };
-    VkPipelineRenderingCreateInfo ri = { VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO };
-    VkGraphicsPipelineCreateInfo ci = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };
-    VkPipeline p = VK_NULL_HANDLE;
-    uint32_t i;
-    const uint64_t t0 = TM_NOW();
-    uint64_t t;
-    if (!pr || d->nstream > 15)
-        return VK_NULL_HANDLE;
-    memset(st, 0, sizeof st);
-    st[0].sType = st[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    st[0].stage = VK_SHADER_STAGE_VERTEX_BIT; st[0].module = pr->vs;
-    st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT; st[1].module = pr->fs;
-    st[0].pName = st[1].pName = "main";
-    /* the streams, then one of a single element: the inputs that have one value for the whole
-     * draw, and those the layout doesn't name */
-    for (i = 0; i <= d->nstream; i++) {
-        vb[i].binding = i;
-        vb[i].stride = i < d->nstream ? d->stride[i] : 0;
-        vb[i].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
-    }
-    for (i = 0; i < 16; i++) {
-        va[i].location = i;
-        va[i].binding = d->nstream;
-        va[i].format = VK_FORMAT_R32G32B32A32_SFLOAT;
-        va[i].offset = i * 16;
-    }
-    for (i = 0; i < d->nattr; i++) {
-        const RbVertexAttr *a = &d->a[i];
-        if (a->type == RB_VT_CONST)
-            continue;
-        va[a->loc & 15].binding = a->stream;
-        va[a->loc & 15].format = input_format(a->type, a->size);
-        va[a->loc & 15].offset = a->offset;
-    }
-    vi.vertexBindingDescriptionCount = d->nstream + 1; vi.pVertexBindingDescriptions = vb;
-    vi.vertexAttributeDescriptionCount = 16; vi.pVertexAttributeDescriptions = va;
-    ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    vp.viewportCount = vp.scissorCount = 1;
-    rs.depthClampEnable = VK_TRUE;
-    rs.polygonMode = VK_POLYGON_MODE_FILL;
-    rs.lineWidth = 1.0f;
-    if (g_vk.last_vertex) {                    /* flat values are the last vertex's, as in OpenGL */
-        pv.provokingVertexMode = VK_PROVOKING_VERTEX_MODE_LAST_VERTEX_EXT;
-        rs.pNext = &pv;
-    }
-    ms.rasterizationSamples = (VkSampleCountFlagBits)k->samples;
-    memset(&at, 0, sizeof at);
-    at.blendEnable = k->blend;
-    at.srcColorBlendFactor = at.srcAlphaBlendFactor = blend_factor(k->src);
-    at.dstColorBlendFactor = at.dstAlphaBlendFactor = blend_factor(k->dst);
-    at.colorBlendOp = at.alphaBlendOp = blend_op(k->eq);
-    at.colorWriteMask = k->cmask;              /* 1 R, 2 G, 4 B, 8 A: Vulkan's bits too */
-    cb.attachmentCount = 1; cb.pAttachments = &at;
-    dy.dynamicStateCount = sizeof dyn / sizeof dyn[0]; dy.pDynamicStates = dyn;
-    ri.colorAttachmentCount = 1; ri.pColorAttachmentFormats = &color;
-    ri.depthAttachmentFormat = ri.stencilAttachmentFormat = (VkFormat)k->depth;
-    ci.pNext = &ri;
-    ci.stageCount = 2; ci.pStages = st;
-    ci.pVertexInputState = &vi; ci.pInputAssemblyState = &ia; ci.pViewportState = &vp;
-    ci.pRasterizationState = &rs; ci.pMultisampleState = &ms; ci.pDepthStencilState = &ds;
-    ci.pColorBlendState = &cb; ci.pDynamicState = &dy;
-    ci.layout = s_pl;
-    if (!vkd_ok(vkCreateGraphicsPipelines(g_vk.dev, VK_NULL_HANDLE, 1, &ci, NULL, &p), "vkCreateGraphicsPipelines"))
-        p = VK_NULL_HANDLE;
-    t = TM_NOW() - t0;
-    s_made++; s_made_tm += t;
-    if (t > s_made_max) s_made_max = t;
-    return p;
-}
-
-static VkPipeline pipeline_for(Pipe *p, VkFormat depth, uint32_t samples)
-{
-    VkKey k;
-    uint32_t i, n;
-    if (p->gen == s_gen && p->depth == depth && p->samples == samples)
-        return p->vk;
-    memset(&k, 0, sizeof k);
-    k.prog = p->d.prog; k.layout = p->d.layout; k.cmask = p->d.cmask; k.depth = (uint32_t)depth; k.samples = samples;
-    if (p->d.blend) { k.blend = 1; k.src = p->d.blend_src; k.dst = p->d.blend_dst; k.eq = p->d.blend_eq; }
-    if (s_vps >= VKPIPES * 3 / 4) {            /* (never seen: a few hundred in a run) */
-        for (i = 0; i < VKPIPES; i++)
-            if (s_vp[i].p) vkd_gone_pipeline(s_vp[i].p);
-        memset(s_vp, 0, sizeof s_vp);
-        s_vps = 0;
-        s_gen++;
-    }
-    for (n = 0, i = hash_of(&k, sizeof k) % VKPIPES; n < VKPIPES && s_vp[i].used; n++, i = (i + 1) % VKPIPES)
-        if (!memcmp(&s_vp[i].k, &k, sizeof k))
-            break;
-    if (!s_vp[i].used) {
-        s_vp[i].k = k;
-        s_vp[i].p = pipeline_make(&k);
-        s_vp[i].used = 1;
-        s_vps++;
-    }
-    p->vk = s_vp[i].p; p->depth = depth; p->samples = samples; p->gen = s_gen;
-    return p->vk;
-}
-
-/* a program goes: its pipelines with it (their places stay taken; its number never comes again) */
-void vk_pipelines_forget(uint32_t prog)
-{
-    uint32_t i;
-    for (i = 0; i < VKPIPES; i++)
-        if (s_vp[i].used && s_vp[i].k.prog == prog && s_vp[i].p) {
-            vkd_gone_pipeline(s_vp[i].p);
-            s_vp[i].p = VK_NULL_HANDLE;
-            s_gen++;
-        }
-}
-
 /* ── descriptor sets ───────────────────────────────────────────────────────
  * Set 0: the constant buffers, their offsets given with each draw: a set for each combination of
  * buffers and sizes, a handful in a run. Set 1: the eight texture slots: a set for each combination
@@ -482,6 +225,7 @@ void vk_pipelines_forget(uint32_t prog)
 typedef struct { uint32_t buf[RB_CB_N], size[RB_CB_N]; } CbKey;
 typedef struct { uint32_t t[RB_TS_N * 2]; } TxKey;
 static VkDescriptorSetLayout s_dl[2];
+static VkPipelineLayout s_pl;
 static VkDescriptorPool s_cpool, s_tpool;
 static struct { CbKey k; VkDescriptorSet s; } s_cs[CBSETS];
 static struct { TxKey k; VkDescriptorSet s; } s_ts[TXTABLE];
@@ -539,6 +283,7 @@ int vk_draw_init(void)
         s_none[k] = rb_tex_make(&d);
         for (i = 0; i < (k ? 6u : 1u); i++) rb_tex_write(s_none[k], (int)i, 0, 4, &black);
     }
+    vk_pipelines_init(s_pl);
     for (i = 0; i < 16; i++) s_b.cval[i][3] = 1.0f;
     s_b.tex_new = s_b.cb_new = s_b.vtx_new = 1;
     return s_none_samp && s_none[0] && s_none[1];
@@ -619,7 +364,7 @@ static VkDescriptorSet tex_set(void)
         s_nts = 0;
         memset(s_ts, 0, sizeof s_ts);
     }
-    for (at = hash_of(&k, sizeof k) % TXTABLE; s_ts[at].s; at = (at + 1) % TXTABLE)
+    for (at = vk_hash(&k, sizeof k) % TXTABLE; s_ts[at].s; at = (at + 1) % TXTABLE)
         if (!memcmp(&s_ts[at].k, &k, sizeof k))
             return s_ts[at].s;
     if (!(s_ts[at].s = set_alloc(s_tpool, 1)))
@@ -794,11 +539,10 @@ void rb_draw(uint32_t count, uint32_t first, int32_t base)
     VkPassArea a;
     VkCommandBuffer cb;
     VkPipeline vk;
-    Pipe *p;
+    const RbPipeDesc *p = vk_pipe_desc(s_b.pipe);
     int all, i;
-    if (!s_b.pipe || s_b.pipe > PIPES || !s_b.layout || g_vk.lost)
+    if (!p || !s_b.layout || g_vk.lost)
         return;
-    p = &s_pipe[s_b.pipe - 1];
     if (s_tex_work || s_b.tex_new) {           /* the textures ready to be read, before the pass */
         for (i = 0; i < RB_TS_N; i++) {
             Texture *x = slot_tex(i);
@@ -810,7 +554,7 @@ void rb_draw(uint32_t count, uint32_t first, int32_t base)
         }
         s_tex_work = 0;
     }
-    if (!vk_pass_open(&a) || p->d.layout != s_b.layout || !(vk = pipeline_for(p, a.depth, a.samples))) {
+    if (!vk_pass_open(&a) || p->layout != s_b.layout || !(vk = vk_pipeline_for(s_b.pipe, a.depth, a.samples))) {
         s_n_skip++;
         return;
     }
@@ -818,9 +562,9 @@ void rb_draw(uint32_t count, uint32_t first, int32_t base)
     all = s_c.batch != vkd_mark();             /* new commands: nothing is set */
     if (all || vk != s_c.vk)
         vkCmdBindPipeline(cb, gfx, vk);
-    dynamic_state(cb, &p->d, all);
+    dynamic_state(cb, p, all);
     area(cb, &a, all);
-    if ((all || s_b.vtx_new) && !vertex_buffers(cb, &s_lay[s_b.layout - 1].d, all)) {
+    if ((all || s_b.vtx_new) && !vertex_buffers(cb, vk_layout(s_b.layout), all)) {
         s_n_skip++;
         s_c.batch = 0;
         return;
@@ -848,9 +592,7 @@ void rb_draw(uint32_t count, uint32_t first, int32_t base)
 
 void vk_draw_stats(char *b, size_t n)
 {
-    const double ms = 1000.0 / (double)SDL_GetPerformanceFrequency();
-    snprintf(b, n, "%u draws (%u skipped), %u textures, %u texture sets, %u pipelines (%u made, %.1f ms, the longest %.1f)",
-             s_n_draw, s_n_skip, s_ntex, s_nts, s_vps, s_made, (double)s_made_tm * ms, (double)s_made_max * ms);
-    s_n_draw = s_n_skip = s_made = 0;
-    s_made_tm = s_made_max = 0;
+    int k = snprintf(b, n, "%u draws (%u skipped), %u textures, %u texture sets; ", s_n_draw, s_n_skip, s_ntex, s_nts);
+    if (k > 0 && (size_t)k < n) vk_pipeline_stats(b + k, n - (size_t)k);
+    s_n_draw = s_n_skip = 0;
 }

@@ -4,6 +4,7 @@
  * What each check wants is the same for both. */
 #include "backend.h"
 #include "backend_ops.h"
+#include <SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,7 +37,7 @@ static const char *FS = "#version 330 core\nin vec4 vc; in vec2 vt; out vec4 o; 
 static uint32_t prog, lay_v, lay_c;
 static const float ONE[3][4] = { { 0 }, { 1, 1, 1, 1 }, { 0 } };
 
-static uint32_t program(const char *v, const char *f) { uint32_t p = rb_program_build(v, f); if (p) rb_program_slots(p); else say(0, "a program"); return p; }
+static uint32_t program(const char *v, const char *f) { uint32_t p = rb_program_build(v, f, 0); if (!p) say(0, "a program"); return p; }
 static uint32_t samp(int mag, int min, int mip, int a, int an) { RbSamplerDesc d = { mag, min, mip, a, a, RB_ADDR_CLAMP, an }; return rb_sampler(&d); }
 static uint32_t tex(int f, int cb_, int w, int h, int l) { RbTexDesc d = { f, cb_, w, h, l }; return rb_tex_make(&d); }
 
@@ -220,7 +221,8 @@ static void constants(void)
     }
     say(program(VS, FS) != 0, "a program built again"); 
     printf("     (an error of the shader compiler is meant to follow)\n");
-    say(rb_program_build(VS, "#version 330 core\nout vec4 o; void main() { o = nothing; }\n") == 0, "a program that doesn't compile is none");
+    D.prog = rb_program_build(VS, "#version 330 core\nout vec4 o; void main() { o = nothing; }\n", 0);
+    one(0, NULL); is("a program that doesn't compile draws nothing", 32, 32, 0, 0);
     state0();
 }
 
@@ -310,6 +312,37 @@ static void depth(void)
     rb_query_result(q[1], &r); say(r == 1024u * samples, "  used again over and over");
 }
 
+/* pipelines asked for ahead; a program with one that stands in for it */
+static void ahead(void)
+{
+    char f[4][400];
+    uint32_t p[40], general = 0;
+    unsigned made = 0, total = 0, was;
+    int i, k, ok = 1;
+    rb_pipes_ahead(&was, &total);
+    state0();
+    for (i = 0; i < 40; i++) {
+        snprintf(f[0], sizeof f[0], "#version 330 core\nin vec4 vc; out vec4 o; void main() { o = vec4(vc.r, %d.0 / 255.0, 0.0, 1.0); }\n", i * 5);
+        p[i] = D.prog = rb_program_build(VS, f[0], 0);
+        rb_pipeline_ahead(&D, samples, 1, i >= 30);
+    }
+    for (k = 0; k < 2000; k++) { rb_pipes_ahead(&made, &total); if (made >= total) break; SDL_Delay(5); }
+    say(made >= total, "pipelines asked for ahead are made");
+    for (i = 0; i < 40; i++) { D.prog = p[i]; one(0, NULL); ok &= px[0] == (0xFFFF0000u | (uint32_t)(i * 5) << 8); }
+    say(ok, "  each draws as it should");
+    for (i = 0; i < 20; i++) { rb_pipeline_ahead(&D, samples, 1, 0); rb_program_delete(p[i]); }
+    /* the same picture from both: whichever draws, it is right, at every draw */
+    general = rb_program_build(VS, "#version 330 core\nin vec4 vc; out vec4 o; void main() { o = vc; }\n", 0);
+    D.prog = general; one(0, NULL);
+    for (i = 0, ok = 1; i < 30; i++) {
+        snprintf(f[0], sizeof f[0], "#version 330 core\nin vec4 vc; out vec4 o; void main() { o = vc; } /* %d */\n", i);
+        D.prog = rb_program_build(VS, f[0], general);
+        for (k = 0; k < 4; k++) { one(0, NULL); ok &= px[0] == 0xFFFF0000u; }
+        if (i % 3 == 0) rb_program_delete(D.prog);
+    }
+    say(ok, "another program draws until its own is ready");
+}
+
 /* the target written, and the boost effect, with draws before and after */
 static void whole(void)
 {
@@ -353,7 +386,7 @@ int main(int argc, char **argv)
     tgt = rb_target_make(&td); dep = rb_depth_make(&dd); td.alpha = 0; noalpha = rb_target_make(&td);
     quad(0, -1, -1, 1, 1, 0, 1, 0xFFFF0000); quad(4, -1, -1, 1, 1, 0, 4, ~0u); quad(8, -1, -1, 1, 1, 0, 2, ~0u);
     rb_pass(tgt, dep);
-    state0(); layouts(); textures(); constants(); states(); depth(); whole();
+    state0(); layouts(); textures(); constants(); ahead(); states(); depth(); whole();
     rb_wait_idle();
     { char s[768]; if (rb_call_stats(s, sizeof s, 1)) printf("%s\n", s); }
     printf("%d checks, %d failed\n", s_n, s_bad);

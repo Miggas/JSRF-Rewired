@@ -56,6 +56,7 @@ int main(int argc, char **argv)
                                      { 11, 2, 4, 0, 56 }, { 12, 2, 4, 0, 72 }, { 2, 2, 3, 0, 88 } };
     static float consts[192][4];
     static uint32_t prog[64][12][4], out[SZ * SZ + 1];
+    static int handle[64];
     uint32_t i, j, n, setups = argc > 3 ? (uint32_t)atoi(argv[3]) : 600;
     FILE *f;
     if (argc > 3 && !strcmp(argv[1], "cmp")) return compare(argv[2], argv[3]);
@@ -86,6 +87,15 @@ int main(int argc, char **argv)
             if (!(i & 1) && j < 4) { I[0] = 2 | 0x1Bu << 3 | (9 + j) << 12 | (9 + j) << 20 | 1u << 28; I[3] = 1 | 15u << 19; }
             if (j == 11) { I[0] = 2 | 0x1Bu << 3 | 0u << 12 | 0u << 20 | 1u << 28; I[3] = 1 | 15u << 19; }
         }
+    for (i = 0; i < 64; i++) handle[i] = render_vsh_new((const uint32_t (*)[4])prog[i], 12);
+    if (getenv("AHEAD")) {                    /* what an earlier run wrote down, made first: no draw should wait then */
+        unsigned made = 0, total = 0;
+        s_setups = setups_count();
+        s_setup_done = (uint8_t *)calloc(s_setups + 1, 1);
+        setups_ahead(0, ~0ull);
+        do { SDL_Delay(5); rb_pipes_ahead(&made, &total); } while (made < total);
+        printf("%u setups known, %u pipelines made ahead, %u setups without their program\n", s_setups, made, s_setups_waiting);
+    }
     for (n = 0; n < setups; n++) {
         RdState st;
         RdVsState vs;
@@ -139,7 +149,7 @@ int main(int argc, char **argv)
             vs.ff.lighting = (int32_t)pick(2); vs.ff.light_enable = 0x5; vs.ff.mat_alpha = 0.8f; vs.ff.specular_on = pick(2);
             for (j = 0; j < 8; j++) for (i = 0; i < 3; i++) { vs.ff.l_amb[j][i] = 0.1f; vs.ff.l_dif[j][i] = f01(); vs.ff.l_spc[j][i] = f01(); vs.ff.l_half[j][i] = 0.577f; vs.ff.l_dir[j][i] = 0.577f; vs.ff.l_att[j][i] = i ? 0.0f : 1.0f; vs.ff.l_range[j] = 1000.0f; }
         } else {
-            vs.mode = RD_VS_PROGRAM; vs.prog = (const uint32_t (*)[4])prog[n / 4 % 4 ? (pn = pick(32) * 2) : (pn = pick(64))]; vs.nins = 12; vs.prog_gen = n; vs.exact = kind == 3;
+            vs.mode = RD_VS_PROGRAM; vs.prog = (const uint32_t (*)[4])prog[pn = n / 4 % 4 ? pick(32) * 2 : pick(64)]; vs.vsh = handle[pn]; vs.nins = 12; vs.prog_gen = n; vs.exact = kind == 3;
         }
         for (i = 0; i < 8; i++) {             /* two quads, the second smaller, tilted, in perspective */
             const int q = i >= 4, r = (i & 3) == 1 || (i & 3) == 2, t = (i & 3) >= 2;

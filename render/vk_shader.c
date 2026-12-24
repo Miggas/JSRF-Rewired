@@ -4,7 +4,7 @@
 #include "backend_names.h"
 #include "backend.h"
 #include "vk.h"
-#include "timing.h"
+#include <SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,18 +15,20 @@
 #endif
 
 /* Handles are numbers never given out again, so a pipeline can't be taken for another program's. */
-static VkdProgram *s_pr;
+enum { SOURCES, MAKING, MADE, FAILED };
+typedef struct { VkdProgram m; int state; uint32_t like; char *vsrc, *fsrc, *defs, path[48]; } Program;
+static Program **s_pr;
 static uint32_t s_npr, s_pr_cap;
+static SDL_mutex *s_lock;                  /* s_pr and each program's state */
+static SDL_cond *s_done;
 static const char *(*s_defs)(void);
 static int (*s_salt)(const char **out, int max);
 static unsigned s_hits, s_misses;
 static uint64_t s_tm_build, s_tm_load;
 
-const VkdProgram *vk_program(uint32_t id) { return id && id <= s_npr && s_pr[id - 1].vs ? &s_pr[id - 1] : NULL; }
-
 void rb_shader_options(const char *(*defs)(void), int (*salt)(const char **out, int max)) { s_defs = defs; s_salt = salt; }
 
-int rb_shader_cache_on(void)
+int vk_shader_cache_on(void)
 {
     static int on = -1;
     if (on < 0) {
@@ -48,15 +50,14 @@ static uint64_t fnv64(uint64_t h, const char *p)
 }
 
 /* "spirv 1": raised when vk_glsl.cpp makes something else of the same sources */
-void rb_shader_cache_path(char *b, size_t n, const char *vsrc, const char *fsrc)
+static void cache_path(char *b, size_t n, const char *vsrc, const char *fsrc, const char *defs)
 {
     uint64_t h = fnv64(0xCBF29CE484222325ull, "spirv 1");
     const char *salt[16];
     int k, ns = s_salt ? s_salt(salt, 16) : 0;
-    const char *defs = s_defs ? s_defs() : NULL;
     h = fnv64(h, vsrc);
     h = fnv64(h, fsrc);
-    h = fnv64(h, defs ? defs : "");
+    h = fnv64(h, defs);
     for (k = 0; k < ns; k++) h = fnv64(h, salt[k]);
     snprintf(b, n, "shader_cache/%016llx.spv", (unsigned long long)h);
 }
@@ -93,56 +94,100 @@ static void cache_save(const char *path, uint32_t *const code[2], const uint32_t
     if (!ok) remove(path);
 }
 
-uint32_t rb_program_build(const char *vsrc, const char *fsrc)
+static char *copy_of(const char *s) { char *p = (char *)malloc(strlen(s) + 1); return p ? strcpy(p, s) : NULL; }
+
+/* only noted: what draws with it makes it (vk_program_ready) */
+uint32_t rb_program_build(const char *vsrc, const char *fsrc, uint32_t like)
 {
-    const uint64_t t0 = TM_NOW();
-    uint32_t *code[2], words[2];
-    VkdProgram p;
-    char path[64];
-    const int cache = rb_shader_cache_on();
-    if (cache) rb_shader_cache_path(path, sizeof path, vsrc, fsrc);
-    if (cache && cache_load(path, code, words)) {
-        s_hits++;
-        s_tm_load += TM_NOW() - t0;
-    } else {
-        if (!vkg_spirv(vsrc, fsrc, s_defs ? s_defs() : NULL, 0, code, words))
-            return 0;
-        if (cache) cache_save(path, code, words);
-        s_misses++;
-        s_tm_build += TM_NOW() - t0;
-    }
-    p.vs = vkd_module(code[0], words[0]);
-    p.fs = vkd_module(code[1], words[1]);
-    free(code[0]); free(code[1]);
+    const char *defs = s_defs ? s_defs() : NULL;
+    Program *p = (Program *)calloc(1, sizeof *p);
+    uint32_t id = 0;
+    if (!s_lock) { s_lock = SDL_CreateMutex(); s_done = SDL_CreateCond(); }
+    if (!p)
+        return 0;
+    p->like = like;
+    p->vsrc = copy_of(vsrc); p->fsrc = copy_of(fsrc); p->defs = copy_of(defs ? defs : "");
+    if (vk_shader_cache_on() && p->defs) cache_path(p->path, sizeof p->path, vsrc, fsrc, p->defs);
+    SDL_LockMutex(s_lock);
     if (s_npr == s_pr_cap) {
-        uint32_t cap = s_pr_cap ? s_pr_cap * 2 : 256;
-        VkdProgram *q = (VkdProgram *)realloc(s_pr, cap * sizeof *q);
+        uint32_t cap = s_pr_cap ? s_pr_cap * 2 : 1024;
+        Program **q = (Program **)realloc(s_pr, cap * sizeof *q);
         if (q) { s_pr = q; s_pr_cap = cap; }
     }
-    if (!p.vs || !p.fs || s_npr == s_pr_cap) {
-        if (p.vs) vkDestroyShaderModule(g_vk.dev, p.vs, NULL);
-        if (p.fs) vkDestroyShaderModule(g_vk.dev, p.fs, NULL);
-        return 0;
+    if (p->vsrc && p->fsrc && p->defs && s_npr < s_pr_cap) {
+        s_pr[s_npr] = p;
+        id = ++s_npr;
     }
-    s_pr[s_npr] = p;
-    return ++s_npr;
+    SDL_UnlockMutex(s_lock);
+    if (!id) { free(p->vsrc); free(p->fsrc); free(p->defs); free(p); }
+    return id;
+}
+
+static Program *program_of(uint32_t id)
+{
+    Program *p;
+    SDL_LockMutex(s_lock);
+    p = id && id <= s_npr ? s_pr[id - 1] : NULL;
+    SDL_UnlockMutex(s_lock);
+    return p;
+}
+
+uint32_t vk_program_like(uint32_t id) { const Program *p = program_of(id); return p ? p->like : 0; }
+
+const VkdProgram *vk_program_ready(uint32_t id)
+{
+    Program *p = program_of(id);
+    uint32_t *code[2], words[2];
+    uint64_t t0;
+    int ok, hit;
+    if (!p)
+        return NULL;
+    SDL_LockMutex(s_lock);
+    while (p->state == MAKING)
+        SDL_CondWait(s_done, s_lock);
+    ok = p->state == MADE;
+    if (p->state != SOURCES) {
+        SDL_UnlockMutex(s_lock);
+        return ok ? &p->m : NULL;
+    }
+    p->state = MAKING;
+    SDL_UnlockMutex(s_lock);
+    t0 = SDL_GetPerformanceCounter();
+    hit = ok = p->path[0] && cache_load(p->path, code, words);
+    if (!ok && (ok = vkg_spirv(p->vsrc, p->fsrc, p->defs, 0, code, words)) && p->path[0])
+        cache_save(p->path, code, words);
+    if (ok) {
+        p->m.vs = vkd_module(code[0], words[0]);
+        p->m.fs = vkd_module(code[1], words[1]);
+        free(code[0]); free(code[1]);
+        ok = p->m.vs && p->m.fs;
+    }
+    t0 = SDL_GetPerformanceCounter() - t0;
+    SDL_LockMutex(s_lock);
+    if (hit) { s_hits++; s_tm_load += t0; }
+    else { s_misses++; s_tm_build += t0; }
+    free(p->vsrc); free(p->fsrc); free(p->defs);
+    p->vsrc = p->fsrc = p->defs = NULL;
+    p->state = ok ? MADE : FAILED;
+    SDL_CondBroadcast(s_done);
+    SDL_UnlockMutex(s_lock);
+    return ok ? &p->m : NULL;
 }
 
 void rb_program_delete(uint32_t id)
 {
-    const VkdProgram *p = vk_program(id);
+    Program *p = program_of(id);
     if (!p)
         return;
-    vk_pipelines_forget(id);
-    vkDestroyShaderModule(g_vk.dev, p->vs, NULL);          /* (its pipelines don't need them) */
-    vkDestroyShaderModule(g_vk.dev, p->fs, NULL);
-    s_pr[id - 1].vs = s_pr[id - 1].fs = VK_NULL_HANDLE;
+    vk_pipelines_forget(id);                   /* (none is being made with it after this) */
+    SDL_LockMutex(s_lock);
+    s_pr[id - 1] = NULL;
+    SDL_UnlockMutex(s_lock);
+    if (p->m.vs) vkDestroyShaderModule(g_vk.dev, p->m.vs, NULL);          /* (its pipelines don't need them) */
+    if (p->m.fs) vkDestroyShaderModule(g_vk.dev, p->m.fs, NULL);
+    free(p->vsrc); free(p->fsrc); free(p->defs);
+    free(p);
 }
 
-/* no building in the background yet (step 6): the caller builds at once */
-uint32_t rb_program_build_async(const char *vsrc, const char *fsrc, uint32_t like) { (void)vsrc; (void)fsrc; (void)like; return 0; }
-int  rb_program_ready(uint32_t *id) { (void)id; return 1; }
-void rb_pipes_ahead(unsigned *made, unsigned *total) { *made = *total = 0; }
-void rb_program_slots(uint32_t prog) { (void)prog; }       /* in the SPIR-V */
 void rb_program_stats(unsigned *hits, unsigned *misses, uint64_t *ticks) { *hits = s_hits; *misses = s_misses; *ticks = s_tm_build; }
 void rb_program_load_ticks(uint64_t *ticks) { *ticks = s_tm_load; }

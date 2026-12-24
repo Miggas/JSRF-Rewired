@@ -114,9 +114,6 @@ typedef struct {
     int32_t  exact;
 } RdVsState;
 
-/* v78: build (once) the shader for this packed vertex program; 0 = it
- * did not build. */
-int    render_prepare_vsh(const uint32_t (*prog)[4], int n, int exact);
 /* Draw n_idx indices over the vertices render_map_native placed. One draw_raw
  * for each map. */
 void   render_draw_raw(const RdState *st, const RdVsState *vs,
@@ -170,7 +167,6 @@ void render_vsh_free(int h);
 const uint32_t (*render_vsh_words(int h, int *n))[4];
 int  render_prepare_vsh_handle(int h, int exact);
 void render_cpu_access(uint32_t va, uint32_t bytes);   /* a lock: drawn pixels there read back */
-void render_idle(uint32_t draws);   /* v241: shaders built ahead on light frames */
 
 /* v310: a bigger stand-in for a DXT texture, by its contents: when a texture
  * whose bytes are `guest` (n of them, level 0 only) is uploaded, `data` (a
