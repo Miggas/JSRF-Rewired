@@ -10,6 +10,8 @@ StageBin, CStageRegions, CTalkRegistry, 0x0006A1B0-0x0006C6E0.
 #include "../Core/KeyframeAnimation.hpp"
 #ifdef JSRF_PORT
 #include "port_play.h"     // port: the backdrop at the far plane (host/draw_distance.cpp)
+#include "port_collision.h"
+void PortDrawCollisionView();   // Stage/PortCollisionView.cpp
 #endif
 
 inline BOOL IsRegionVisible(CStageRegions * regions, int id) {
@@ -867,6 +869,13 @@ void StageBin::DrawStatic() {
 		g_alphaBlendEnabled = FALSE;
 		g_pMGameGLInterface->setAlphaBlendEnabled(FALSE);
 	}
+#ifdef JSRF_PORT
+	// port: the debug menu's collision view in place of the stage's models
+	if (port_collision_view()) {
+		PortDrawCollisionView();
+		return;
+	}
+#endif
 	if (g_lighting != FALSE) {
 		g_lighting = FALSE;
 		g_pMGameGLInterface->setLighting(FALSE);

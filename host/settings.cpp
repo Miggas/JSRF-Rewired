@@ -102,7 +102,11 @@ static const char g_default[] =
 	"objects=2\r\n"
 	"; 0: buildings pop in as on the Xbox (1: drawn further ahead on 99th Street, Highway Zero and\r\n"
 	"; the Skyscraper District)\r\n"
-	"stage=1\r\n";
+	"stage=1\r\n"
+	"\r\n"
+	"[debug]\r\n"
+	"; 1: the pause menu has a Debug page, with the collision view\r\n"
+	"menu=0\r\n";
 
 // The game's A file functions take Xbox paths (host_paths.cpp): only W ones here
 static void Get(const WCHAR *ini, const WCHAR *sec, const WCHAR *key, const WCHAR *def, char *out, int n) {
@@ -250,6 +254,9 @@ void host_settings_init(void) {
 	AddMissing(ini, L"game", L"hud_scale", L"1");
 	Get(ini, L"game", L"hud_scale", L"1", v, sizeof v);
 	if (v[0]) Set("RECOMP_HUD_SCALE", v);
+	AddMissing(ini, L"debug", L"menu", L"0");
+	Get(ini, L"debug", L"menu", L"0", v, sizeof v);
+	if (v[0] == '1') Set("RECOMP_DEBUG_MENU", "1");
 	host_settings_load();   // the settings menu's values (settings_menu.cpp)
 
 	port_log("settings: scale %s (%dx%d), full screen %s, widescreen %s, aa %s, msaa %s, anisotropic %s, vsync %s, volume %s, "

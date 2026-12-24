@@ -1896,3 +1896,16 @@ a time, each checked against the old output:
   - Recording on a thread of its own: left out. A frame of 1000 draws takes about 5 ms of the game's
     thread, out of 16.7.
   Next: the list from more of the game; the two renderers compared, then which is the default.
+- (2026-12-24) p240, a debug menu with a collision view. `[debug] menu=1` in `jsrf_port.ini` (added
+  as 0, changed by hand; RECOMP_DEBUG_MENU=1) gives the pause menu a Debug page, whose one row turns
+  the collision view on and off (off at each start).
+  - The view: the stage's models are left out (`StageBin::DrawStatic` after the backdrop,
+    `CStage::DrawListDefault`'s other passes) and the triangles the game collides with are drawn in
+    their place, each under tiles of its kind of surface: the mod tool's name on the mod tool's
+    colour (`host/collision_view.c`). Flags that aren't exactly one kind are "Other", as there.
+  - `jet2/src/JSRF/Stage/PortCollisionView.cpp` reads the collision manager's list as `RunQueries`
+    does, anew each frame: nothing is kept of a stage. Tiles of 32 units on the world's grid (a
+    character is about 18 high), over floors by x and z, upright on what is steeper, turned to read
+    from the camera's side; both sides drawn, unlit, a little darker by the way they face.
+  - The backdrop, objects, characters and graffiti keep their look; the objects' own collision
+    (moving things) isn't drawn.

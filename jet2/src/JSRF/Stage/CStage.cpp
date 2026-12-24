@@ -11,6 +11,7 @@ constructor.
 #include <string.h>
 #include "port_play.h"     // port: the stage's pop-in fix (host/draw_distance.cpp)
 #include "../Mission/RacePathManager.hpp"
+#include "port_collision.h"
 #endif
 
 UINT getMissionFlags5Inverted();
@@ -115,6 +116,11 @@ struct PortWideRegions {
 #endif
 void CStage::DrawListDefault(unsigned phase) {
 #ifdef JSRF_PORT
+	// port: the debug menu's collision view: phase 0 draws it (StageBin::DrawStatic), and what the
+	// stage draws in its other passes is left out
+	if (port_collision_view() && phase != 0 && phase != 7) {
+		return;
+	}
 	port_native_map_pass(1);
 	PortWideRegions wide(phase == 0 || phase == 1 || phase == 7);
 #endif
