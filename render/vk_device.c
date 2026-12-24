@@ -468,8 +468,10 @@ void vkd_buf_free(VkBuf *b)
 }
 
 /* ── images ────────────────────────────────────────────────────────────── */
-int vkd_img(VkImg *i, VkFormat fmt, uint32_t w, uint32_t h, uint32_t levels, int kind, VkImageUsageFlags use)
+int vkd_img(VkImg *i, VkFormat fmt, uint32_t w, uint32_t h, uint32_t levels, uint32_t samples, int kind,
+            VkImageUsageFlags use)
 {
+    static uint32_t serial;
     const int cube = kind & VKI_CUBE;
     VkImageCreateInfo ci = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
     VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
@@ -482,7 +484,7 @@ int vkd_img(VkImg *i, VkFormat fmt, uint32_t w, uint32_t h, uint32_t levels, int
     ci.extent.width = w; ci.extent.height = h; ci.extent.depth = 1;
     ci.mipLevels = levels;
     ci.arrayLayers = cube ? 6 : 1;
-    ci.samples = VK_SAMPLE_COUNT_1_BIT;
+    ci.samples = (VkSampleCountFlagBits)samples;
     ci.usage = use;
     if (!vkd_ok(vkCreateImage(g_vk.dev, &ci, NULL, &i->img), "vkCreateImage"))
         return 0;
@@ -493,7 +495,8 @@ int vkd_img(VkImg *i, VkFormat fmt, uint32_t w, uint32_t h, uint32_t levels, int
     i->fmt = fmt;
     i->aspect = fmt == VK_FORMAT_D24_UNORM_S8_UINT || fmt == VK_FORMAT_D32_SFLOAT_S8_UINT
                 ? VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
-    i->w = w; i->h = h; i->levels = levels; i->layers = ci.arrayLayers;
+    i->w = w; i->h = h; i->levels = levels; i->layers = ci.arrayLayers; i->samples = samples;
+    i->serial = ++serial;
     i->layout = VK_IMAGE_LAYOUT_UNDEFINED;
     if (use & (VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
                | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)) {
@@ -557,6 +560,80 @@ void vkd_use(VkImg *i, VkImageLayout layout, VkPipelineStageFlags2 stage, VkAcce
         i->stage = stage;
         i->access = access;
     }
+}
+
+int vkd_img_fill(VkImg *i, uint32_t face, uint32_t level, const void *data, VkDeviceSize bytes)
+{
+    VkBufferImageCopy c;
+    VkBuffer buf;
+    VkDeviceSize off;
+    uint8_t *at = vkd_staging(bytes, &buf, &off);
+    if (!at)
+        return 0;
+    memcpy(at, data, (size_t)bytes);
+    vk_pass_pause();
+    vkd_use(i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    memset(&c, 0, sizeof c);
+    c.bufferOffset = off;
+    c.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    c.imageSubresource.mipLevel = level;
+    c.imageSubresource.baseArrayLayer = face;
+    c.imageSubresource.layerCount = 1;
+    c.imageExtent.width = i->w >> level ? i->w >> level : 1;
+    c.imageExtent.height = i->h >> level ? i->h >> level : 1;
+    c.imageExtent.depth = 1;
+    vkCmdCopyBufferToImage(vkd_cmd(), buf, i->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+    return 1;
+}
+
+void vkd_img_mips(VkImg *i)
+{
+    uint32_t l;
+    vk_pass_pause();
+    for (l = 1; l < i->levels; l++) {
+        VkImageBlit b;
+        int k;
+        /* (one layout for the whole image: each level is read after the write before it) */
+        vkd_use(i, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        memset(&b, 0, sizeof b);
+        for (k = 0; k < 2; k++) {
+            VkImageSubresourceLayers *s = k ? &b.dstSubresource : &b.srcSubresource;
+            VkOffset3D *o = k ? &b.dstOffsets[1] : &b.srcOffsets[1];
+            const uint32_t at = l - 1 + (uint32_t)k;
+            s->aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            s->mipLevel = at;
+            s->layerCount = i->layers;
+            o->x = (int32_t)(i->w >> at ? i->w >> at : 1);
+            o->y = (int32_t)(i->h >> at ? i->h >> at : 1);
+            o->z = 1;
+        }
+        vkCmdBlitImage(vkd_cmd(), i->img, VK_IMAGE_LAYOUT_GENERAL, i->img, VK_IMAGE_LAYOUT_GENERAL, 1, &b, VK_FILTER_LINEAR);
+    }
+}
+
+void vkd_blit(VkImg *from, VkImg *to, int over)
+{
+    VkImageBlit b;
+    memset(&b, 0, sizeof b);
+    vkd_use(from, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+    vkd_use(to, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    b.srcSubresource.aspectMask = b.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    b.srcSubresource.layerCount = b.dstSubresource.layerCount = 1;
+    b.srcOffsets[1].x = (int32_t)from->w; b.srcOffsets[1].y = (int32_t)from->h; b.srcOffsets[1].z = 1;
+    b.dstOffsets[1].x = (int32_t)to->w; b.dstOffsets[1].z = 1;
+    b.dstOffsets[over ? 0 : 1].y = (int32_t)to->h;
+    vkCmdBlitImage(vkd_cmd(), from->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                   1, &b, from->w == to->w && from->h == to->h ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
+}
+
+VkShaderModule vkd_module(const uint32_t *code, uint32_t words)
+{
+    VkShaderModuleCreateInfo ci = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
+    VkShaderModule m = VK_NULL_HANDLE;
+    ci.codeSize = words * 4u;
+    ci.pCode = code;
+    return vkd_ok(vkCreateShaderModule(g_vk.dev, &ci, NULL, &m), "vkCreateShaderModule") ? m : VK_NULL_HANDLE;
 }
 
 /* ── command batches ───────────────────────────────────────────────────── */

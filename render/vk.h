@@ -1,5 +1,5 @@
 /* vk.h: what the Vulkan backend's files share (backend_vk.c: targets, passes, copies, buffers;
- * vk_draw.c: textures, pipelines, draws; vk_shader.c and vk_glsl.cpp: programs; vk_device.c: the
+ * vk_draw.c: textures, pipelines, draws; vk_post.c: whole pictures; vk_shader.c and vk_glsl.cpp: programs; vk_device.c: the
  * device, memory, commands; vk_window.c: showing frames).
  *
  * Time is one counter the GPU moves on (a timeline semaphore): each batch of commands submitted
@@ -61,13 +61,19 @@ typedef struct {
     VkMem m;
     VkFormat fmt;
     VkImageAspectFlags aspect;
-    uint32_t w, h, levels, layers;
+    uint32_t w, h, levels, layers, samples;
+    uint32_t serial;                 /* no other image ever has it */
     VkImageLayout layout;            /* as the commands recorded so far leave it... */
     VkPipelineStageFlags2 stage;     /* ...and what they did with it last */
     VkAccessFlags2 access;
 } VkImg;
 enum { VKI_CUBE = 1, VKI_OPAQUE = 2 };                   /* kind: a cube; alpha read as 1 */
-int  vkd_img(VkImg *i, VkFormat fmt, uint32_t w, uint32_t h, uint32_t levels, int kind, VkImageUsageFlags use);
+int  vkd_img(VkImg *i, VkFormat fmt, uint32_t w, uint32_t h, uint32_t levels, uint32_t samples, int kind,
+             VkImageUsageFlags use);
+int  vkd_img_fill(VkImg *i, uint32_t face, uint32_t level, const void *data, VkDeviceSize bytes);   /* a level written */
+void vkd_img_mips(VkImg *i);                             /* the other levels made from level 0 */
+void vkd_blit(VkImg *from, VkImg *to, int over);         /* all of one into all of the other; over: turned over */
+VkShaderModule vkd_module(const uint32_t *code, uint32_t words);
 void vkd_img_free(VkImg *i);                             /* once the GPU is done with it */
 /* the image for what comes next: a barrier when its layout changes or a write is involved
  * (outside a pass) */
@@ -87,7 +93,7 @@ void vkd_gone_pipeline(VkPipeline p);                    /* destroyed once the G
 void vkd_gone_pool(VkDescriptorPool p);
 
 /* ── passes, targets, buffers (backend_vk.c) ── */
-typedef struct { uint32_t w, h, aw, ah; VkFormat depth; } VkPassArea;   /* the target's size; the part
+typedef struct { uint32_t w, h, aw, ah, samples; VkFormat depth; } VkPassArea;   /* the target's size; the part
                                                             that can be drawn in; the depth buffer's format */
 int  vk_pass_open(VkPassArea *a);    /* the pass begun, if it isn't; 0: there is nothing to draw into */
 void vk_pass_end(void);              /* closed, its waiting clears done: before its images are read */
@@ -97,6 +103,7 @@ const VkBuf *vk_buffer(uint32_t buf);
 
 /* ── drawing (vk_draw.c) ── */
 int  vk_draw_init(void);
+void vk_draw_lost(void);             /* others' commands went in between: everything is set again */
 void vk_query_break(void);           /* the pass ends: so does the query in it */
 void vk_pipelines_forget(uint32_t prog);
 void vk_draw_stats(char *b, size_t n);   /* since the last call */
@@ -105,12 +112,20 @@ void vk_draw_stats(char *b, size_t n);   /* since the last call */
 typedef struct { VkShaderModule vs, fs; } VkdProgram;
 const VkdProgram *vk_program(uint32_t id);               /* NULL: none, or deleted */
 /* the two GLSL sources as SPIR-V (code[0] vertex, code[1] fragment; to be freed), defs after their
- * #version; 0: they don't compile, the log says why */
-int  vkg_spirv(const char *vsrc, const char *fsrc, const char *defs, uint32_t *code[2], uint32_t words[2]);
+ * #version; post: one of post_glsl.h's, its uniforms push constants; 0: they don't compile, the log
+ * says why */
+int  vkg_spirv(const char *vsrc, const char *fsrc, const char *defs, int post, uint32_t *code[2], uint32_t words[2]);
+
+/* ── over a whole picture (vk_post.c); 0: it couldn't be done ── */
+int  vk_post_copy(VkImg *from, VkImg *to);               /* a draw: to may have samples */
+int  vk_post_boost(VkImg *from, VkImg *to, float strength, float t, float cx, float cy);
+VkImg *vk_post_aa(VkImg *in);                            /* anti-aliased as the settings say, or in itself */
+void vk_post_menus(VkImageView view, VkFormat fmt, int w, int h);   /* our menus, into the window's image */
+int  vk_scratch(VkImg *i, VkFormat fmt, uint32_t w, uint32_t h);    /* an image to work in, made again at another size */
 
 /* ── the window ── */
-/* img shown in the game window, fitted; 0: not possible (yet) */
-int  vkw_present(VkImg *img);
+/* img shown in the game window, fitted, the sides of a wide menu filled (rb_window_present); 0: not possible (yet) */
+int  vkw_present(VkImg *img, double rowk);
 void *vkw_instance_window(void);     /* not Windows: the SDL window the surface is made with */
 
 #ifdef __cplusplus

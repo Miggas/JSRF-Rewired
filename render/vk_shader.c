@@ -93,15 +93,6 @@ static void cache_save(const char *path, uint32_t *const code[2], const uint32_t
     if (!ok) remove(path);
 }
 
-static VkShaderModule module(const uint32_t *code, uint32_t words)
-{
-    VkShaderModuleCreateInfo ci = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
-    VkShaderModule m = VK_NULL_HANDLE;
-    ci.codeSize = words * 4u;
-    ci.pCode = code;
-    return vkd_ok(vkCreateShaderModule(g_vk.dev, &ci, NULL, &m), "vkCreateShaderModule") ? m : VK_NULL_HANDLE;
-}
-
 uint32_t rb_program_build(const char *vsrc, const char *fsrc)
 {
     const uint64_t t0 = TM_NOW();
@@ -114,14 +105,14 @@ uint32_t rb_program_build(const char *vsrc, const char *fsrc)
         s_hits++;
         s_tm_load += TM_NOW() - t0;
     } else {
-        if (!vkg_spirv(vsrc, fsrc, s_defs ? s_defs() : NULL, code, words))
+        if (!vkg_spirv(vsrc, fsrc, s_defs ? s_defs() : NULL, 0, code, words))
             return 0;
         if (cache) cache_save(path, code, words);
         s_misses++;
         s_tm_build += TM_NOW() - t0;
     }
-    p.vs = module(code[0], words[0]);
-    p.fs = module(code[1], words[1]);
+    p.vs = vkd_module(code[0], words[0]);
+    p.fs = vkd_module(code[1], words[1]);
     free(code[0]); free(code[1]);
     if (s_npr == s_pr_cap) {
         uint32_t cap = s_pr_cap ? s_pr_cap * 2 : 256;

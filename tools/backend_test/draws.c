@@ -1,4 +1,5 @@
-/* tools/backend_test/draws.c: the backend interface's drawing, on either backend: draws <gl|vk>.
+/* tools/backend_test/draws.c: the backend interface's drawing, on either backend: draws <gl|vk>
+ * [samples].
  * Programs, layouts, textures, samplers, constant buffers, the pipelines' state, depth, queries.
  * What each check wants is the same for both. */
 #include "backend.h"
@@ -14,6 +15,7 @@ static uint32_t px[SZ * SZ], tgt, dep, noalpha, vb, ib, cb, white, cube, nearest
 static uint8_t *vm, *im, *cm;
 static RbPipeDesc D;                       /* the state of the draws that follow */
 static RbDynamic Y;
+static uint32_t samples = 1;
 
 static void say(int ok, const char *what) { s_n++; if (!ok) s_bad++; printf("%s %s\n", ok ? "ok  " : "FAIL", what); }
 static void is(const char *what, int x, int y, uint32_t want, int tol)       /* want: AARRGGBB */
@@ -302,20 +304,39 @@ static void depth(void)
     rb_query_new(3, q); state0(); clear_to(0, 0.5, 0);
     rb_query_begin(q[0]); draw(40, NULL); rb_query_end(); rb_query_begin(q[1]); rb_query_end();
     D.depth_test = 1; D.depth_func = 0x0204; rb_query_begin(q[2]); draw(48, NULL); rb_query_end();
-    r = 9; rb_query_result(q[0], &r); say(r == 1024, "a query counts a quarter's pixels"); rb_query_result(q[1], &r); say(r == 0, "  nothing drawn");
+    r = 9; rb_query_result(q[0], &r); say(r == 1024u * samples, "a query counts a quarter's pixels"); rb_query_result(q[1], &r); say(r == 0, "  nothing drawn");
     rb_query_result(q[2], &r); say(r == 0, "  nothing past the depth test");
     for (i = 0; i < 50; i++) { rb_query_begin(q[1]); D.depth_test = 0; draw(i & 1 ? 40 : 0, NULL); rb_query_end(); }
-    rb_query_result(q[1], &r); say(r == 1024, "  used again over and over");
+    rb_query_result(q[1], &r); say(r == 1024u * samples, "  used again over and over");
+}
+
+/* the target written, and the boost effect, with draws before and after */
+static void whole(void)
+{
+    static uint32_t big[SZ * SZ];
+    int i;
+    state0(); one(0, NULL);
+    for (i = 0; i < SZ * SZ; i++) big[i] = i % SZ < 32 ? 0xFF112233 : 0xFF445566;
+    rb_target_write(tgt, SZ, SZ, big); rb_scissor(0, 0, SZ, 8); draw(0, NULL); get(tgt);
+    is("written, then drawn over: the draw", 8, 4, 0xFFFF0000, 0); is("  what was written", 8, 40, 0xFF112233, 0); is("  its other half", 40, 40, 0xFF445566, 0);
+    clear_to(0xFF00FF00, 0, 0); rb_target_boost(tgt, 1.0f, 0.0f, 0.5f, 0.5f); rb_scissor(0, 0, 8, 8); draw(0, NULL); get(tgt);
+    is("the boost effect: the middle as it was", 32, 32, 0xFF00FF00, 2); is("  drawn over after it", 2, 2, 0xFFFF0000, 0);
+    /* a slanted edge: with samples, shades between the two colours along it */
+    { V *v = (V *)vm + 80; quad(80, -1, -1, 1, 1, 0, 1, ~0u); v[2].x = -0.7f; rb_buf_written(vb, 80 * sizeof(V), 4 * sizeof(V)); }
+    { int shades = 0; one(80, NULL); for (i = 0; i < SZ * SZ; i++) shades += (px[i] & 255) > 8 && (px[i] & 255) < 247; say(samples > 1 ? shades > 20 : !shades, "a slanted edge: smooth with samples, hard without"); }
 }
 
 int main(int argc, char **argv)
 {
-    RbTargetDesc td = { SZ, SZ, 1, 1 };
-    RbDepthDesc dd = { SZ, SZ, 1, 1, 0.0f };
+    const int ms = argc > 2 && atoi(argv[2]) > 1 ? atoi(argv[2]) : 1;
+    RbTargetDesc td = { SZ, SZ, 1, ms };
+    RbDepthDesc dd = { SZ, SZ, ms, 1, 0.0f };
     RbLayoutDesc L;
     uint32_t w = ~0u, k, *ix;
     rb_select(argc > 1 && !strcmp(argv[1], "vk") ? &rbvk_ops : &rbgl_ops);
     if (!rb_init()) { puts("FAIL no backend"); return 2; }
+    samples = (uint32_t)ms;
+    printf("%d of %d samples\n", ms, rb_caps()->max_samples);
     vm = rb_buf_make(RB_BUF_VERTEX, 1 << 20, &vb); im = rb_buf_make(RB_BUF_INDEX, 1 << 20, &ib); cm = rb_buf_make(RB_BUF_CONST, 1 << 16, &cb);
     rb_init_state(0); rb_thread_start();
     prog = program(VS, FS);
@@ -332,7 +353,7 @@ int main(int argc, char **argv)
     tgt = rb_target_make(&td); dep = rb_depth_make(&dd); td.alpha = 0; noalpha = rb_target_make(&td);
     quad(0, -1, -1, 1, 1, 0, 1, 0xFFFF0000); quad(4, -1, -1, 1, 1, 0, 4, ~0u); quad(8, -1, -1, 1, 1, 0, 2, ~0u);
     rb_pass(tgt, dep);
-    state0(); layouts(); textures(); constants(); states(); depth();
+    state0(); layouts(); textures(); constants(); states(); depth(); whole();
     rb_wait_idle();
     { char s[768]; if (rb_call_stats(s, sizeof s, 1)) printf("%s\n", s); }
     printf("%d checks, %d failed\n", s_n, s_bad);

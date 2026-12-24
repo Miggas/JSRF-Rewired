@@ -536,104 +536,8 @@ typedef struct { GLuint src_tex, dst_fbo; int w, h; } MsUpArgs;
  * 3.30. It is written the Direct3D way up (row 0 at the top), as are its
  * area and search textures: the frame is first copied upside down, every
  * pass works in that layout, and the last one writes the right way up. */
-#include "../third_party/smaa/smaa_glsl.h"
-#include "../third_party/smaa/AreaTex.h"
-#include "../third_party/smaa/SearchTex.h"
-
-static const char *FXAA_VS =
-"#version 330 core\n"
-"out vec2 v_uv;\n"
-"void main() {\n"
-"  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
-"  v_uv = p;\n"
-"  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
-"}\n";
-static const char *FXAA_FS =
-"#version 330 core\n"
-"uniform sampler2D u_tex;\n"
-"uniform vec2 u_rcp;\n"
-"in vec2 v_uv;\n"
-"out vec4 o_col;\n"
-"float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }\n"
-"void main() {\n"
-"  vec4 m4 = texture(u_tex, v_uv);\n"
-"  vec3 nw = texture(u_tex, v_uv + vec2(-1.0, -1.0) * u_rcp).rgb;\n"
-"  vec3 ne = texture(u_tex, v_uv + vec2( 1.0, -1.0) * u_rcp).rgb;\n"
-"  vec3 sw = texture(u_tex, v_uv + vec2(-1.0,  1.0) * u_rcp).rgb;\n"
-"  vec3 se = texture(u_tex, v_uv + vec2( 1.0,  1.0) * u_rcp).rgb;\n"
-"  float lnw = luma(nw), lne = luma(ne), lsw = luma(sw), lse = luma(se);\n"
-"  float lm = luma(m4.rgb);\n"
-"  float lmin = min(lm, min(min(lnw, lne), min(lsw, lse)));\n"
-"  float lmax = max(lm, max(max(lnw, lne), max(lsw, lse)));\n"
-"  if (lmax - lmin < max(0.0312, lmax * 0.125)) { o_col = vec4(m4.rgb, 1.0); return; }\n"
-"  vec2 dir = vec2(-((lnw + lne) - (lsw + lse)), (lnw + lsw) - (lne + lse));\n"
-"  float red = max((lnw + lne + lsw + lse) * 0.03125, 1.0 / 128.0);\n"
-"  float rcpmin = 1.0 / (min(abs(dir.x), abs(dir.y)) + red);\n"
-"  dir = clamp(dir * rcpmin, vec2(-8.0), vec2(8.0)) * u_rcp;\n"
-"  vec3 a = 0.5 * (texture(u_tex, v_uv + dir * (1.0 / 3.0 - 0.5)).rgb +\n"
-"                  texture(u_tex, v_uv + dir * (2.0 / 3.0 - 0.5)).rgb);\n"
-"  vec3 b = a * 0.5 + 0.25 * (texture(u_tex, v_uv + dir * -0.5).rgb +\n"
-"                             texture(u_tex, v_uv + dir *  0.5).rgb);\n"
-"  float lb = luma(b);\n"
-"  o_col = vec4((lb < lmin || lb > lmax) ? a : b, 1.0);\n"
-"}\n";
-
-static const char *SMAA_EDGE_VS =
-"out vec2 v_uv;\n"
-"out vec4 v_off[3];\n"
-"void main() {\n"
-"  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
-"  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
-"  v_uv = p;\n"
-"  SMAAEdgeDetectionVS(v_uv, v_off);\n"
-"}\n";
-static const char *SMAA_EDGE_FS =
-"uniform sampler2D u_color;\n"
-"in vec2 v_uv;\n"
-"in vec4 v_off[3];\n"
-"out vec4 o_col;\n"
-"void main() {\n"
-"  o_col = vec4(SMAALumaEdgeDetectionPS(v_uv, v_off, u_color), 0.0, 0.0);\n"
-"}\n";
-static const char *SMAA_WGT_VS =
-"out vec2 v_uv;\n"
-"out vec2 v_pix;\n"
-"out vec4 v_off[3];\n"
-"void main() {\n"
-"  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
-"  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
-"  v_uv = p;\n"
-"  SMAABlendingWeightCalculationVS(v_uv, v_pix, v_off);\n"
-"}\n";
-static const char *SMAA_WGT_FS =
-"uniform sampler2D u_edges;\n"
-"uniform sampler2D u_area;\n"
-"uniform sampler2D u_search;\n"
-"in vec2 v_uv;\n"
-"in vec2 v_pix;\n"
-"in vec4 v_off[3];\n"
-"out vec4 o_col;\n"
-"void main() {\n"
-"  o_col = SMAABlendingWeightCalculationPS(v_uv, v_pix, v_off, u_edges, u_area, u_search, vec4(0.0));\n"
-"}\n";
-static const char *SMAA_NB_VS =
-"out vec2 v_uv;\n"
-"out vec4 v_off;\n"
-"void main() {\n"
-"  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
-"  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
-"  v_uv = vec2(p.x, 1.0 - p.y);\n"
-"  SMAANeighborhoodBlendingVS(v_uv, v_off);\n"
-"}\n";
-static const char *SMAA_NB_FS =
-"uniform sampler2D u_color;\n"
-"uniform sampler2D u_blend;\n"
-"in vec2 v_uv;\n"
-"in vec4 v_off;\n"
-"out vec4 o_col;\n"
-"void main() {\n"
-"  o_col = SMAANeighborhoodBlendingPS(v_uv, v_off, u_color, u_blend);\n"
-"}\n";
+#include "post_glsl.h"
+#include "present_options.h"
 
 static GLuint compile(GLenum type, const char *src) { return rb_shader_compile(type == GL_VERTEX_SHADER, src); }
 static struct {
@@ -694,12 +598,8 @@ static GLuint smaa_program(const char *preset, const char *vs_main, const char *
     const char *parts[SMAA_GLSL_LINES + 2];
     GLuint vs, fs;
     int i;
-    snprintf(head_vs, sizeof head_vs, "#version 330 core\n#define SMAA_GLSL_3 1\n"
-             "#define SMAA_RT_METRICS u_metrics\n#define SMAA_PRESET_%s 1\n"
-             "#define SMAA_INCLUDE_VS 1\n#define SMAA_INCLUDE_PS 0\nuniform vec4 u_metrics;\n", preset);
-    snprintf(head_fs, sizeof head_fs, "#version 330 core\n#define SMAA_GLSL_3 1\n"
-             "#define SMAA_RT_METRICS u_metrics\n#define SMAA_PRESET_%s 1\n"
-             "#define SMAA_INCLUDE_VS 0\n#define SMAA_INCLUDE_PS 1\nuniform vec4 u_metrics;\n", preset);
+    smaa_head(head_vs, sizeof head_vs, preset, 0);
+    smaa_head(head_fs, sizeof head_fs, preset, 1);
     for (i = 0; i < SMAA_GLSL_LINES; i++)
         parts[i + 1] = SMAA_GLSL_SRC[i];
     parts[0] = head_vs;
@@ -721,18 +621,6 @@ static void aa_target(GLuint *tex, GLuint *fbo, GLenum fmt, GLenum cfmt, int w, 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, *fbo);
     glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, *tex, 0);
 }
-/* The settings menu's choice (host/settings_menu.cpp): the name, NULL for RECOMP_GL_AA; each change
-   counted, and the anti-aliasing set up again at the next frame on the GL thread (rb_present_aa) */
-static const char *volatile s_aa_name;
-static volatile int s_aa_gen;
-static int s_aa_seen;
-
-void rb_set_aa(const char *name)
-{
-    s_aa_name = name;
-    s_aa_gen++;
-}
-
 /* the programs of the last setup gone; the targets and lookup textures are kept for the next */
 static void aa_reset(void)
 {
@@ -745,29 +633,13 @@ static void aa_reset(void)
     s_fx.w = s_fx.h = 0;
 }
 
-static int aa_setup(void)
+static int aa_setup(int mode)
 {
-    static const char *const names[] = { "", "fxaa", "smaa_low", "smaa_medium", "smaa_high",
-                                         "smaa_ultra" };
     static const char *const presets[] = { "", "", "LOW", "MEDIUM", "HIGH", "ULTRA" };
-    const char *e = s_aa_name ? s_aa_name : getenv("RECOMP_GL_AA");
-    int i;
     s_fx.state = -1;
-    if (!e || !*e)
+    s_fx.mode = mode;
+    if (!mode)
         return 0;
-    for (i = 1; i < 6; i++)
-        if (!_stricmp(e, names[i]))
-            s_fx.mode = i;
-    if (!_stricmp(e, "smaa"))
-        s_fx.mode = 4;
-    if (!s_fx.mode) {
-        if (_stricmp(e, "off") && strcmp(e, "0"))
-            fprintf(stderr, "[GL] RECOMP_GL_AA=%s: not known (fxaa, smaa_low, smaa_medium,"
-                    " smaa_high, smaa_ultra): off\n", e);
-        if (s_aa_seen)
-            fprintf(stderr, "[GL] anti-aliasing: off\n");
-        return 0;
-    }
     if (!s_fx.vao) {                       /* once: kept when the setting changes */
         glGenVertexArrays(1, &s_fx.vao);
         glGenSamplers(1, &s_fx.samp);
@@ -819,7 +691,6 @@ static int aa_setup(void)
     lookups_made:;
     }
     s_fx.state = 1;
-    fprintf(stderr, "[GL] anti-aliasing: %s (RECOMP_GL_AA)\n", names[s_fx.mode]);
     return 1;
 }
 
@@ -835,10 +706,9 @@ static uint32_t rb_present_aa(uint32_t src, uint32_t src_fbo, int w, int h)
                                     GL_SCISSOR_TEST, GL_POLYGON_OFFSET_FILL,
                                     GL_CLIP_DISTANCE0, GL_CLIP_DISTANCE1, GL_CLIP_DISTANCE2 };
     int i;
-    if (s_aa_seen != s_aa_gen) {           /* the settings menu changed it */
-        s_aa_seen = s_aa_gen;
+    const int mode = present_aa();
+    if (s_fx.mode != mode && s_fx.state != 0)      /* the settings menu changed it */
         aa_reset();
-    }
     if (s_fx.state < 0 || !src || w <= 0 || h <= 0)
         return 0;
     /* what is bound now, to put back */
@@ -861,7 +731,7 @@ static uint32_t rb_present_aa(uint32_t src, uint32_t src_fbo, int w, int h)
     glGetFloatv(GL_COLOR_CLEAR_VALUE, cc);
     glGetBooleanv(GL_COLOR_WRITEMASK, cm);
     glGetBooleanv(GL_DEPTH_WRITEMASK, &dm);
-    if (s_fx.state == 0 && !aa_setup()) {
+    if (s_fx.state == 0 && !aa_setup(mode)) {
         glBindTexture(GL_TEXTURE_2D, (GLuint)tex0);
         glActiveTexture((GLenum)unit);
         glPixelStorei(GL_UNPACK_ALIGNMENT, align);
@@ -971,15 +841,6 @@ static uint32_t rb_present_aa(uint32_t src, uint32_t src_fbo, int w, int h)
  * through a fullscreen triangle instead; the LINEAR sampler also does the
  * RECOMP_GL_SCALE upscale. Runs inside gt_call_sync, so the whole save /
  * draw / restore stays coherent against the executor's caches. */
-static const char *MS_UP_FS =
-"#version 330 core\n"
-"uniform sampler2D u_tex;\n"
-"in vec2 v_uv;\n"
-"out vec4 o_col;\n"
-"void main() {\n"
-"  o_col = texture(u_tex, v_uv);\n"
-"}\n";
-
 static struct {
     int state;                 /* 0 not built, 1 ready, -1 failed */
     GLuint prog, vao, samp;
@@ -1311,24 +1172,6 @@ void rb_window_stats(uint64_t *frames, double *behind_avg, uint64_t *behind_max,
     s_gwt.iv_max_us = s_gwt.iv_over20 = s_gwt.iv_over34 = 0;
 }
 
-/* V-sync: RECOMP_GL_VSYNC at start, then the settings menu's choice (host/settings_menu.cpp), taken
-   at the next frame by whichever path presents it */
-static volatile int s_vsync_want = -1;
-
-int vsync_want(void)
-{
-    if (s_vsync_want < 0) {
-        const char *v = getenv("RECOMP_GL_VSYNC");
-        s_vsync_want = v && v[0] == '1';
-    }
-    return s_vsync_want;
-}
-
-void rb_set_vsync(int on)
-{
-    s_vsync_want = on ? 1 : 0;
-}
-
 #if defined(_WIN32)
 
 /* v108: presenting through a DXGI flip-model swap chain. GL still renders;
@@ -1462,7 +1305,7 @@ static int dxp_init(HWND hwnd, int cw, int ch)
             IDXGIFactory5_Release(f5);
         }
     }
-    s_dx.vsync = vsync_want();
+    s_dx.vsync = present_vsync();
     s_dx.scflags = s_dx.tearing ? DXP_TEARING_FLAG : 0;
     memset(&sd, 0, sizeof sd);
     sd.Width = (UINT)cw; sd.Height = (UINT)ch;
@@ -1544,7 +1387,7 @@ static int dxp_present(const GlFrame *f, HWND hwnd, int cw, int ch, int dx, int 
         ID3D11DeviceContext_CopyResource(s_dx.ctx, (ID3D11Resource *)bb, (ID3D11Resource *)s_dx.tex);
         ID3D11Texture2D_Release(bb);
     }
-    s_dx.vsync = vsync_want();
+    s_dx.vsync = present_vsync();
     IDXGISwapChain1_Present(s_dx.sc, s_dx.vsync ? 1 : 0,
                             (!s_dx.vsync && s_dx.tearing) ? DXP_PRESENT_TEARING : 0);
     gw_timing_swap();
@@ -1566,7 +1409,7 @@ static int s_gw_tries, s_gw_wait;   /* v147: retries of the window setup */
 /* the swap interval of the game window's context, set again when the settings menu changes it */
 static void gw_vsync(void)
 {
-    int want = vsync_want();
+    int want = present_vsync();
     if (want != s_gw.vsync && s_gw.swapint) {
         s_gw.swapint(want);
         s_gw.vsync = want;
@@ -1679,7 +1522,7 @@ static int gl_window_present_impl(const GlFrame *f)
             typedef BOOL (WINAPI *swapint_t)(int);
             swapint_t si = getproc ? (swapint_t)getproc("wglSwapIntervalEXT") : NULL;
             s_gw.swapint = si;
-            s_gw.vsync = vsync_want();
+            s_gw.vsync = present_vsync();
             if (si) si(s_gw.vsync);
         }
         s_gw.make(s_gw.own_hdc, s_gw.ctx);
@@ -1844,7 +1687,7 @@ static void gw_present_sdl(void *arg)
     gq_mark();
     {
         static int set = -1;               /* the settings menu's v-sync */
-        if (set != vsync_want()) { set = vsync_want(); SDL_GL_SetSwapInterval(set); }
+        if (set != present_vsync()) { set = present_vsync(); SDL_GL_SetSwapInterval(set); }
     }
     SDL_GL_SwapWindow(s_rb_win);
     {
@@ -1865,7 +1708,7 @@ static int window_present(const GlFrame *fr)
         s_sdlw_state = 1;
         if (s_gt_on && t_gt_mode == 1)
             glFinish();                    /* the context is the GL thread's now */
-        SDL_GL_SetSwapInterval(vsync_want());
+        SDL_GL_SetSwapInterval(present_vsync());
         window_Attach(s_rb_win);
         window_GLOwned();
         fprintf(stderr, "[GL] frames drawn into the game window (SDL)\n");
@@ -2892,23 +2735,7 @@ static GLuint ov_shader(GLenum type, const char *src)
 
 static int ov_setup(const unsigned char *atlas, int aw, int ah)
 {
-    static const char *vs =
-        "#version 330 core\n"
-        "layout(location = 0) in vec2 p;\n"
-        "layout(location = 1) in vec4 c;\n"
-        "layout(location = 2) in vec2 t;\n"
-        "uniform vec3 vp;\n"   /* width, height, 1 or -1 (DXGI: upside down) */
-        "out vec4 vc;\n"
-        "out vec2 vt;\n"
-        "void main() { gl_Position = vec4(p.x / vp.x * 2.0 - 1.0, (1.0 - p.y / vp.y * 2.0) * vp.z, 0.0, 1.0); vc = c; vt = t; }\n";
-    static const char *fs =
-        "#version 330 core\n"
-        "in vec4 vc;\n"
-        "in vec2 vt;\n"
-        "uniform sampler2D tex;\n"
-        "out vec4 o;\n"
-        "void main() { o = vt.x < 0.0 ? vc : vec4(vc.rgb, vc.a * texture(tex, vt).r); }\n";
-    GLuint v = ov_shader(GL_VERTEX_SHADER, vs), f = ov_shader(GL_FRAGMENT_SHADER, fs);
+    GLuint v = ov_shader(GL_VERTEX_SHADER, OV_VS), f = ov_shader(GL_FRAGMENT_SHADER, OV_FS);
     GLint ok = 0;
     if (!v || !f) return 0;
     s_ov_prog = glCreateProgram();

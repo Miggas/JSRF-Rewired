@@ -2,9 +2,8 @@
  * passes, copies and readbacks, buffers and fences. The device, memory and commands are
  * vk_device.c's, the window vk_window.c's.
  *
- * Shaders are vk_shader.c's, drawing and textures vk_draw.c's. MSAA, anti-aliasing, the boost effect
- * and our menus come in the next step (6.6, 5): their calls are at the end, answered so that the
- * renderer goes on. */
+ * Shaders are vk_shader.c's, drawing and textures vk_draw.c's, what is done to a whole picture (the
+ * boost effect, anti-aliasing, our menus) vk_post.c's. */
 #define RB_BACKEND_PREFIX(n) rbvk_##n
 #include "backend_names.h"
 #include "backend.h"
@@ -16,10 +15,11 @@
 
 /* ── targets and depth buffers ─────────────────────────────────────────── */
 /* Handles carry a count, so one given back is never taken for what is made in its place. A target
- * without alpha has it all the same, kept at 1. */
+ * without alpha has it all the same, kept at 1. One with samples is drawn into as such (ms) and its
+ * picture (i) made from that when it is wanted. */
 #define TARGETS 64
 #define DEPTHS 32
-typedef struct { RbTargetDesc d; uint32_t handle; VkImg i; } Target;
+typedef struct { RbTargetDesc d; uint32_t handle; VkImg i, ms; int stale; } Target;   /* stale: i is behind ms */
 typedef struct { RbDepthDesc d; uint32_t handle; VkImg i; } Depth;
 static Target s_tg[TARGETS];
 static Depth s_dp[DEPTHS];
@@ -38,24 +38,61 @@ static void use_copy_dst(VkImg *i)
     vkd_use(i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
 }
 
+/* the sample count for n: no more than n, and one the GPU has for colour and depth */
+static uint32_t samples_of(uint32_t n)
+{
+    const VkPhysicalDeviceLimits *l = &g_vk.props.limits;
+    const VkSampleCountFlags can = l->framebufferColorSampleCounts & l->framebufferDepthSampleCounts & l->framebufferStencilSampleCounts;
+    uint32_t s = 16;
+    while (s > 1 && (s > n || !(can & s))) s >>= 1;
+    return s;
+}
+
+/* a target's picture, one sample a pixel (outside a pass) */
+static VkImg *picture(Target *x)
+{
+    if (x->ms.img && x->stale) {
+        VkImageResolve r;
+        memset(&r, 0, sizeof r);
+        use_copy_src(&x->ms);
+        use_copy_dst(&x->i);
+        r.srcSubresource.aspectMask = r.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        r.srcSubresource.layerCount = r.dstSubresource.layerCount = 1;
+        r.extent.width = x->d.w; r.extent.height = x->d.h; r.extent.depth = 1;
+        vkCmdResolveImage(vkd_cmd(), x->ms.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, x->i.img,
+                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
+        x->stale = 0;
+    }
+    return &x->i;
+}
+
 uint32_t rb_target_make(const RbTargetDesc *d)
 {
     const VkClearColorValue black = { { 0.0f, 0.0f, 0.0f, 1.0f } };
     const VkImageSubresourceRange all = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
     Target *x;
     uint32_t i;
+    int k;
     for (i = 0; i < TARGETS && s_tg[i].handle; i++) {}
     if (i == TARGETS)
         return 0;
     x = &s_tg[i];
-    if (!vkd_img(&x->i, VK_FORMAT_B8G8R8A8_UNORM, d->w, d->h, 1, 0,
-                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
-                 | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))
+    if (!vk_scratch(&x->i, VK_FORMAT_B8G8R8A8_UNORM, d->w, d->h))
         return 0;
+    if (d->samples > 1 && !vkd_img(&x->ms, VK_FORMAT_B8G8R8A8_UNORM, d->w, d->h, 1, samples_of(d->samples), 0,
+                                   VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT
+                                   | VK_IMAGE_USAGE_TRANSFER_DST_BIT)) {
+        vkd_img_free(&x->i);
+        return 0;
+    }
     x->d = *d;
+    x->stale = 0;
     vk_pass_end();
-    use_copy_dst(&x->i);
-    vkCmdClearColorImage(vkd_cmd(), x->i.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &all);
+    for (k = 0; k < (x->ms.img ? 2 : 1); k++) {
+        VkImg *m = k ? &x->ms : &x->i;
+        use_copy_dst(m);
+        vkCmdClearColorImage(vkd_cmd(), m->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &all);
+    }
     return x->handle = new_handle(i);
 }
 
@@ -66,6 +103,7 @@ void rb_target_free(uint32_t target)
         return;
     vk_pass_end();
     vkd_img_free(&x->i);
+    vkd_img_free(&x->ms);
     x->handle = 0;
 }
 
@@ -79,7 +117,7 @@ uint32_t rb_depth_make(const RbDepthDesc *d)
     if (i == DEPTHS)
         return 0;
     z = &s_dp[i];
-    if (!vkd_img(&z->i, d->float32 ? VK_FORMAT_D32_SFLOAT_S8_UINT : g_vk.d24s8, d->w, d->h, 1, 0,
+    if (!vkd_img(&z->i, d->float32 ? VK_FORMAT_D32_SFLOAT_S8_UINT : g_vk.d24s8, d->w, d->h, 1, samples_of(d->samples), 0,
                  VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))
         return 0;
     z->d = *d;
@@ -119,9 +157,12 @@ int vk_pass_open(VkPassArea *a)
     Depth *z = depth_of(s_pass.depth);
     VkRenderingAttachmentInfo c = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }, d = c, st = c;
     VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO };
+    VkImg *into;
     if (!x)
         return 0;
+    into = x->ms.img ? &x->ms : &x->i;
     if (a) {
+        a->samples = into->samples;
         a->w = a->aw = x->d.w; a->h = a->ah = x->d.h;
         if (z && z->d.w < a->aw) a->aw = z->d.w;
         if (z && z->d.h < a->ah) a->ah = z->d.h;
@@ -129,11 +170,12 @@ int vk_pass_open(VkPassArea *a)
     }
     if (s_pass.open)
         return 1;
-    vkd_use(&x->i, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+    x->stale = 1;
+    vkd_use(into, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
             VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
     ri.renderArea.extent.width = x->d.w;
     ri.renderArea.extent.height = x->d.h;
-    c.imageView = x->i.view;
+    c.imageView = into->view;
     c.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     c.loadOp = s_pass.color ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
     c.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -236,28 +278,6 @@ void rb_clear(const int r[4], const RbClear *c)
 
 static VkImg s_up, s_down;                 /* pictures on their way in and out at another size */
 
-static int scratch(VkImg *i, uint32_t w, uint32_t h)
-{
-    if (i->img && i->w == w && i->h == h)
-        return 1;
-    vkd_img_free(i);
-    return vkd_img(i, VK_FORMAT_B8G8R8A8_UNORM, w, h, 1, 0, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-}
-
-static void scale(VkImg *from, VkImg *to)
-{
-    VkImageBlit b;
-    memset(&b, 0, sizeof b);
-    use_copy_src(from);
-    use_copy_dst(to);
-    b.srcSubresource.aspectMask = b.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    b.srcSubresource.layerCount = b.dstSubresource.layerCount = 1;
-    b.srcOffsets[1].x = (int32_t)from->w; b.srcOffsets[1].y = (int32_t)from->h; b.srcOffsets[1].z = 1;
-    b.dstOffsets[1].x = (int32_t)to->w; b.dstOffsets[1].y = (int32_t)to->h; b.dstOffsets[1].z = 1;
-    vkCmdBlitImage(vkd_cmd(), from->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to->img,
-                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_LINEAR);
-}
-
 static void copy_region(VkBufferImageCopy *c, VkDeviceSize off, uint32_t w, uint32_t h)
 {
     memset(c, 0, sizeof *c);
@@ -288,7 +308,7 @@ void rb_target_write(uint32_t target, int w, int h, const uint32_t *px)
     }
     to = &x->i;
     if ((uint32_t)w != x->d.w || (uint32_t)h != x->d.h) {
-        if (!scratch(&s_up, (uint32_t)w, (uint32_t)h))
+        if (!vk_scratch(&s_up, VK_FORMAT_B8G8R8A8_UNORM, (uint32_t)w, (uint32_t)h))
             return;
         to = &s_up;
     }
@@ -296,17 +316,20 @@ void rb_target_write(uint32_t target, int w, int h, const uint32_t *px)
     copy_region(&c, off, (uint32_t)w, (uint32_t)h);
     vkCmdCopyBufferToImage(vkd_cmd(), buf, to->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
     if (to == &s_up)
-        scale(&s_up, &x->i);
+        vkd_blit(&s_up, &x->i, 0);
+    x->stale = 0;
+    if (x->ms.img)
+        vk_post_copy(&x->i, &x->ms);
 }
 
 VkImg *vk_target_at(uint32_t target, uint32_t w, uint32_t h)
 {
     Target *x = target_of(target);
     if (!x || (w == x->d.w && h == x->d.h))
-        return x ? &x->i : NULL;
-    if (!scratch(&s_down, w, h))
+        return x ? picture(x) : NULL;
+    if (!vk_scratch(&s_down, VK_FORMAT_B8G8R8A8_UNORM, w, h))
         return NULL;
-    scale(&x->i, &s_down);
+    vkd_blit(picture(x), &s_down, 0);
     return &s_down;
 }
 
@@ -368,8 +391,10 @@ void rb_read_done(void) { s_rd_later.bytes = 0; }
 int rb_window_present(uint32_t target, double rowk)
 {
     Target *x = target_of(target);
-    (void)rowk;                            /* step 5, with the bars' colour */
-    return x ? vkw_present(&x->i) : 0;
+    if (!x)
+        return 0;
+    vk_pass_end();
+    return vkw_present(vk_post_aa(picture(x)), rowk);
 }
 
 /* ── buffers and fences ────────────────────────────────────────────────── */
@@ -414,7 +439,7 @@ int rb_init(void)
     s_caps.max_target = (int)g_vk.props.limits.maxFramebufferWidth;
     if (g_vk.props.limits.maxFramebufferHeight < (uint32_t)s_caps.max_target)
         s_caps.max_target = (int)g_vk.props.limits.maxFramebufferHeight;
-    s_caps.max_samples = 1;                /* step 5 */
+    s_caps.max_samples = (int)samples_of(16);
     s_caps.shared_buffers = 1;
     s_caps.dxt = g_vk.has.textureCompressionBC ? 1 : 0;
     s_caps.aniso = g_vk.has.samplerAnisotropy ? (int)g_vk.props.limits.maxSamplerAnisotropy : 0;
@@ -458,12 +483,24 @@ void rb_window_stats(uint64_t *frames, double *behind_avg, uint64_t *behind_max,
     *behind_avg = *iv_max_ms = 0.0;
 }
 
-/* ── still to come (step 5): the effects and our menus ─────────────────── */
+/* ── the boost effect (vk_post.c) ──────────────────────────────────────── */
 void rb_target_boost(uint32_t target, float strength, float t, float cx, float cy)
-{ (void)target; (void)strength; (void)t; (void)cx; (void)cy; }
-void rb_set_overlay(void (*fn)(int cw, int ch, int flip)) { (void)fn; }
-int  rb_overlay_init(const unsigned char *atlas, int w, int h) { (void)atlas; (void)w; (void)h; return 0; }
-void rb_overlay_draw(const RbOvVert *v, int n, int cw, int ch, int flip, int font)
-{ (void)v; (void)n; (void)cw; (void)ch; (void)flip; (void)font; }
+{
+    static VkImg was;                          /* the picture before it, where it can't be read and drawn at once */
+    Target *x = target_of(target);
+    VkImg *from;
+    if (!x)
+        return;
+    vk_pass_end();
+    from = picture(x);
+    if (!x->ms.img) {
+        if (!vk_scratch(&was, x->i.fmt, x->i.w, x->i.h))
+            return;
+        vkd_blit(&x->i, &was, 0);
+        from = &was;
+    }
+    if (vk_post_boost(from, x->ms.img ? &x->ms : &x->i, strength, t, cx, cy))
+        x->stale = 1;
+}
 
 const RbOps rbvk_ops = RB_OPS_TABLE("VK");

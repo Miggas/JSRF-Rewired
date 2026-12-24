@@ -4,7 +4,8 @@
 int _stricmp(const char *a, const char *b) { return strcasecmp(a, b); }
 void *g_thread_watch_hook = 0;
 double xbox_PresentAspect(void) { return 4.0 / 3.0; }
-int xbox_PresentEdgeBars(void) { return 0; }
+int g_test_bars;
+int xbox_PresentEdgeBars(void) { return g_test_bars; }
 /* the whole height, 4:3: bars at the sides of a wide window */
 void xbox_PresentFit(int cw, int ch, int *dw, int *dh) { *dh = ch; *dw = ch * 4 / 3 < cw ? ch * 4 / 3 : cw; }
 SDL_Window *g_test_win;

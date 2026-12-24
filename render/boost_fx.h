@@ -1,6 +1,5 @@
-/* boost_fx.h -- v312e: the new boost effect, included
- * by both backends (backend_gl.c, a Vulkan backend: OpenGL, and the same calls
- * answered on Vulkan) after their MSAA upsample, whose helpers it uses
+/* boost_fx.h -- v312e: the new boost effect, OpenGL's side (the shader is post_glsl.h's, Vulkan's side
+ * vk_post.c), included by backend_gl.c after its MSAA upsample, whose helpers it uses
  * (FXAA_VS, aa_link, compile, gt_call_sync, rb_bind_draw, rb_fixed_lost).
  *
  * A radial blur, sharp in a circle around the player and blurrier towards
@@ -9,40 +8,6 @@
  * picture, new ones every few frames. The frame's 3D picture (the target
  * `dst`) is copied to `tmp` and drawn back through it; the game draws its HUD
  * over it afterwards (jsrf_boost.c marks the place in the command stream). */
-
-static const char *BOOST_FS =
-"#version 330 core\n"
-"uniform sampler2D u_tex;\n"
-"uniform float u_s;\n"          /* strength 0..1 (fades in and out) */
-"uniform float u_t;\n"          /* seconds, for the speed lines */
-"uniform vec2 u_c;\n"           /* the clear centre (texture coordinates) */
-"uniform float u_aspect;\n"     /* width / height as shown */
-"in vec2 v_uv;\n"
-"out vec4 o_col;\n"
-"float hash(float n) { return fract(sin(n) * 43758.5453); }\n"
-"void main() {\n"
-"  vec2 d = v_uv - u_c;\n"
-"  vec2 da = vec2(d.x * u_aspect, d.y);\n"
-"  float r = length(da);\n"
-"  float k = smoothstep(0.16, 0.72, r) * u_s;\n"
-"  vec3 acc = vec3(0.0);\n"
-"  for (int i = 0; i < 14; i++) {\n"
-"    float f = float(i) / 13.0;\n"
-"    acc += texture(u_tex, u_c + d * (1.0 - k * 0.14 * f)).rgb;\n"
-"  }\n"
-"  vec3 col = acc / 14.0;\n"
-"  float a = atan(da.y, da.x) / 6.2831853 + 0.5;\n"
-"  float n = a * 220.0;\n"
-"  float seg = floor(n);\n"
-"  float tick = floor(u_t * 24.0);\n"
-"  float on = step(0.86, hash(seg * 1.731 + tick * 17.13));\n"
-"  float thin = 1.0 - smoothstep(0.08, 0.38, abs(fract(n) - 0.5));\n"
-"  float r0 = 0.30 + 0.30 * hash(seg * 3.117 + tick * 5.71);\n"
-"  float along = smoothstep(r0, r0 + 0.18, r);\n"
-"  float line = on * thin * along * u_s;\n"
-"  col = mix(col, vec3(1.0), clamp(line * 0.55, 0.0, 1.0));\n"
-"  o_col = vec4(col, texture(u_tex, v_uv).a);\n"
-"}\n";
 
 double xbox_PresentAspect(void);
 

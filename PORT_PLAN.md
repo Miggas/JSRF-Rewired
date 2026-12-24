@@ -1838,3 +1838,20 @@ a time, each checked against the old output:
     the game unseen), wide menus' sides: step 5. A pipeline is made at its first draw, on the game's
     thread, which can stutter: step 6.
   Next: 6.6 (5).
+  p235's run: the game drawn on the RX 6900 XT, stages, menus and cutscenes; no errors in the log.
+  Without its pipelines a draw takes 5.0 us (OpenGL 5.9). 128 pipelines took 16.1 s to make, 126 ms
+  each and up to 238, at their first draws: most of the run's slow frames (3-4 s at a stage's start; the
+  others are the pause menu and files). That is step 6's.
+- (2026-12-24) p236, 6.6 (5): the rest of the picture.
+  - Targets with samples: drawn into as such, their picture made (vkCmdResolveImage) only when it is
+    wanted. `RbCaps.max_samples` is what the GPU has for colour and depth both.
+  - `render/vk_post.c`: draws over a whole picture: into a target with samples, the boost effect,
+    FXAA and SMAA, our menus into the window's image. Their uniforms are push constants.
+  - `render/vk_window.c`: a wide menu's sides filled from its edge columns, the bars in the picture's
+    own colour, our menus over the frame.
+  - Shared by both backends now, moved out of OpenGL's: the shaders' text (`render/post_glsl.h`) and
+    the anti-aliasing and v-sync settings (`render/present_options.c`, `[AA]` in the log).
+  - Checked: `show.c`, the window's screen with each anti-aliasing, wide sides, menus and bars,
+    OpenGL's against Vulkan's: 0 to 6 pixels of 432000 differ. The drawing checks (102) and the 600
+    pictures again, with 1 sample and with 4. No validation errors.
+  Next: 6.6 (6), pipelines made ahead and in the background.

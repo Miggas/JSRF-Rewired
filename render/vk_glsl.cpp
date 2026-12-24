@@ -30,14 +30,35 @@ template <int N> int index_of(const char *const (&names)[N], const char *s)
 	return -1;
 }
 
+/* post_glsl.h's: a set of three textures, and their loose uniforms gathered as push constants */
+const char *const LOOSE = "Loose";
+const struct { const char *name; int slot; } POST_SAMPLERS[] = { { "u_tex", 0 }, { "u_color", 0 }, { "u_edges", 0 },
+	{ "tex", 0 }, { "u_area", 1 }, { "u_blend", 1 }, { "u_search", 2 } };
+
 /* gl_ClipDistance and the like, or the block they are in */
 bool built_in(const glslang::TType &t) { return t.isBuiltIn() || t.isStruct(); }
 
 class Places : public glslang::TIntermTraverser {
 public:
-	std::vector<std::string> varyings;       /* the location is the index */
+	struct Varying { std::string name; int location; };
+	std::vector<Varying> varyings;
+	int locations = 0;                       /* taken so far */
+	bool post = false;
 	std::string unknown;
 	EShLanguage stage = EShLangVertex;
+
+	void place_post(glslang::TQualifier &q, const char *name)
+	{
+		if (!strcmp(name, LOOSE)) {
+			q.layoutPushConstant = true;
+			q.layoutSet = glslang::TQualifier::layoutSetEnd;
+			q.layoutBinding = glslang::TQualifier::layoutBindingEnd;
+			return;
+		}
+		for (const auto &p : POST_SAMPLERS)
+			if (!strcmp(p.name, name)) { q.layoutSet = 0; q.layoutBinding = (unsigned)p.slot; return; }
+		unknown = name;
+	}
 
 	void visitSymbol(glslang::TIntermSymbol *sy) override
 	{
@@ -45,6 +66,7 @@ public:
 		const bool out = q.storage == glslang::EvqVaryingOut, in = q.storage == glslang::EvqVaryingIn;
 		if (q.storage == glslang::EvqUniform) {
 			const char *name = sy->getAccessName().c_str();
+			if (post) { place_post(q, name); return; }
 			const int b = index_of(BLOCKS, name), s = index_of(SAMPLERS, name);
 			if (b < 0 && s < 0) { unknown = name; return; }
 			q.layoutSet = b >= 0 ? 0 : 1;
@@ -52,9 +74,12 @@ public:
 		} else if ((stage == EShLangVertex ? out : in) && !built_in(sy->getType())) {
 			const std::string name = sy->getName().c_str();
 			size_t i = 0;
-			while (i < varyings.size() && varyings[i] != name) i++;
-			if (i == varyings.size()) varyings.push_back(name);
-			q.layoutLocation = (unsigned)i;
+			while (i < varyings.size() && varyings[i].name != name) i++;
+			if (i == varyings.size()) {
+				varyings.push_back({ name, locations });
+				locations += glslang::TIntermediate::computeTypeLocationSize(sy->getType(), stage);
+			}
+			q.layoutLocation = (unsigned)varyings[i].location;
 		} else if (stage == EShLangFragment && out && !built_in(sy->getType())) {
 			q.layoutLocation = 0;                /* the one colour */
 		}
@@ -65,7 +90,7 @@ const char *const Z_HEAD = "#define main rb_gl_main_\n";
 const char *const Z_TAIL = "\n#undef main\nvoid main() { rb_gl_main_();"
                            " gl_Position.z = 0.5 * (gl_Position.z + gl_Position.w); }\n";
 
-bool parse(glslang::TShader &sh, const char *const *text, int n, const char *preamble)
+bool parse(glslang::TShader &sh, const char *const *text, int n, const char *preamble, bool post)
 {
 	const EShMessages rules = (EShMessages)(EShMsgSpvRules | EShMsgVulkanRules);
 	sh.setStrings(text, n);
@@ -73,6 +98,10 @@ bool parse(glslang::TShader &sh, const char *const *text, int n, const char *pre
 	sh.setEnvInput(glslang::EShSourceGlsl, sh.getStage(), glslang::EShClientVulkan, 100);
 	sh.setEnvClient(glslang::EShClientVulkan, glslang::EShTargetVulkan_1_3);
 	sh.setEnvTarget(glslang::EShTargetSpv, glslang::EShTargetSpv_1_6);
+	if (post) {                              /* uniforms outside a block, gl_VertexID */
+		sh.setEnvInputVulkanRulesRelaxed();
+		sh.setGlobalUniformBlockName(LOOSE);
+	}
 	sh.setAutoMapLocations(true);            /* (missing places are no error: Places gives them) */
 	sh.setAutoMapBindings(true);
 	if (sh.parse(GetDefaultResources(), 330, ECoreProfile, false, false, rules))
@@ -92,7 +121,7 @@ bool take(const std::vector<unsigned> &v, uint32_t **code, uint32_t *words)
 
 }
 
-extern "C" int vkg_spirv(const char *vsrc, const char *fsrc, const char *defs, uint32_t *code[2], uint32_t words[2])
+extern "C" int vkg_spirv(const char *vsrc, const char *fsrc, const char *defs, int post, uint32_t *code[2], uint32_t words[2])
 {
 	static const bool started = glslang::InitializeProcess();
 	const EShMessages rules = (EShMessages)(EShMsgSpvRules | EShMsgVulkanRules);
@@ -102,7 +131,7 @@ extern "C" int vkg_spirv(const char *vsrc, const char *fsrc, const char *defs, u
 	glslang::TProgram pr;
 	glslang::SpvOptions opt;
 	code[0] = code[1] = NULL;
-	if (!started || !parse(vs, vtext, 2, vdefs.c_str()) || !parse(fs, &fsrc, 1, defs ? defs : ""))
+	if (!started || !parse(vs, vtext, 2, vdefs.c_str(), post) || !parse(fs, &fsrc, 1, defs ? defs : "", post))
 		return 0;
 	pr.addShader(&vs);
 	pr.addShader(&fs);
@@ -111,6 +140,7 @@ extern "C" int vkg_spirv(const char *vsrc, const char *fsrc, const char *defs, u
 		return 0;
 	}
 	Places places;                           /* (in the program's memory: made once it is the current one) */
+	places.post = post != 0;
 	bool ok = true;
 	for (int i = 0; i < 2 && ok; i++) {
 		const EShLanguage stage = i ? EShLangFragment : EShLangVertex;

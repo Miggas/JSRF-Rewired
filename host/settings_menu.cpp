@@ -34,7 +34,7 @@ void __cdecl port_boost_set(int mode, float strength);              // boost.cpp
 void port_sound_set_gain(float gain);                                // sound_out.c
 void window_set_fullscreen(int on);                                  // render/window.c
 int  window_is_fullscreen(void);
-void rb_set_aa(const char *name);                                    // render/backend_gl.c
+void rb_set_aa(const char *name);                                    // render/present_options.c
 void rb_set_vsync(int on);
 void render_set_aniso(int n);                                        // render/render.c
 void __cdecl port_obj_dist_set(float k);                             // draw_distance.cpp

@@ -3,7 +3,7 @@
  * the commands for what differs from the draw before it.
  *
  * Depth, stencil, culling and the depth bias are dynamic state (Vulkan 1.3): a VkPipeline is made
- * for a program, a vertex layout, a blend setup and a depth format, not for each of the renderer's
+ * for a program, a vertex layout, a blend setup, a depth format and a sample count, not for each of the renderer's
  * pipelines. */
 #define RB_BACKEND_PREFIX(n) rbvk_##n
 #include "backend_names.h"
@@ -52,7 +52,7 @@ uint32_t rb_tex_make(const RbTexDesc *d)
         s_tex_next = (i + 1) % TEXTURES;
         if (x->handle)
             continue;
-        if (!vkd_img(&x->i, tex_format(d->format), d->w, d->h, d->levels,
+        if (!vkd_img(&x->i, tex_format(d->format), d->w, d->h, d->levels, 1,
                      (d->cube ? VKI_CUBE : 0) | (d->format == RB_TF_BGRX8 ? VKI_OPAQUE : 0),
                      VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT))
             return 0;
@@ -78,11 +78,7 @@ void rb_tex_free(uint32_t tex)
 int rb_tex_write(uint32_t tex, int face, int level, uint32_t size, const void *data)
 {
     Texture *x = tex_of(tex);
-    VkBufferImageCopy c;
-    VkBuffer buf;
-    VkDeviceSize off;
     uint32_t w, h, need;
-    uint8_t *at;
     int b;
     if (!x || (uint32_t)level >= x->i.levels || (uint32_t)face >= x->i.layers)
         return 0;
@@ -92,19 +88,8 @@ int rb_tex_write(uint32_t tex, int face, int level, uint32_t size, const void *d
     b = tex_block(x->d.format);
     need = b ? (w + 3) / 4 * ((h + 3) / 4) * (uint32_t)b : w * h * 4;
     if (!b) size = need;                       /* (the renderer's rows are tight) */
-    if (size < need || !(at = vkd_staging(need, &buf, &off)))
+    if (size < need || !vkd_img_fill(&x->i, (uint32_t)face, (uint32_t)level, data, need))
         return 0;
-    memcpy(at, data, need);
-    vk_pass_pause();
-    vkd_use(&x->i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-    memset(&c, 0, sizeof c);
-    c.bufferOffset = off;
-    c.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    c.imageSubresource.mipLevel = (uint32_t)level;
-    c.imageSubresource.baseArrayLayer = (uint32_t)face;
-    c.imageSubresource.layerCount = 1;
-    c.imageExtent.width = w; c.imageExtent.height = h; c.imageExtent.depth = 1;
-    vkCmdCopyBufferToImage(vkd_cmd(), buf, x->i.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
     s_tex_work = 1;
     return 1;
 }
@@ -112,30 +97,9 @@ int rb_tex_write(uint32_t tex, int face, int level, uint32_t size, const void *d
 void rb_tex_mips(uint32_t tex)
 {
     Texture *x = tex_of(tex);
-    uint32_t l;
     if (!x || x->i.levels < 2 || tex_block(x->d.format))
         return;
-    vk_pass_pause();
-    for (l = 1; l < x->i.levels; l++) {
-        VkImageBlit b;
-        int k;
-        /* (one layout for the whole image: each level is read after the write before it) */
-        vkd_use(&x->i, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
-        memset(&b, 0, sizeof b);
-        for (k = 0; k < 2; k++) {
-            VkImageSubresourceLayers *s = k ? &b.dstSubresource : &b.srcSubresource;
-            VkOffset3D *o = k ? &b.dstOffsets[1] : &b.srcOffsets[1];
-            const uint32_t at = l - 1 + (uint32_t)k;
-            s->aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            s->mipLevel = at;
-            s->layerCount = x->i.layers;
-            o->x = (int32_t)(x->i.w >> at ? x->i.w >> at : 1);
-            o->y = (int32_t)(x->i.h >> at ? x->i.h >> at : 1);
-            o->z = 1;
-        }
-        vkCmdBlitImage(vkd_cmd(), x->i.img, VK_IMAGE_LAYOUT_GENERAL, x->i.img, VK_IMAGE_LAYOUT_GENERAL, 1, &b, VK_FILTER_LINEAR);
-    }
+    vkd_img_mips(&x->i);
     s_tex_work = 1;
 }
 
@@ -295,7 +259,7 @@ static VkFormat input_format(int type, int size)
 /* ── pipelines ─────────────────────────────────────────────────────────── */
 /* the renderer's, by handle (index + 1), each with the Vulkan pipeline it was last drawn with */
 #define PIPES 16384
-typedef struct { RbPipeDesc d; uint32_t used; VkPipeline vk; VkFormat depth; uint32_t gen; } Pipe;
+typedef struct { RbPipeDesc d; uint32_t used; VkPipeline vk; VkFormat depth; uint32_t samples, gen; } Pipe;
 static Pipe s_pipe[PIPES];
 static uint32_t s_pipes, s_gen = 1;            /* s_gen: raised when Vulkan pipelines went away */
 
@@ -323,7 +287,7 @@ uint32_t rb_pipeline(const RbPipeDesc *d)
 void rb_bind_pipeline(uint32_t pipe, const RbDynamic *dyn) { s_b.pipe = pipe; s_b.dyn = *dyn; }
 
 /* Vulkan's: what can't be set as a draw is recorded */
-typedef struct { uint32_t prog, layout, blend, src, dst, eq, cmask, depth; } VkKey;
+typedef struct { uint32_t prog, layout, blend, src, dst, eq, cmask, depth, samples; } VkKey;
 #define VKPIPES 8192
 static struct { VkKey k; VkPipeline p; int used; } s_vp[VKPIPES];
 static uint32_t s_vps;
@@ -441,7 +405,7 @@ static VkPipeline pipeline_make(const VkKey *k)
         pv.provokingVertexMode = VK_PROVOKING_VERTEX_MODE_LAST_VERTEX_EXT;
         rs.pNext = &pv;
     }
-    ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    ms.rasterizationSamples = (VkSampleCountFlagBits)k->samples;
     memset(&at, 0, sizeof at);
     at.blendEnable = k->blend;
     at.srcColorBlendFactor = at.srcAlphaBlendFactor = blend_factor(k->src);
@@ -466,14 +430,14 @@ static VkPipeline pipeline_make(const VkKey *k)
     return p;
 }
 
-static VkPipeline pipeline_for(Pipe *p, VkFormat depth)
+static VkPipeline pipeline_for(Pipe *p, VkFormat depth, uint32_t samples)
 {
     VkKey k;
     uint32_t i, n;
-    if (p->gen == s_gen && p->depth == depth)
+    if (p->gen == s_gen && p->depth == depth && p->samples == samples)
         return p->vk;
     memset(&k, 0, sizeof k);
-    k.prog = p->d.prog; k.layout = p->d.layout; k.cmask = p->d.cmask; k.depth = (uint32_t)depth;
+    k.prog = p->d.prog; k.layout = p->d.layout; k.cmask = p->d.cmask; k.depth = (uint32_t)depth; k.samples = samples;
     if (p->d.blend) { k.blend = 1; k.src = p->d.blend_src; k.dst = p->d.blend_dst; k.eq = p->d.blend_eq; }
     if (s_vps >= VKPIPES * 3 / 4) {            /* (never seen: a few hundred in a run) */
         for (i = 0; i < VKPIPES; i++)
@@ -491,7 +455,7 @@ static VkPipeline pipeline_for(Pipe *p, VkFormat depth)
         s_vp[i].used = 1;
         s_vps++;
     }
-    p->vk = s_vp[i].p; p->depth = depth; p->gen = s_gen;
+    p->vk = s_vp[i].p; p->depth = depth; p->samples = samples; p->gen = s_gen;
     return p->vk;
 }
 
@@ -738,6 +702,8 @@ static struct {
 } s_c;
 static uint32_t s_n_draw, s_n_skip;
 
+void vk_draw_lost(void) { s_c.batch = 0; }
+
 static void dynamic_state(VkCommandBuffer cb, const RbPipeDesc *d, int all)
 {
     const VkStencilFaceFlags both = VK_STENCIL_FACE_FRONT_AND_BACK;
@@ -844,7 +810,7 @@ void rb_draw(uint32_t count, uint32_t first, int32_t base)
         }
         s_tex_work = 0;
     }
-    if (!vk_pass_open(&a) || p->d.layout != s_b.layout || !(vk = pipeline_for(p, a.depth))) {
+    if (!vk_pass_open(&a) || p->d.layout != s_b.layout || !(vk = pipeline_for(p, a.depth, a.samples))) {
         s_n_skip++;
         return;
     }
