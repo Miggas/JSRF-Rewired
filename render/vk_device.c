@@ -147,6 +147,7 @@ static const char *lacks(VkPhysicalDevice pd)
     if (!f13.dynamicRendering) return "dynamic rendering";
     if (!f13.synchronization2) return "synchronization2";
     if (!f12.timelineSemaphore) return "timeline semaphores";
+    if (!f12.hostQueryReset) return "host query reset";
     if (!f.features.depthClamp) return "depth clamping";
     if (!f.features.shaderClipDistance) return "clip distances";
     if (!has_ext(pd, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) return "a swapchain";
@@ -194,13 +195,17 @@ static int make_device(void)
     VkPhysicalDeviceVulkan13Features f13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES };
     VkPhysicalDeviceVulkan12Features f12 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES };
     VkPhysicalDeviceFeatures2 f = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
+    VkPhysicalDeviceFeatures2 q2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
     VkDeviceQueueCreateInfo q = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO };
     VkDeviceCreateInfo ci = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
-    const char *ext = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+    VkPhysicalDeviceProvokingVertexFeaturesEXT pv = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROVOKING_VERTEX_FEATURES_EXT };
+    VkPhysicalDeviceNonSeamlessCubeMapFeaturesEXT ns = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_NON_SEAMLESS_CUBE_MAP_FEATURES_EXT };
+    const char *ext[3] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
+    uint32_t n = 1;
     const float one = 1.0f;
     VkFormatProperties fp;
     f13.dynamicRendering = f13.synchronization2 = VK_TRUE;
-    f12.timelineSemaphore = VK_TRUE;
+    f12.timelineSemaphore = f12.hostQueryReset = VK_TRUE;
     f12.pNext = &f13; f.pNext = &f12;
     f.features.depthClamp = f.features.shaderClipDistance = VK_TRUE;
     f.features.samplerAnisotropy = g_vk.has.samplerAnisotropy;
@@ -213,8 +218,17 @@ static int make_device(void)
     ci.pNext = &f;
     ci.queueCreateInfoCount = 1;
     ci.pQueueCreateInfos = &q;
-    ci.enabledExtensionCount = 1;
-    ci.ppEnabledExtensionNames = &ext;
+    /* what draws the same picture as OpenGL where the GPU has it */
+    if (has_ext(g_vk.pd, VK_EXT_PROVOKING_VERTEX_EXTENSION_NAME)) { q2.pNext = &pv; }
+    if (has_ext(g_vk.pd, VK_EXT_NON_SEAMLESS_CUBE_MAP_EXTENSION_NAME)) { ns.pNext = q2.pNext; q2.pNext = &ns; }
+    vkGetPhysicalDeviceFeatures2(g_vk.pd, &q2);
+    ns.pNext = pv.pNext = NULL;
+    pv.transformFeedbackPreservesProvokingVertex = VK_FALSE;
+    if (pv.provokingVertexLast) { g_vk.last_vertex = 1; ext[n++] = VK_EXT_PROVOKING_VERTEX_EXTENSION_NAME; f13.pNext = &pv; }
+    if (ns.nonSeamlessCubeMap) { g_vk.cube_edges = 1; ext[n++] = VK_EXT_NON_SEAMLESS_CUBE_MAP_EXTENSION_NAME; ns.pNext = f13.pNext; f13.pNext = &ns; }
+    if (n < 3) VK_LOG("not here: %s%s\n", g_vk.last_vertex ? "" : "the last vertex's flat values ", g_vk.cube_edges ? "" : "cube faces filtered apart");
+    ci.enabledExtensionCount = n;
+    ci.ppEnabledExtensionNames = ext;
     if (!vkd_ok(vkCreateDevice(g_vk.pd, &ci, NULL, &g_vk.dev), "vkCreateDevice"))
         return 0;
     volkLoadDevice(g_vk.dev);
@@ -363,7 +377,7 @@ static void mem_free(VkMem *m)
 }
 
 /* ── given back once the GPU is done ───────────────────────────────────── */
-typedef struct { uint64_t mark; VkImage img; VkImageView view; VkBuffer buf; VkMem m; } Gone;
+typedef struct { uint64_t mark; VkImage img; VkImageView view; VkBuffer buf; VkMem m; VkPipeline pipe; VkDescriptorPool pool; } Gone;
 static Gone *s_gone;
 static uint32_t s_ngone, s_gone_cap;
 
@@ -372,15 +386,14 @@ static void gone_now(Gone *g)
     if (g->view) vkDestroyImageView(g_vk.dev, g->view, NULL);
     if (g->img) vkDestroyImage(g_vk.dev, g->img, NULL);
     if (g->buf) vkDestroyBuffer(g_vk.dev, g->buf, NULL);
+    if (g->pipe) vkDestroyPipeline(g_vk.dev, g->pipe, NULL);
+    if (g->pool) vkDestroyDescriptorPool(g_vk.dev, g->pool, NULL);
     mem_free(&g->m);
 }
 
-static void gone_later(VkImage img, VkImageView view, VkBuffer buf, const VkMem *m)
+static void gone_later(Gone g)
 {
-    Gone g;
-    memset(&g, 0, sizeof g);
     g.mark = vkd_mark();
-    g.img = img; g.view = view; g.buf = buf; g.m = *m;
     if (s_ngone == s_gone_cap) {
         uint32_t cap = s_gone_cap ? s_gone_cap * 2 : 64;
         Gone *p = (Gone *)realloc(s_gone, cap * sizeof *p);
@@ -393,6 +406,9 @@ static void gone_later(VkImage img, VkImageView view, VkBuffer buf, const VkMem 
     }
     s_gone[s_ngone++] = g;
 }
+
+void vkd_gone_pipeline(VkPipeline p) { Gone g; memset(&g, 0, sizeof g); g.m.block = -1; g.pipe = p; gone_later(g); }
+void vkd_gone_pool(VkDescriptorPool p) { Gone g; memset(&g, 0, sizeof g); g.m.block = -1; g.pool = p; gone_later(g); }
 
 static void gone_collect(void)
 {
@@ -442,14 +458,19 @@ fail:
 
 void vkd_buf_free(VkBuf *b)
 {
-    if (b->buf)
-        gone_later(VK_NULL_HANDLE, VK_NULL_HANDLE, b->buf, &b->m);
+    if (b->buf) {
+        Gone g;
+        memset(&g, 0, sizeof g);
+        g.buf = b->buf; g.m = b->m;
+        gone_later(g);
+    }
     memset(b, 0, sizeof *b);
 }
 
 /* ── images ────────────────────────────────────────────────────────────── */
-int vkd_img(VkImg *i, VkFormat fmt, uint32_t w, uint32_t h, uint32_t levels, int cube, VkImageUsageFlags use)
+int vkd_img(VkImg *i, VkFormat fmt, uint32_t w, uint32_t h, uint32_t levels, int kind, VkImageUsageFlags use)
 {
+    const int cube = kind & VKI_CUBE;
     VkImageCreateInfo ci = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
     VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
     VkMemoryRequirements r;
@@ -479,6 +500,7 @@ int vkd_img(VkImg *i, VkFormat fmt, uint32_t w, uint32_t h, uint32_t levels, int
         vi.image = i->img;
         vi.viewType = cube ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D;
         vi.format = fmt;
+        if (kind & VKI_OPAQUE) vi.components.a = VK_COMPONENT_SWIZZLE_ONE;
         vi.subresourceRange.aspectMask = i->aspect;
         vi.subresourceRange.levelCount = levels;
         vi.subresourceRange.layerCount = ci.arrayLayers;
@@ -495,8 +517,12 @@ fail:
 
 void vkd_img_free(VkImg *i)
 {
-    if (i->img)
-        gone_later(i->img, i->view, VK_NULL_HANDLE, &i->m);
+    if (i->img) {
+        Gone g;
+        memset(&g, 0, sizeof g);
+        g.img = i->img; g.view = i->view; g.m = i->m;
+        gone_later(g);
+    }
     memset(i, 0, sizeof *i);
 }
 
@@ -676,7 +702,8 @@ uint8_t *vkd_staging(VkDeviceSize bytes, VkBuffer *buf, VkDeviceSize *off)
             vkd_buf_free(&s_chunk[room].b);
         }
         i = room;
-        if (!vkd_buf(&s_chunk[i].b, bytes > CHUNK_BYTES ? bytes : CHUNK_BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VKD_UPLOAD))
+        if (!vkd_buf(&s_chunk[i].b, bytes > CHUNK_BYTES ? bytes : CHUNK_BYTES, 
+                     VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VKD_UPLOAD))
             return NULL;
     }
     s_chunk[i].mark = s_next;

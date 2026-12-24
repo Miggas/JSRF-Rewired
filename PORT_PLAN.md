@@ -1812,3 +1812,29 @@ a time, each checked against the old output:
     synchronisation checks found two orderings missing (the readback buffer used again; the last
     barrier before a frame is shown), both put right.
   Next: 6.6 (3), shaders.
+  p234's run: Vulkan up on the RX 6900 XT (1.4.315), the swapchain made again at each F11, nothing
+  wrong in the log; black, as nothing is drawn yet.
+- (2026-12-24) p235, 6.6 (3) and (4) together: the game drawn with Vulkan.
+  - `render/vk_glsl.cpp`: the renderer's GLSL, the same text OpenGL gets, made into SPIR-V with glslang
+    (`third_party/glslang`, 15.1.0, the parts needed; built by `build_port.sh` as ordinary C++). It
+    gives what the text leaves out: a binding by name for each block and sampler, a location by name
+    for what goes from vertex to fragment shader, and z moved from OpenGL's range to Vulkan's.
+  - `render/vk_shader.c`: programs, their SPIR-V kept in `shader_cache/*.spv` (12 ms to make one here).
+  - `render/vk_draw.c`: textures (a copy or a blit in the commands, levels made by blits), samplers,
+    layouts (an input with one value for the draw is a stream of stride 0), pipelines, constants (one
+    descriptor set, offsets per draw), the eight texture slots (a set kept for each combination),
+    queries, draws. Depth, stencil, culling and the depth bias are dynamic state, so there is a
+    Vulkan pipeline for a program, a layout, a blend setup and a depth format only.
+  - As OpenGL draws it, where the GPU has the extension: a flat value is the triangle's last vertex's
+    (VK_EXT_provoking_vertex), a cube's faces are filtered each on its own
+    (VK_EXT_non_seamless_cube_map; found by the comparison below). The log says if one is missing.
+  - `rb_tex_from_target` (step 5's copies into textures) is in too.
+  - Checked: `tools/backend_test/draws.c`, 96 checks of the interface's drawing, the same on both
+    backends; `renderer.c`, the whole renderer on made-up setups (combiners, stages, bump maps, cubes,
+    vertex programs plain and exact, fixed function, fog, blending, stencil), 600 pictures, OpenGL's
+    against Vulkan's: none differs but where a program makes infinities, which is each driver's own.
+    No validation errors. The translator gives the same SPIR-V built for 32 bits.
+  - Not yet: MSAA (1 sample), FXAA/SMAA, the boost effect, our menus and notes (the pause menu holds
+    the game unseen), wide menus' sides: step 5. A pipeline is made at its first draw, on the game's
+    thread, which can stutter: step 6.
+  Next: 6.6 (5).

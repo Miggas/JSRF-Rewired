@@ -1,17 +1,31 @@
 #!/bin/bash
 # tools/backend_test/run.sh -- the backend interface checked on Linux's software drivers (Mesa's
 # llvmpipe and lavapipe, Vulkan's validation layer): the same checks for OpenGL and Vulkan.
-# needs: gcc, xvfb, x11-apps, mesa-vulkan-drivers, vulkan-validationlayers, libSDL2 and SDL2's headers (SDL_INC)
-cd "$(dirname "$0")"; R=../..; O=${O:-/tmp/backend_test}; mkdir -p "$O"
-INC="-I$R/render -I$R/third_party/glad/include -I$R/third_party/vulkan -I$R/third_party/volk -I${SDL_INC:-/tmp/sdlm/SDL2-2.30.9/i686-w64-mingw32/include/SDL2}"
-gcc -w -O1 -g -DVK_NO_PROTOTYPES $INC -o "$O/targets" targets.c stub.c $R/render/backend.c $R/render/backend_gl.c $R/render/backend_vk.c \
-	$R/render/vk_device.c $R/render/vk_window.c $R/third_party/glad/src/gl.c $R/third_party/volk/volk.c \
-	/usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0 -lm -lpthread -ldl || exit 1
-fail=0
-for b in "gl" "vk"; do
-	echo "=== $b"
-	RECOMP_VK_DEBUG=1 VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" "$O/targets" $b "$PWD/shot.sh" > "$O/$b.txt" 2>&1 || fail=1
-	grep -q "VALIDATION" "$O/$b.txt" && fail=1
-	grep -E "FAIL|VALIDATION|warning|error|checks|screen:|^(GL|VK|Vulkan):" "$O/$b.txt" | head -${LINES_MAX:-40}
+# needs: gcc, g++, xvfb, x11-apps, mesa-vulkan-drivers, vulkan-validationlayers, libSDL2 and SDL2's headers (SDL_INC)
+cd "$(dirname "$0")"; R=$(cd ../.. && pwd); T=$PWD; O=${O:-/tmp/backend_test}; mkdir -p "$O/run" "$O/glslang"
+INC="-I$R -I$R/render -I$R/third_party/glad/include -I$R/third_party/vulkan -I$R/third_party/volk -I${SDL_INC:-/tmp/sdlm/SDL2-2.30.9/i686-w64-mingw32/include/SDL2}"
+export SETUPS=1
+GCC="-w -O1 -std=c++17 -fno-rtti -fno-exceptions -DGLSLANG_OSINCLUDE_UNIX -DENABLE_SPIRV -DENABLE_OPT=0 -DVK_NO_PROTOTYPES -I$R/third_party/glslang $INC"
+if [ ! -f "$O/libglslang.a" ]; then
+	find "$R/third_party/glslang" -name "*.cpp" ! -path "*/Windows/*" | GCC="$GCC" O="$O" xargs -P "$(nproc)" -I{} bash -c 'g++ $GCC -c -o "$O/glslang/$(basename {}).o" {}' || exit 1
+	ar rcs "$O/libglslang.a" "$O"/glslang/*.o
+fi
+g++ $GCC -c -o "$O/vk_glsl.o" $R/render/vk_glsl.cpp || exit 1
+for t in ${TESTS:-targets draws renderer}; do
+	x=; [ $t = renderer ] && x=stub_render.c
+	gcc -w -O1 -g -DVK_NO_PROTOTYPES $INC -o "$O/$t" $t.c $x stub.c $R/render/backend.c $R/render/backend_gl.c $R/render/backend_vk.c \
+		$R/render/vk_device.c $R/render/vk_window.c $R/render/vk_draw.c $R/render/vk_shader.c "$O/vk_glsl.o" "$O/libglslang.a" \
+		$R/third_party/glad/src/gl.c $R/third_party/volk/volk.c /usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0 -lstdc++ -lm -lpthread -ldl || exit 1
 done
+cd "$(mktemp -d "$O/run/XXXX")"             # (an empty shader cache)
+fail=0
+for t in ${TESTS:-targets draws renderer}; do for b in gl vk; do
+	a="$T/shot.sh"; [ $t = renderer ] && a="$O/renderer.$b.px"
+	echo "=== $t $b"
+	RECOMP_VK_DEBUG=1 VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" "$O/$t" $b "$a" > "$O/$t.$b.txt" 2>&1 || fail=1
+	grep -q "VALIDATION" "$O/$t.$b.txt" && fail=1
+	grep -E "FAIL|VALIDATION|warning|error|checks|screen:|^(GL|VK|Vulkan):" "$O/$t.$b.txt" | cut -c1-${COLS:-400} | head -${LINES_MAX:-40}
+done; done
+# the renderer's own pictures, one backend's against the other's
+[[ "${TESTS:-renderer}" == *renderer* ]] && { echo "=== renderer, gl against vk"; "$O/renderer" cmp "$O/renderer.gl.px" "$O/renderer.vk.px" || fail=1; }
 exit $fail

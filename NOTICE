@@ -89,6 +89,9 @@ Third-party code under third_party/
   Vulkan headers (Khronos, 1.3.290): Apache-2.0 OR MIT, third_party/vulkan/LICENSE.md; MIT is the one
   used here (MIT.txt).
   volk (Vulkan loader, by Arseny Kapoulkine): MIT, third_party/volk/LICENSE.md.
+  glslang (Khronos, 15.1.0; the parts that make SPIR-V of GLSL, without its HLSL side): BSD 3-clause,
+  BSD 2-clause, MIT and Apache 2.0, and a parser made by Bison, under Bison's exception for its
+  output: third_party/glslang/LICENSE.txt.
   stb (stb_image_write, stb_truetype, stb_easy_font, by Sean Barrett): public domain or MIT, as
   each file says.
   SMAA: MIT, third_party/smaa/LICENSE.txt (its authors are listed there).

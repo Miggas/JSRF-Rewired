@@ -2,9 +2,9 @@
  * passes, copies and readbacks, buffers and fences. The device, memory and commands are
  * vk_device.c's, the window vk_window.c's.
  *
- * So far (step 6.6, 1 and 2): what the game clears and what the CPU writes into its targets is
- * shown. Shaders, drawing, textures, MSAA, anti-aliasing and our menus come in the next steps: their
- * calls are at the end, answered so that the renderer goes on. */
+ * Shaders are vk_shader.c's, drawing and textures vk_draw.c's. MSAA, anti-aliasing, the boost effect
+ * and our menus come in the next step (6.6, 5): their calls are at the end, answered so that the
+ * renderer goes on. */
 #define RB_BACKEND_PREFIX(n) rbvk_##n
 #include "backend_names.h"
 #include "backend.h"
@@ -113,16 +113,22 @@ static struct {
     uint32_t sval;
 } s_pass;
 
-static int pass_open(void)
+int vk_pass_open(VkPassArea *a)
 {
     Target *x = target_of(s_pass.target);
     Depth *z = depth_of(s_pass.depth);
     VkRenderingAttachmentInfo c = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }, d = c, st = c;
     VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO };
-    if (s_pass.open)
-        return 1;
     if (!x)
         return 0;
+    if (a) {
+        a->w = a->aw = x->d.w; a->h = a->ah = x->d.h;
+        if (z && z->d.w < a->aw) a->aw = z->d.w;
+        if (z && z->d.h < a->ah) a->ah = z->d.h;
+        a->depth = z ? z->i.fmt : VK_FORMAT_UNDEFINED;
+    }
+    if (s_pass.open)
+        return 1;
     vkd_use(&x->i, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
             VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
     ri.renderArea.extent.width = x->d.w;
@@ -160,11 +166,14 @@ static int pass_open(void)
 void vk_pass_end(void)
 {
     if (!s_pass.open && (s_pass.color || s_pass.z || s_pass.stencil))
-        pass_open();                       /* for its clears alone */
-    if (s_pass.open)
+        vk_pass_open(NULL);                /* for its clears alone */
+    if (s_pass.open) {
+        vk_query_break();
         vkCmdEndRendering(vkd_cmd());
+    }
     s_pass.open = s_pass.color = s_pass.z = s_pass.stencil = 0;
 }
+void vk_pass_pause(void) { if (s_pass.open) vk_pass_end(); }
 
 void rb_pass(uint32_t target, uint32_t depth)
 {
@@ -202,7 +211,7 @@ void rb_clear(const int r[4], const RbClear *c)
         if (zs && c->stencil) { s_pass.stencil = 1; s_pass.sval = c->sval; }
         return;
     }
-    if (pass_open()) {
+    if (vk_pass_open(NULL)) {
         VkClearAttachment a[2];
         VkClearRect cr;
         uint32_t n = 0;
@@ -222,8 +231,6 @@ void rb_clear(const int r[4], const RbClear *c)
         vkCmdClearAttachments(vkd_cmd(), n, a, 1, &cr);
     }
 }
-
-void rb_scissor(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }       /* step 4: the draws' */
 
 /* ── targets written and read ──────────────────────────────────────────── */
 
@@ -292,18 +299,28 @@ void rb_target_write(uint32_t target, int w, int h, const uint32_t *px)
         scale(&s_up, &x->i);
 }
 
+VkImg *vk_target_at(uint32_t target, uint32_t w, uint32_t h)
+{
+    Target *x = target_of(target);
+    if (!x || (w == x->d.w && h == x->d.h))
+        return x ? &x->i : NULL;
+    if (!scratch(&s_down, w, h))
+        return NULL;
+    scale(&x->i, &s_down);
+    return &s_down;
+}
+
 typedef struct { VkBuf b; uint64_t mark; size_t bytes; } ReadBack;
 static ReadBack s_rd_now, s_rd_later;
 
 static int read_into(ReadBack *r, uint32_t target, int w, int h)
 {
-    Target *x = target_of(target);
     VkMemoryBarrier2 m = { VK_STRUCTURE_TYPE_MEMORY_BARRIER_2 };
     VkDependencyInfo d = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
     VkBufferImageCopy c;
     VkImg *from;
     r->bytes = 0;
-    if (!x || w <= 0 || h <= 0)
+    if (!target_of(target) || w <= 0 || h <= 0)
         return 0;
     if (r->b.size < (VkDeviceSize)w * (VkDeviceSize)h * 4) {
         vkd_buf_free(&r->b);
@@ -311,13 +328,8 @@ static int read_into(ReadBack *r, uint32_t target, int w, int h)
             return 0;
     }
     vk_pass_end();
-    from = &x->i;
-    if ((uint32_t)w != x->d.w || (uint32_t)h != x->d.h) {
-        if (!scratch(&s_down, (uint32_t)w, (uint32_t)h))
-            return 0;
-        scale(from, &s_down);
-        from = &s_down;
-    }
+    if (!(from = vk_target_at(target, (uint32_t)w, (uint32_t)h)))
+        return 0;
     use_copy_src(from);
     copy_region(&c, 0, (uint32_t)w, (uint32_t)h);
     m.srcStageMask = m.dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;      /* after the buffer's last use... */
@@ -377,6 +389,8 @@ void *rb_buf_make(int kind, size_t size, uint32_t *buf)
 }
 void rb_buf_written(uint32_t buf, intptr_t off, intptr_t size) { (void)buf; (void)off; (void)size; }   /* shared */
 
+const VkBuf *vk_buffer(uint32_t buf) { return buf && buf <= s_bfs ? &s_bf[buf - 1] : NULL; }
+
 /* a fence is the number of the batch it is in */
 void *rb_fence(void) { return (void *)(uintptr_t)vkd_mark(); }
 int rb_fence_wait(void *f, uint64_t ns) { return vkd_wait((uint64_t)(uintptr_t)f, ns); }
@@ -390,7 +404,7 @@ static char s_version[32];
 int rb_init(void)
 {
     const uint32_t v = VK_API_VERSION_1_3;
-    if (!vkd_init())
+    if (!vkd_init() || !vk_draw_init())
         return 0;
     snprintf(s_version, sizeof s_version, "Vulkan %u.%u", VK_API_VERSION_MAJOR(v), VK_API_VERSION_MINOR(v));
     s_caps.version = s_version;
@@ -429,6 +443,11 @@ int rb_call_stats(char *buf, size_t n, uint64_t draws)
     size_t k = (size_t)snprintf(buf, n, "Vulkan: ");
     (void)draws;
     if (k < n) vkd_stats(buf + k, n - k);
+    k += strlen(buf + k);
+    if (k + 2 < n) {
+        memcpy(buf + k, "; ", 3);
+        vk_draw_stats(buf + k + 2, n - k - 2);
+    }
     return 1;
 }
 int rb_gpu_frame_stats(char *buf, size_t n) { if (n) buf[0] = 0; return 0; }
@@ -439,44 +458,7 @@ void rb_window_stats(uint64_t *frames, double *behind_avg, uint64_t *behind_max,
     *behind_avg = *iv_max_ms = 0.0;
 }
 
-/* ── still to come ─────────────────────────────────────────────────────────
- * Step 3, shaders; step 4, drawing and textures; step 5, the copies, effects and our menus. Handles
- * are numbers that stand for nothing yet. */
-static uint32_t s_number;
-
-void rb_shader_options(const char *(*defs)(void), int (*salt)(const char **out, int max)) { (void)defs; (void)salt; }
-uint32_t rb_program_build(const char *vsrc, const char *fsrc) { (void)vsrc; (void)fsrc; return ++s_number; }
-uint32_t rb_program_build_async(const char *vsrc, const char *fsrc, uint32_t like) { (void)vsrc; (void)fsrc; (void)like; return 0; }
-int  rb_program_ready(uint32_t *id) { (void)id; return 1; }
-void rb_pipes_ahead(unsigned *made, unsigned *total) { *made = *total = 0; }
-void rb_program_stats(unsigned *hits, unsigned *misses, uint64_t *ticks) { *hits = *misses = 0; *ticks = 0; }
-void rb_program_load_ticks(uint64_t *ticks) { *ticks = 0; }
-void rb_program_delete(uint32_t p) { (void)p; }
-void rb_program_slots(uint32_t prog) { (void)prog; }
-int  rb_shader_cache_on(void) { return 0; }
-void rb_shader_cache_path(char *b, size_t n, const char *vsrc, const char *fsrc) { (void)vsrc; (void)fsrc; if (n) b[0] = 0; }
-
-uint32_t rb_layout(const RbLayoutDesc *d) { (void)d; return 1; }
-uint32_t rb_pipeline(const RbPipeDesc *d) { (void)d; return 1; }
-void rb_bind_vertex(uint32_t layout, uint32_t vbuf, const intptr_t *offset, uint32_t ibuf, const float (*cval)[4])
-{ (void)layout; (void)vbuf; (void)offset; (void)ibuf; (void)cval; }
-void rb_bind_pipeline(uint32_t pipe, const RbDynamic *dyn) { (void)pipe; (void)dyn; }
-void rb_cbuf_bind(int slot, uint32_t buf, intptr_t off, intptr_t size) { (void)slot; (void)buf; (void)off; (void)size; }
-void rb_draw(uint32_t count, uint32_t first, int32_t base) { (void)count; (void)first; (void)base; }
-void rb_query_new(int n, uint32_t *ids) { while (n-- > 0) *ids++ = ++s_number; }
-void rb_query_begin(uint32_t id) { (void)id; }
-void rb_query_end(void) {}
-void rb_query_result(uint32_t id, uint32_t *v) { (void)id; *v = 0; }
-
-uint32_t rb_tex_make(const RbTexDesc *d) { (void)d; return ++s_number; }
-void rb_tex_free(uint32_t tex) { (void)tex; }
-int  rb_tex_write(uint32_t tex, int face, int level, uint32_t size, const void *data)
-{ (void)tex; (void)face; (void)level; (void)size; (void)data; return 1; }
-void rb_tex_mips(uint32_t tex) { (void)tex; }
-void rb_tex_from_target(uint32_t tex, uint32_t target, int w, int h) { (void)tex; (void)target; (void)w; (void)h; }
-uint32_t rb_sampler(const RbSamplerDesc *d) { (void)d; return 1; }
-void rb_tex_bind(int slot, uint32_t tex, uint32_t sampler) { (void)slot; (void)tex; (void)sampler; }
-
+/* ── still to come (step 5): the effects and our menus ─────────────────── */
 void rb_target_boost(uint32_t target, float strength, float t, float cx, float cy)
 { (void)target; (void)strength; (void)t; (void)cx; (void)cy; }
 void rb_set_overlay(void (*fn)(int cw, int ch, int flip)) { (void)fn; }

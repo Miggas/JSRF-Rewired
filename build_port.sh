@@ -35,20 +35,26 @@ GAME="-fpack-struct=4"
 # The renderer (C, render/): its own headers, glad and SDL2 (32-bit MinGW build: SDL_I686)
 SDL=${SDL_I686:-/tmp/sdlm/SDL2-2.30.9/i686-w64-mingw32}
 RCC="-target x86-windows-gnu -fno-auto-import -w $OPT -msse2 -mfpmath=sse -fno-omit-frame-pointer -I$HERE/render -I$HERE/third_party/glad/include -I$HERE/third_party/vulkan -I$HERE/third_party/volk -DVK_NO_PROTOTYPES -DVK_USE_PLATFORM_WIN32_KHR -I$SDL/include/SDL2"
-export ZIG COMMON CXX CC RCC B HERE
+# glslang (GLSL to SPIR-V, for Vulkan) and the renderer's file that calls it: ordinary C++, with zig's
+# library; optimised whatever OPT says
+GCC="-target x86-windows-gnu -std=c++17 -fno-auto-import -w -O2 -msse2 -fno-omit-frame-pointer -fno-rtti -fno-exceptions -DGLSLANG_OSINCLUDE_WIN32 \
+ -DENABLE_SPIRV -DENABLE_OPT=0 -I$HERE/third_party/glslang -I$HERE/render -I$HERE/third_party/vulkan -I$HERE/third_party/volk -DVK_NO_PROTOTYPES"
+export ZIG COMMON CXX CC RCC GCC B HERE
 
 {
 	cd "$HERE/jet2"
 	find src/JSRF src/MUSASHI src/CRI \( -name "*.c" -o -name "*.cpp" \) | sed "s|^|$HERE/jet2/|"
 	find "$HERE/src" "$HERE/host" \( -name "*.c" -o -name "*.cpp" \)
-	# the renderer (OpenGL, Vulkan) and the window, glad and volk
+	# the renderer (OpenGL, Vulkan) and the window, glad, volk and glslang
 	ls "$HERE"/render/*.c
 	echo "$HERE/third_party/glad/src/gl.c"
 	echo "$HERE/third_party/volk/volk.c"
+	echo "$HERE/render/vk_glsl.cpp"
+	find "$HERE/third_party/glslang" -name "*.cpp" ! -path "*/Unix/*"
 } | sort > "$B/sources.txt"
 
 # objects built with other flags than these are stale (the file times can't tell)
-echo "$COMMON $CXX $CC $GAME $RCC" > "$B/flags.new"
+echo "$COMMON $CXX $CC $GAME $RCC $GCC" > "$B/flags.new"
 if ! cmp -s "$B/flags.new" "$B/flags.txt"; then rm -f "$B"/o/*.o; mv "$B/flags.new" "$B/flags.txt"; else rm -f "$B/flags.new"; fi
 
 FAIL=0
@@ -62,6 +68,7 @@ xargs -P "$(nproc)" -I{} bash -c '
 		[ $stale = 0 ] && exit 0
 	fi
 	case "$f" in
+	*/render/*.cpp|*/third_party/glslang/*) cmd="$ZIG c++ $GCC";;
 	*/render/*|*/third_party/*|*/host/*.c) cmd="$ZIG cc $RCC";;
 	*/jet2/src/JSRF/*) cmd="$ZIG c++ $COMMON $CXX $GAME";;
 	*.c) cmd="$ZIG c++ $COMMON $CC";;
