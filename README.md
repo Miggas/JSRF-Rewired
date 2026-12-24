@@ -143,7 +143,7 @@ builds are added to an existing file with their defaults.
 | `[video] fullscreen` | `0`, `1` | Start in full screen. F11 or Alt+Enter switch at any time. |
 | `[sound] volume` | `0.0`–`4.0` | Overall sound level (`0.5` by default). |
 | `[game] skip_intro` | `0`, `1` | Skip the logos and the warning screen at start, straight to the title. |
-| `[debug] menu` | `0`, `1` | `1` gives the pause menu a Debug page. Its Collision View shows what the stage collides with in place of its models, tiled with each surface's name and colour; its Rails draws a line along every grind rail, coloured by type. |
+| `[debug] menu` | `0`, `1` | `1` gives the pause menu a Debug page. Its Collision View shows what the stage collides with in place of its models, tiled with each surface's name and colour; its Rails draws a line along every grind rail: amber metal, blue concrete, pink cable; wide with a white middle for the 500-point ones, dashed for a half-pipe's edge. |
 
 The recomp's renderer and sound switches (`RECOMP_*` environment variables, see
 [DEBUG.md](../DEBUG.md)) mostly work here too, and override the file.

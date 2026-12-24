@@ -1927,3 +1927,9 @@ a time, each checked against the old output:
   - A strip facing the camera, the same width on the screen near or far, drawn 3% nearer than it is
     (the tool's slack), hidden behind what is in front of it. Each path once, though the game lists
     it in every square of its grid it passes. Moving objects' rails too, where they are now.
+- (2026-12-24) p244, the rails by what their flags mean, read from the game's code; they are parts, not
+  a list of types. The top half is the material, which only picks the grinding sound (`PlayMoveLoop`):
+  0 metal (amber), 1 concrete (blue), 2 cable (pink), as heard in the game; any other grey.
+  - Bit 0, 500 points instead of 10 (`IncrementGrindScore`): twice as wide, with a white middle.
+  - Bit 1, a half-pipe's edge, from which the player can drop back in (`LandOnGrindSurface`; bit 2
+    is the side the pipe is on): dashes of 8 units, light and dark.

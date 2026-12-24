@@ -1,6 +1,6 @@
 /* host/collision_view.c -- the debug menu's collision view and rails: whether each is on (the pause
    menu's Debug page, pause_menu.cpp), the kinds of surface the game's collision has, a tile picture
-   for each with its name on its colour, and the rail types' colours. The drawing is the game's side
+   for each with its name on its colour, and the rails' colours by material. The drawing is the game's side
    (jet2/src/JSRF/Stage/PortCollisionView.cpp).
 
    The names and colours are the mod tool's (its jstage.c), so the two can be compared; but type 2,
@@ -33,13 +33,12 @@ static const struct {
     { 0xFFFFFFFF, "Other", 200, 200, 200 },
 };
 
-/* the rail types and the mod tool's colours, in its order (its stage3d.c, which hands them out to the
-   types a stage has; here a type keeps its colour on every stage). 1: 500 points a grind, not 10 */
-static const struct {
-    unsigned flags, rgb;
-} kRails[] = {
-    { 0x00000, 0xFFC41E }, { 0x00001, 0xFF5A5A }, { 0x10000, 0x50AAFF },
-    { 0x10001, 0xC86EFF }, { 0x20000, 0xFF8CC8 }, { 0x20001, 0x78FFF0 },
+/* a rail's material, the top half of its flags: the game reads it for the grinding sound alone
+   (CPlayer::PlayMoveLoop) */
+static const unsigned kMaterials[] = {
+    0xFFFFC41E,     /* metal: rails, posts */
+    0xFF50AAFF,     /* concrete: half-pipes, ramps */
+    0xFFFF8CC8,     /* cable */
 };
 
 static volatile int s_on, s_rails;
@@ -51,11 +50,8 @@ void __cdecl host_rails_view_toggle(void) { s_rails = !s_rails; }
 
 unsigned __cdecl port_rail_colour(unsigned flags)
 {
-    unsigned i;
-    for (i = 0; i < sizeof kRails / sizeof kRails[0]; i++)
-        if (kRails[i].flags == flags)
-            return 0xFF000000u | kRails[i].rgb;
-    return 0xFFC8C8C8u;     /* any other */
+    unsigned material = flags >> 16;
+    return material < sizeof kMaterials / sizeof kMaterials[0] ? kMaterials[material] : 0xFFC8C8C8u;
 }
 
 int __cdecl port_collision_kind(unsigned flags)

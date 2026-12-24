@@ -10,8 +10,8 @@ are drawn. The tiles lie on the world's grid: over floors and ceilings by x and 
 everything steeper, and always turned so the name reads from the camera's side.
 
 The rails (PortDrawRails), on their own switch, over the stage or the collision view: a line along
-each grind path in its type's colour, as wide on the screen near or far, drawn a little nearer than
-it is, as the mod tool does, since a rail lies on the edge of what it belongs to. */
+each grind path as its flags say (AddRail), as wide on the screen near or far, drawn a little nearer
+than it is, as the mod tool does, since a rail lies on the edge of what it belongs to. */
 #ifdef JSRF_PORT
 #include "CSysColiManager.hpp"
 #include "../Musashi.hpp"
@@ -224,41 +224,75 @@ void SetWorldVertices() {
 	g_pMGameGLInterface->SetVertexShader(0x142, sizeof(Vertex));
 }
 
-// A rail's line: per piece, two triangles facing the camera, 3% nearer to it than they are
-void AddRail(const GrindPathNode * nodes, UINT count, UINT flags, const D3DVECTOR & eye) {
-	const float kNearer = 0.97f;
+// A piece of a rail's line: two triangles facing the camera, `wide` times the line's width, at
+// `nearer` of their distance
+void AddStrip(const D3DVECTOR & from, const D3DVECTOR & to, const D3DVECTOR & eye, DWORD colour, float wide, float nearer) {
 	const float kWidth = 0.002f;       // half the line's, by the distance; and at least, in the world
 	const float kLeast = 0.25f;
-	DWORD colour = port_rail_colour(flags);
+	D3DVECTOR along, end[2], side;
+	vDiff(&along, (D3DVECTOR *)&to, (D3DVECTOR *)&from);
+	vDiff(&end[0], (D3DVECTOR *)&from, (D3DVECTOR *)&eye);
+	vDiff(&end[1], (D3DVECTOR *)&to, (D3DVECTOR *)&eye);
+	vVecProd(&side, &along, &end[0]);
+	float length = sqrtf(vDot(&side, &side));
+	if (!(length > 0.0f)) {
+		return;                        // no length, or seen end on
+	}
+	if (s_count[kRails] == kBatch) {
+		Flush(kRails);
+	}
+	Vertex corner[4];
+	for (UINT c = 0; c < 4; c++) {
+		const D3DVECTOR & at = end[c >> 1];
+		float half = sqrtf(at.x * at.x + at.y * at.y + at.z * at.z) * kWidth;
+		half = (half > kLeast ? half : kLeast) * wide / (c & 1 ? length : -length);
+		corner[c].position.x = eye.x + (at.x + side.x * half) * nearer;
+		corner[c].position.y = eye.y + (at.y + side.y * half) * nearer;
+		corner[c].position.z = eye.z + (at.z + side.z * half) * nearer;
+		corner[c].colour = colour;
+		corner[c].u = 0.0f;
+		corner[c].v = 0.0f;
+	}
+	static const BYTE order[6] = { 0, 1, 2, 2, 1, 3 };
+	for (UINT v = 0; v < 6; v++) {
+		s_batch[kRails][s_count[kRails]++] = corner[order[v]];
+	}
+}
+
+// A rail by its flags: its material's colour (the top half); one worth 500 points (bit 0) twice as
+// wide with a white middle; a half-pipe's edge (bit 1) in dashes, light and dark
+void AddRail(const GrindPathNode * nodes, UINT count, UINT flags, const D3DVECTOR & eye) {
+	const float kDash = 8.0f;
+	const DWORD colour = port_rail_colour(flags);
+	const DWORD dark = 0xFF000000 | (colour >> 2 & 0x3F3F3F);
+	const BOOL  bonus = flags & 1, edge = flags & 2;
+	float run = 0.0f;                  // how far along the rail, for the dashes
 	for (UINT i = 0; i + 1 < count; i++) {
-		D3DVECTOR along, end[2], side;
-		vDiff(&along, (D3DVECTOR *)&nodes[i + 1].pos, (D3DVECTOR *)&nodes[i].pos);
-		for (UINT e = 0; e < 2; e++) {
-			vDiff(&end[e], (D3DVECTOR *)&nodes[i + e].pos, (D3DVECTOR *)&eye);
-		}
-		vVecProd(&side, &along, &end[0]);
-		float length = sqrtf(vDot(&side, &side));
+		const D3DVECTOR & a = nodes[i].pos;
+		const D3DVECTOR & b = nodes[i + 1].pos;
+		float length = vDist((D3DVECTOR *)&a, (D3DVECTOR *)&b);
 		if (!(length > 0.0f)) {
-			continue;                  // no length, or seen end on
+			continue;
 		}
-		if (s_count[kRails] == kBatch) {
-			Flush(kRails);
-		}
-		Vertex corner[4];
-		for (UINT c = 0; c < 4; c++) {
-			const D3DVECTOR & to = end[c >> 1];
-			float half = sqrtf(to.x * to.x + to.y * to.y + to.z * to.z) * kWidth;
-			half = (half > kLeast ? half : kLeast) / (c & 1 ? length : -length);
-			corner[c].position.x = eye.x + (to.x + side.x * half) * kNearer;
-			corner[c].position.y = eye.y + (to.y + side.y * half) * kNearer;
-			corner[c].position.z = eye.z + (to.z + side.z * half) * kNearer;
-			corner[c].colour = colour;
-			corner[c].u = 0.0f;
-			corner[c].v = 0.0f;
-		}
-		static const BYTE order[6] = { 0, 1, 2, 2, 1, 3 };
-		for (UINT v = 0; v < 6; v++) {
-			s_batch[kRails][s_count[kRails]++] = corner[order[v]];
+		D3DVECTOR from = a;
+		float done = 0.0f;
+		do {
+			UINT  dash = (UINT)(run / kDash);
+			float next = edge ? done + (float)(dash + 1) * kDash - run : length;
+			if (next > length || next <= done) {
+				next = length;
+			}
+			D3DVECTOR to = b;
+			if (next < length) {
+				vSubScaleAdd(&to, (D3DVECTOR *)&a, (D3DVECTOR *)&b, next / length);
+			}
+			AddStrip(from, to, eye, edge && (dash & 1) ? dark : colour, bonus ? 2.0f : 1.0f, 0.97f);
+			run = next < length ? (float)(dash + 1) * kDash : run + next - done;
+			done = next;
+			from = to;
+		} while (done < length);
+		if (bonus) {
+			AddStrip(a, b, eye, 0xFFFFFFFF, 0.6f, 0.965f);
 		}
 	}
 }
