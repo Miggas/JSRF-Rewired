@@ -1919,3 +1919,11 @@ a time, each checked against the old output:
   actors' floors 0x41B) has 1 and 2 together, and `PickContact` tests them as one. Type 8 is in the
   actors' and objects' masks but not in the player's ground or the camera's: a floor for them only,
   by the code; not yet seen in a stage.
+- (2026-12-24) p243, the Debug page has a second row, Rails: a line along every grind path, over the
+  stage as it is or over the collision view (`PortDrawRails`, after phase 0 of `CStage`).
+  - The mod tool's colours by type: 0 amber, 1 red (500 points), 0x10000 blue, 0x10001 purple,
+    0x20000 pink, 0x20001 cyan, any other grey. The tool hands its colours out to the types a stage
+    has; here a type keeps its own on every stage.
+  - A strip facing the camera, the same width on the screen near or far, drawn 3% nearer than it is
+    (the tool's slack), hidden behind what is in front of it. Each path once, though the game lists
+    it in every square of its grid it passes. Moving objects' rails too, where they are now.

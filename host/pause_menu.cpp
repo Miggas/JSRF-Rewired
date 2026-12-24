@@ -12,7 +12,8 @@
    held; Y (the keyboard's C) shows or hides the help; B or Back goes back to the list.
 
    With [debug] menu=1 in jsrf_port.ini (RECOMP_DEBUG_MENU=1) the list has Debug too, a page with
-   the collision view (collision_view.c): A turns it on or off, B or Back goes back to the list.
+   the collision view and the rails (collision_view.c): A turns the picked one on or off, B or Back
+   goes back to the list.
 
    The game says when it may open, each frame (port_pause_offer, under JSRF_PORT): CPlayerInput::
    Exec0Default when it reads a player's controller (the player has control) or a camera animation
@@ -41,6 +42,7 @@
 
 enum { PAUSE_RESUME, PAUSE_PHOTO, PAUSE_SETTINGS, PAUSE_DEBUG, PAUSE_QUIT, PAUSE_COUNT };
 static const char *const kItems[PAUSE_COUNT] = { "Resume Game", "Photo Mode", "Settings", "Debug", "Quit" };
+enum { DEBUG_COLLISION, DEBUG_RAILS, DEBUG_COUNT };   // the Debug page's rows
 enum { PAGE_LIST, PAGE_SETTINGS, PAGE_MISSIONS, PAGE_CANS, PAGE_DEBUG };
 static const char kSkip[] = "Skip Cutscene";   // in Photo Mode's place in a scripted cutscene
 static const WORD kBack = XINPUT_GAMEPAD_BACK;
@@ -272,15 +274,20 @@ void host_pause_poll(DWORD port, const XINPUT_GAMEPAD *g) {
 		else if (PRESSED_AB(1)) host_settings_change(1);
 		return;
 	}
-	if (s_page == PAGE_DEBUG) {   // one row so far: the collision view
+	if (s_page == PAGE_DEBUG) {
+		LONG sel = s_sel;
+		if (up) sel = (sel + DEBUG_COUNT - 1) % DEBUG_COUNT;
+		if (down) sel = (sel + 1) % DEBUG_COUNT;
+		InterlockedExchange(&s_sel, sel);
 		if (back) {
 			LONG row = 0;
 			while (row < s_count - 1 && s_items[row] != PAUSE_DEBUG) row++;
 			InterlockedExchange(&s_sel, row);
 			InterlockedExchange(&s_page, PAGE_LIST);
 		} else if (PRESSED_AB(1)) {
-			host_collision_view_toggle();
-			port_log("debug menu: collision view %s\n", port_collision_view() ? "on" : "off");
+			if (sel == DEBUG_COLLISION) host_collision_view_toggle();
+			else host_rails_view_toggle();
+			port_log("debug menu: collision view %s, rails %s\n", port_collision_view() ? "on" : "off", port_rails_view() ? "on" : "off");
 		}
 		return;
 	}
@@ -365,7 +372,7 @@ void host_pause_frame(void) {
 // the renderer's list menu (render/overlay.h)
 int xbox_ListMenuOpen(void) { return s_open != 0 && s_page != PAGE_SETTINGS; }
 int xbox_SettingsOpen(void) { return s_open != 0 && s_page == PAGE_SETTINGS; }
-int xbox_ListMenuCount(void) { return s_page == PAGE_MISSIONS ? host_mission_count() : s_page == PAGE_CANS ? 3 : s_page == PAGE_DEBUG ? 1 : (int)s_count; }
+int xbox_ListMenuCount(void) { return s_page == PAGE_MISSIONS ? host_mission_count() : s_page == PAGE_CANS ? 3 : s_page == PAGE_DEBUG ? DEBUG_COUNT : (int)s_count; }
 int xbox_ListMenuSel(void) { return (int)s_sel; }
 int xbox_ListMenuPickable(int i) {
 	if (s_page == PAGE_MISSIONS) return host_mission_pickable(i);
@@ -377,7 +384,10 @@ const char *xbox_ListMenuTitle(void) { return s_page == PAGE_MISSIONS ? "Mission
 const char *xbox_ListMenuItem(int i) {
 	if (s_page == PAGE_MISSIONS) return host_mission_label(i);
 	if (s_page == PAGE_CANS) return host_mission_cans(i);
-	if (s_page == PAGE_DEBUG) return port_collision_view() ? "Collision View: On" : "Collision View: Off";
+	if (s_page == PAGE_DEBUG) {
+		if (i == DEBUG_COLLISION) return port_collision_view() ? "Collision View: On" : "Collision View: Off";
+		return port_rails_view() ? "Rails: On" : "Rails: Off";
+	}
 	if (i < 0 || i >= s_count) return "";
 	int id = s_items[i];
 	if (id == PAUSE_PHOTO && s_inEvent) return kSkip;

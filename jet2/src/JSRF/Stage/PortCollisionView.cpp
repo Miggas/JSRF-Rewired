@@ -7,7 +7,11 @@ characters keep their own look.
 The triangles are the collision manager's list of stage collisions, as RunQueries reads it, taken
 anew each frame: nothing is kept of a stage, so nothing has to follow a stage's change. Both sides
 are drawn. The tiles lie on the world's grid: over floors and ceilings by x and z, upright on
-everything steeper, and always turned so the name reads from the camera's side. */
+everything steeper, and always turned so the name reads from the camera's side.
+
+The rails (PortDrawRails), on their own switch, over the stage or the collision view: a line along
+each grind path in its type's colour, as wide on the screen near or far, drawn a little nearer than
+it is, as the mod tool does, since a rail lies on the edge of what it belongs to. */
 #ifdef JSRF_PORT
 #include "CSysColiManager.hpp"
 #include "../Musashi.hpp"
@@ -28,8 +32,9 @@ struct Vertex {                    // format 0x142: position, colour, one textur
 };
 
 D3DTexture * s_tiles[PORT_COLLISION_KINDS];
-Vertex s_batch[PORT_COLLISION_KINDS][kBatch];
-UINT   s_count[PORT_COLLISION_KINDS];
+const int kRails = PORT_COLLISION_KINDS;   // the rails' batch, after the surfaces'
+Vertex s_batch[PORT_COLLISION_KINDS + 1][kBatch];
+UINT   s_count[PORT_COLLISION_KINDS + 1];
 
 // A kind's tile as a texture, whose pixels the console keeps in Morton order; the mip levels are
 // the renderer's
@@ -59,7 +64,7 @@ D3DTexture * Tile(int kind) {
 
 void Flush(int kind) {
 	if (s_count[kind] != 0) {
-		D3DDevice_SetTexture(0, Tile(kind));
+		D3DDevice_SetTexture(0, kind == kRails ? NULL : Tile(kind));
 		g_pMGameGLInterface->DrawTriangleList(s_batch[kind], s_count[kind]);
 		s_count[kind] = 0;
 	}
@@ -203,21 +208,88 @@ void SetStates() {
 	}
 }
 
+// The camera's place, from the view: the current matrix
+D3DVECTOR CameraPlace() {
+	float m[16];
+	StoreMatrix(m);
+	D3DVECTOR eye;
+	eye.x = -(m[12] * m[0] + m[13] * m[1] + m[14] * m[2]);
+	eye.y = -(m[12] * m[4] + m[13] * m[5] + m[14] * m[6]);
+	eye.z = -(m[12] * m[8] + m[13] * m[9] + m[14] * m[10]);
+	return eye;
+}
+
+void SetWorldVertices() {
+	g_pMGameGLInterface->setWorldTransform(0, (D3DMATRIX *)-1);
+	g_pMGameGLInterface->SetVertexShader(0x142, sizeof(Vertex));
+}
+
+// A rail's line: per piece, two triangles facing the camera, 3% nearer to it than they are
+void AddRail(const GrindPathNode * nodes, UINT count, UINT flags, const D3DVECTOR & eye) {
+	const float kNearer = 0.97f;
+	const float kWidth = 0.002f;       // half the line's, by the distance; and at least, in the world
+	const float kLeast = 0.25f;
+	DWORD colour = port_rail_colour(flags);
+	for (UINT i = 0; i + 1 < count; i++) {
+		D3DVECTOR along, end[2], side;
+		vDiff(&along, (D3DVECTOR *)&nodes[i + 1].pos, (D3DVECTOR *)&nodes[i].pos);
+		for (UINT e = 0; e < 2; e++) {
+			vDiff(&end[e], (D3DVECTOR *)&nodes[i + e].pos, (D3DVECTOR *)&eye);
+		}
+		vVecProd(&side, &along, &end[0]);
+		float length = sqrtf(vDot(&side, &side));
+		if (!(length > 0.0f)) {
+			continue;                  // no length, or seen end on
+		}
+		if (s_count[kRails] == kBatch) {
+			Flush(kRails);
+		}
+		Vertex corner[4];
+		for (UINT c = 0; c < 4; c++) {
+			const D3DVECTOR & to = end[c >> 1];
+			float half = sqrtf(to.x * to.x + to.y * to.y + to.z * to.z) * kWidth;
+			half = (half > kLeast ? half : kLeast) / (c & 1 ? length : -length);
+			corner[c].position.x = eye.x + (to.x + side.x * half) * kNearer;
+			corner[c].position.y = eye.y + (to.y + side.y * half) * kNearer;
+			corner[c].position.z = eye.z + (to.z + side.z * half) * kNearer;
+			corner[c].colour = colour;
+			corner[c].u = 0.0f;
+			corner[c].v = 0.0f;
+		}
+		static const BYTE order[6] = { 0, 1, 2, 2, 1, 3 };
+		for (UINT v = 0; v < 6; v++) {
+			s_batch[kRails][s_count[kRails]++] = corner[order[v]];
+		}
+	}
+}
+
+// Whether a rail comes for the first time this frame: the game lists it in each square of its grid
+// it passes. A hash set, half full at most; past that a rail is only drawn over itself
+const GrindPath * s_seen[4096];
+UINT s_seenCount;
+BOOL FirstTime(const GrindPath * path) {
+	UINT at = ((UINT)path >> 2) * 2654435761u >> 20;
+	while (s_seen[at] != NULL) {
+		if (s_seen[at] == path) {
+			return FALSE;
+		}
+		at = (at + 1) & 4095;
+	}
+	if (s_seenCount < 2048) {
+		s_seen[at] = path;
+		s_seenCount++;
+	}
+	return TRUE;
+}
+
 } // namespace
 
 // Called with the view as the current matrix (StageBin::DrawStatic)
 void PortDrawCollisionView() {
-	float m[16];
-	StoreMatrix(m);
-	D3DVECTOR eye;                     // the camera, from its view
-	eye.x = -(m[12] * m[0] + m[13] * m[1] + m[14] * m[2]);
-	eye.y = -(m[12] * m[4] + m[13] * m[5] + m[14] * m[6]);
-	eye.z = -(m[12] * m[8] + m[13] * m[9] + m[14] * m[10]);
-
+	D3DVECTOR eye = CameraPlace();
 	KeptState kept;
 	SetStates();
-	g_pMGameGLInterface->setWorldTransform(0, (D3DMATRIX *)-1);
-	g_pMGameGLInterface->SetVertexShader(0x142, sizeof(Vertex));
+	SetWorldVertices();
 	for (CollisionsEntry * entry = g_collisionManager.collisionsEntries; entry != NULL; entry = entry->next) {
 		for (UINT g = 0; g < entry->header->groupCnt; g++) {
 			CollisionModelGroup * group = &entry->header->groups[g];
@@ -229,5 +301,37 @@ void PortDrawCollisionView() {
 	for (int kind = 0; kind < PORT_COLLISION_KINDS; kind++) {
 		Flush(kind);
 	}
+}
+
+// Called with the view as the current matrix (CStage::DrawListDefault): the stage's rails, then the
+// moving objects' as they are now
+void PortDrawRails() {
+	D3DVECTOR eye = CameraPlace();
+	KeptState kept;
+	SetStates();
+	D3D__TextureState[0][D3DTSS_COLOROP] = D3DTOP_SELECTARG2;   // the vertices' colour alone
+	SetWorldVertices();
+	memset(s_seen, 0, sizeof s_seen);
+	s_seenCount = 0;
+	for (GrindPathEntry * entry = g_collisionManager.grindPathEntries; entry != NULL; entry = entry->next) {
+		for (UINT cell = 0; cell < 32 * 32; cell++) {
+			GrindPathGroup * group = &(*entry->header)[cell];
+			if (group->grindPaths == NULL) {
+				continue;
+			}
+			for (UINT i = 0; i < group->cnt; i++) {
+				const GrindPath * path = group->grindPaths[i];
+				if (FirstTime(path)) {
+					AddRail(path->nodes, path->nodeCnt, path->flags, eye);
+				}
+			}
+		}
+	}
+	for (ObjectGrindPathNode * rail = g_collisionManager.objectGrindPaths; rail != NULL; rail = rail->next) {
+		if (rail->active != 0) {
+			AddRail(rail->nodes[rail->nodeSet], rail->nodeCnt, rail->flags, eye);
+		}
+	}
+	Flush(kRails);
 }
 #endif

@@ -105,7 +105,7 @@ static const char g_default[] =
 	"stage=1\r\n"
 	"\r\n"
 	"[debug]\r\n"
-	"; 1: the pause menu has a Debug page, with the collision view\r\n"
+	"; 1: the pause menu has a Debug page, with the collision view and the rails\r\n"
 	"menu=0\r\n";
 
 // The game's A file functions take Xbox paths (host_paths.cpp): only W ones here

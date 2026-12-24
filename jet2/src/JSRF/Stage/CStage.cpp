@@ -12,6 +12,7 @@ constructor.
 #include "port_play.h"     // port: the stage's pop-in fix (host/draw_distance.cpp)
 #include "../Mission/RacePathManager.hpp"
 #include "port_collision.h"
+void PortDrawRails();      // PortCollisionView.cpp
 #endif
 
 UINT getMissionFlags5Inverted();
@@ -127,6 +128,12 @@ void CStage::DrawListDefault(unsigned phase) {
 	switch (phase) {
 	case 0:
 		this->stageFile->DrawStatic();
+#ifdef JSRF_PORT
+		// port: the debug menu's rails, over the stage or the collision view
+		if (port_rails_view()) {
+			PortDrawRails();
+		}
+#endif
 		break;
 	case 1:
 		this->stageFile->DrawTransparent();
