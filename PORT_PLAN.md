@@ -1913,3 +1913,9 @@ a time, each checked against the old output:
 - (2026-12-24) p241, the collision view: a stage's collision vertices lie 16 bytes apart (the
   step `RunQueries` gives the transform, and the mod tool's), and p240 read them 12 apart, so all but
   a model's first were wrong.
+  p241's run: the view is right; type 2, found on roofs and the flat of half-pipes, acts as floor.
+- (2026-12-24) p242, the collision view: Unknown (2) is named Floor (2), its own colour kept. The game's
+  code agrees: each surface mask it uses (the player's ground 0x3293, the camera's 0x33B7, the
+  actors' floors 0x41B) has 1 and 2 together, and `PickContact` tests them as one. Type 8 is in the
+  actors' and objects' masks but not in the player's ground or the camera's: a floor for them only,
+  by the code; not yet seen in a stage.

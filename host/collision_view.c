@@ -3,7 +3,8 @@
    for each with its name on its colour. The drawing is the game's side
    (jet2/src/JSRF/Stage/PortCollisionView.cpp).
 
-   The names and colours are the mod tool's (its jstage.c), so the two can be compared. A surface
+   The names and colours are the mod tool's (its jstage.c), so the two can be compared; but type 2,
+   unknown there, is a floor: every test the game makes takes 1 and 2 alike. A surface
    is one of the kinds only when its flags are exactly the kind's; any other mix is "Other". */
 #include <math.h>
 #include <string.h>
@@ -20,7 +21,7 @@ static const struct {
 } kKinds[PORT_COLLISION_KINDS] = {
     { 0, "Pass through", 90, 45, 109 },
     { 1, "Floor", 65, 138, 214 },
-    { 2, "Unknown (2)", 126, 147, 147 },
+    { 2, "Floor (2)", 126, 147, 147 },
     { 4, "Wall", 214, 138, 65 },
     { 8, "Unknown (8)", 150, 160, 120 },
     { 16, "Stairs", 218, 225, 40 },
