@@ -1784,3 +1784,31 @@ a time, each checked against the old output:
     number for it); nothing draws with it.
   **6.5 done**: the interface is Direct3D-shaped (pipelines, layouts, constant buffers, textures and
   samplers, targets and passes, buffers and fences). Next: 6.6, the new Vulkan backend under it.
+  p233's run: no errors in the log; 5.86 us a draw, frames shown at most 3.9 ms late.
+- (2026-12-24) **6.6, the Vulkan backend**, new, for `backend.h`; OpenGL stays the default. Steps: 1 the
+  device and the window, 2 memory, targets, clears, readbacks, 3 shaders (GLSL to SPIR-V, kept on
+  disk), 4 drawing (pipelines, layouts, constants, textures, samplers), 5 the rest of the picture
+  (MSAA, copies into textures, FXAA/SMAA, the boost effect, our menus, wide menus' sides), 6
+  pipelines ahead and in the background, a thread for recording, 7 the choice in the settings menu
+  and the two compared.
+- (2026-12-24) p234, 6.6 (1) and (2). `[video] renderer=vulkan` (or `RECOMP_RENDERER=vulkan`); where
+  Vulkan can't be used the log says why and OpenGL is.
+  - `render/vk_device.c`: Vulkan 1.3 (dynamic rendering, synchronization2, timeline semaphores), the
+    device picked (`RECOMP_VK_DEVICE=n`), images in shared 64 MB blocks, buffers, command batches.
+    Time is one counter the GPU moves on: a batch's number is the fence, and says when a buffer, a
+    staging chunk or an object given back is free.
+  - `render/vk_window.c`: the swapchain, made again when the window's size or v-sync changes; a frame
+    is copied in, fitted, by the batch that made it. No frame more than one behind.
+  - `render/backend_vk.c`: targets, depth buffers, passes, clears, writes, readbacks, buffers,
+    fences. A pass begins with its first use; clears of everything before that become its start.
+    Rows are kept in OpenGL's order (bottom-up) and turned over when shown. A target without alpha
+    has one kept at 1. The calls still to come are answered with nothing: no drawing, no menus (the
+    pause menu holds the game unseen).
+  - `third_party/vulkan` (Khronos's headers, 1.3.290) and `third_party/volk` (loads vulkan-1.dll at run
+    time, so the game starts without it); both MIT, in NOTICE.
+  - `tools/backend_test/run.sh`: the interface's checks, the same for both backends, on Mesa's
+    software drivers with Vulkan's validation layer (`RECOMP_VK_DEBUG=1`) and its synchronisation
+    checks: 40 of 40 on each, the picture on the screen included, no validation errors. The
+    synchronisation checks found two orderings missing (the readback buffer used again; the last
+    barrier before a frame is shown), both put right.
+  Next: 6.6 (3), shaders.

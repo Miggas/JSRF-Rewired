@@ -34,16 +34,17 @@ CC="-x c -std=gnu89 -Wno-error=implicit-function-declaration -Wno-error=int-conv
 GAME="-fpack-struct=4"
 # The renderer (C, render/): its own headers, glad and SDL2 (32-bit MinGW build: SDL_I686)
 SDL=${SDL_I686:-/tmp/sdlm/SDL2-2.30.9/i686-w64-mingw32}
-RCC="-target x86-windows-gnu -fno-auto-import -w $OPT -msse2 -mfpmath=sse -fno-omit-frame-pointer -I$HERE/render -I$HERE/third_party/glad/include -I$SDL/include/SDL2"
+RCC="-target x86-windows-gnu -fno-auto-import -w $OPT -msse2 -mfpmath=sse -fno-omit-frame-pointer -I$HERE/render -I$HERE/third_party/glad/include -I$HERE/third_party/vulkan -I$HERE/third_party/volk -DVK_NO_PROTOTYPES -DVK_USE_PLATFORM_WIN32_KHR -I$SDL/include/SDL2"
 export ZIG COMMON CXX CC RCC B HERE
 
 {
 	cd "$HERE/jet2"
 	find src/JSRF src/MUSASHI src/CRI \( -name "*.c" -o -name "*.cpp" \) | sed "s|^|$HERE/jet2/|"
 	find "$HERE/src" "$HERE/host" \( -name "*.c" -o -name "*.cpp" \)
-	# the renderer (OpenGL) and the window, and glad
+	# the renderer (OpenGL, Vulkan) and the window, glad and volk
 	ls "$HERE"/render/*.c
 	echo "$HERE/third_party/glad/src/gl.c"
+	echo "$HERE/third_party/volk/volk.c"
 } | sort > "$B/sources.txt"
 
 # objects built with other flags than these are stale (the file times can't tell)

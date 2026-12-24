@@ -1,7 +1,8 @@
 /* port/host/settings.cpp -- jsrf_port.ini, next to the program: the player's settings, turned into
    the renderer's and the mixer's switches before either starts. Written with its defaults when it
    is missing. A switch already set in the environment wins over the file.
-     [video] scale       1-8: the 3D drawn at 480 x that many lines and the window that size (made
+     [video] renderer    opengl, or vulkan (being written: RECOMP_RENDERER)
+             scale       1-8: the 3D drawn at 480 x that many lines and the window that size (made
                          to fit the desktop); auto: the most whole times 480 that fit the screen
              fullscreen  1: full screen from the start (F11 or Alt+Enter switch either way)
              widescreen  off, auto (the monitor's shape), 16:9 or any w:h: the game's screen made
@@ -42,6 +43,8 @@ static const char g_default[] =
 	"; JSRF native port settings. Delete this file to get the defaults back.\r\n"
 	"\r\n"
 	"[video]\r\n"
+	"; opengl, or vulkan (being written: doesn't draw the game yet)\r\n"
+	"renderer=opengl\r\n"
 	"; 1-8: the 3D is drawn at 640x480 times this and the window opens at that size (shrunk to fit\r\n"
 	"; the desktop). auto: the largest that fits the screen (3 on a 1440p screen, 2 on 1080p).\r\n"
 	"scale=auto\r\n"
@@ -158,6 +161,9 @@ void host_settings_init(void) {
 
 	char v[64];
 	int scale;
+	AddMissing(ini, L"video", L"renderer", L"opengl");
+	Get(ini, L"video", L"renderer", L"opengl", v, sizeof v);
+	if (!_stricmp(v, "vulkan")) Set("RECOMP_RENDERER", "vulkan");
 	Get(ini, L"video", L"scale", L"auto", v, sizeof v);
 	scale = atoi(v);
 	if (scale < 1) {   // auto

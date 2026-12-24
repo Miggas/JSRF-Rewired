@@ -1315,7 +1315,7 @@ void rb_window_stats(uint64_t *frames, double *behind_avg, uint64_t *behind_max,
    at the next frame by whichever path presents it */
 static volatile int s_vsync_want = -1;
 
-static int vsync_want(void)
+int vsync_want(void)
 {
     if (s_vsync_want < 0) {
         const char *v = getenv("RECOMP_GL_VSYNC");
@@ -3040,7 +3040,7 @@ int rb_call_stats(char *buf, size_t n, uint64_t draws)
         if (j < 8) { top[j] = i; if (nt < 8) nt++; }
     }
     {
-        snprintf(buf, n, "%llu in all, %.1f a draw; most:", tot, d ? (double)tot / (double)d : 0.0);
+        snprintf(buf, n, "GL calls: %llu in all, %.1f a draw; most:", tot, d ? (double)tot / (double)d : 0.0);
     }
     for (i = 0; i < nt; i++) {
         unsigned long long c = s_glc[top[i]] - l_c[top[i]];

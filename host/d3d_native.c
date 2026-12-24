@@ -288,7 +288,7 @@ static void report(void)
         {
             char t[768];
             if (render_gl_stats(t, sizeof t, g_draws))
-                port_log("GL calls: %s\n", t);
+                port_log("%s\n", t);
         }
     }
 }

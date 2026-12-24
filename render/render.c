@@ -2205,6 +2205,8 @@ static size_t ring_alloc(GlRing *r, size_t bytes, size_t align)
     return off;
 }
 
+extern const RbOps rbgl_ops, rbvk_ops;     /* backend_gl.c, backend_vk.c */
+
 static int init_gl(void)
 {
     const char *r = getenv("RECOMP_RENDERER");
@@ -2217,16 +2219,23 @@ static int init_gl(void)
         const char *e = getenv("RECOMP_RB_PROFILE");
         rb_prof_on(e && e[0] == '1');
     }
-    if (!rb_init())
+    if (r && (!strcmp(r, "vulkan") || !strcmp(r, "vk"))) {
+        rb_select(&rbvk_ops);               /* step 6.6 */
+        if (!rb_init()) {
+            fprintf(stderr, "[VK] not possible here: OpenGL instead\n");
+            rb_select(&rbgl_ops);
+        }
+    }
+    if (g_rb == &rbgl_ops && !rb_init())
         return 0;
     rb_shader_options(shader_defs, shader_salt);
     {
         void present_overlay_f_fwd(int cw, int ch, int flip);
         rb_set_overlay(present_overlay_f_fwd);
     }
-    fprintf(stderr, "[GL] %s on %s (%s) -- triangles are drawn on the GPU"
+    fprintf(stderr, "[%s] %s on %s (%s) -- triangles are drawn on the GPU"
             " (RECOMP_RENDERER=sw for the software rasteriser)\n",
-            rb_caps()->version, rb_caps()->renderer, rb_caps()->vendor);
+            g_rb->name, rb_caps()->version, rb_caps()->renderer, rb_caps()->vendor);
     if (!build_program())
         return 0;
     {
