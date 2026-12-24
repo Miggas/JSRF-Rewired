@@ -1879,3 +1879,10 @@ a time, each checked against the old output:
     both backends. The threads under ThreadSanitizer: one report, of a pipeline read after its state
     says it is there, which is the order meant.
   Next: the list from play; then whether recording on a thread of its own is worth it, and 6.6 (7).
+  p237's run, a first one with nothing known (title, menus, stage 4, a cutscene): no errors; 128
+  pipelines waited for, 7.5 s, 58 ms each (126 in p235: the driver's work on one now serves the next);
+  without them 4.6 us a draw. No draw had a stand-in: those are made only after a known setup's.
+- (2026-12-24) p238: the list that comes with the program begun with that run's setups: 136 (30 vertex
+  programs, 31 combiner setups, 37 layouts), 13 KB. A draw that had to wait now has its stand-in made
+  after it, so that the next combiner setup with the same vertices and blending needn't: in the
+  600-picture check with an empty list, 348 draws wait where 462 did.

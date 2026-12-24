@@ -8,7 +8,8 @@
  * Making one takes the driver tens to hundreds of milliseconds. So:
  *  - those the renderer knows it will want (rb_pipeline_ahead) are made by the threads before they are;
  *  - a draw whose pipeline isn't there yet asks for it and is drawn with the program that stands in
- *    for its own (rb_program_build's like), if that one's pipeline is there; if not, it waits;
+ *    for its own (rb_program_build's like), if that one's pipeline is there; if not, it waits, and
+ *    the stand-in is made after it for the next one like it;
  *  - what the driver made is kept on disk (shader_cache/pipelines.vk), so that the next start, or
  *    another pipeline with the same shaders, takes a fraction of that. */
 #define RB_BACKEND_PREFIX(n) rbvk_##n
@@ -453,7 +454,7 @@ VkPipeline vk_pipeline_for(uint32_t pipe, VkFormat depth, uint32_t samples)
 {
     Pipe *p = &s_pipe[pipe - 1];
     VkKey k;
-    Made *m, *g;
+    Made *m, *g = NULL;
     uint32_t like;
     int st;
     if (p->gen == s_gen && p->depth == depth && p->samples == samples)
@@ -479,6 +480,12 @@ VkPipeline vk_pipeline_for(uint32_t pipe, VkFormat depth, uint32_t samples)
             }
         }
         make_now(m);
+        /* and the stand-in for the next combiner setup with these vertices and this blending */
+        if (like && g && SDL_AtomicGet(&g->state) == NONE) {
+            SDL_LockMutex(s_lock);
+            enqueue(g, 1);
+            SDL_UnlockMutex(s_lock);
+        }
     }
     p->vk = m->p; p->depth = depth; p->samples = samples; p->gen = s_gen;
     return p->vk;
