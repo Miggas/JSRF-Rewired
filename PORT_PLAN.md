@@ -1934,8 +1934,9 @@ a time, each checked against the old output:
   - Bit 1, a half-pipe's edge, from which the player can drop back in (`LandOnGrindSurface`; bit 2
     is the side the pipe is on): dashes of 8 units, light and dark.
   p244's run: a dashed metal rail that is a plain railing, no half-pipe near it.
-  - Bit 1 is not "a half-pipe's edge" (no new build: the drawing is right, its name was not). What the
-    game does with it: skating on a surface, such a rail catches from behind too (`FindRails`' mask
-    0x3B in `FindRailOrWallAhead`), others from their front only; above a half-pipe it is the edge
-    followed below (`FindWall`), and catches only with a button held; grinding it, the drop, if a
-    half-pipe surface is within 5 units.
+  - Bit 1 is the half-pipe edge's flag, but having it doesn't make a rail one: such railings act as
+    any other in the game, so there it is a leftover (no new build: the drawing is right). What reads
+    it: above a half-pipe, the edge followed below (`FindWall`); grinding, the drop, if a half-pipe
+    surface is within 5 units; and skating, a catch from behind (`FindRails`' mask 0x3B), which only
+    matters where the rail's normal leans to a side: with one straight up, on flat ground, the test
+    passes from both sides without the flag.

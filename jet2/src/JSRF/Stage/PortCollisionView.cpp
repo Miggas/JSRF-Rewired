@@ -260,8 +260,8 @@ void AddStrip(const D3DVECTOR & from, const D3DVECTOR & to, const D3DVECTOR & ey
 }
 
 // A rail by its flags: its material's colour (the top half); one worth 500 points (bit 0) twice as
-// wide with a white middle; one that skating catches from both sides (bit 1: half-pipes' edges, but
-// plain railings too) in dashes, light and dark
+// wide with a white middle; one with the half-pipe edge's flag (bit 1; some plain railings have it
+// too, where it does nothing) in dashes, light and dark
 void AddRail(const GrindPathNode * nodes, UINT count, UINT flags, const D3DVECTOR & eye) {
 	const float kDash = 8.0f;
 	const DWORD colour = port_rail_colour(flags);
