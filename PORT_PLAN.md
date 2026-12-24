@@ -1909,3 +1909,7 @@ a time, each checked against the old output:
     from the camera's side; both sides drawn, unlit, a little darker by the way they face.
   - The backdrop, objects, characters and graffiti keep their look; the objects' own collision
     (moving things) isn't drawn.
+  p240's run: the view went on and off, no errors, but drew a tangle of triangles around the camera.
+- (2026-12-24) p241, the collision view: a stage's collision vertices lie 16 bytes apart (the
+  step `RunQueries` gives the transform, and the mod tool's), and p240 read them 12 apart, so all but
+  a model's first were wrong.

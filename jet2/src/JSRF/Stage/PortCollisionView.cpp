@@ -65,7 +65,7 @@ void Flush(int kind) {
 	}
 }
 
-D3DVECTOR Place(const float * m, const D3DVECTOR & p) {
+D3DVECTOR Place(const float * m, const D3DVECTOR4 & p) {
 	D3DVECTOR out;
 	out.x = p.x * m[0] + p.y * m[4] + p.z * m[8] + m[12];
 	out.y = p.x * m[1] + p.y * m[5] + p.z * m[9] + m[13];
@@ -119,8 +119,9 @@ void AddTriangle(const D3DVECTOR * p, int kind, const D3DVECTOR & eye) {
 void AddModel(const CollisionModel * model, const D3DVECTOR & eye) {
 	static D3DVECTOR placed[1024];     // a triangle's indices are of 10 bits
 	UINT count = model->vertexCnt < 1024 ? model->vertexCnt : 1024;
+	const D3DVECTOR4 * vertices = (const D3DVECTOR4 *)model->vertices;   // 16 bytes apart, as RunQueries steps
 	for (UINT i = 0; i < count; i++) {
-		placed[i] = Place(model->transform, model->vertices[i]);
+		placed[i] = Place(model->transform, vertices[i]);
 	}
 	for (UINT t = 0; t < model->triangleCnt; t++) {
 		const CollisionTriangle * triangle = &model->triangles[t];
