@@ -8,7 +8,7 @@
 #include "port_log.h"
 #include "host.h"
 
-#define PORT_VERSION "p244"   // each build sent is kept with its PDB under this name
+#define PORT_VERSION "p245"   // each build sent is kept with its PDB under this name
 
 extern CActMan * g_lpActMan;
 extern "C" void host_watch(void *a, void *b, void *c, void *d);
@@ -17,6 +17,7 @@ int main(int argc, char **argv) {
 	(void)argc; (void)argv;
 	port_log("JSRF native port %s starting\n", PORT_VERSION);
 	host_crash_init();
+	host_thread_load_init();   // each thread's processor time (thread_load.cpp)
 	if (!host_kernel_init()) return 1;
 	host_paths_init();
 	host_settings_init();

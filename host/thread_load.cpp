@@ -1,0 +1,212 @@
+/* host/thread_load.cpp -- how much of a processor core each thread uses, in the log: once a minute,
+   the threads over 2%; and whenever one takes over 85% of a core for ten seconds, that at once, with
+   where it was in 200 looks at it (addresses in steps of 64 bytes: a waiting loop is one or two of
+   them, work is many). A thread goes by its name, or by where it starts. */
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <tlhelp32.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "port_log.h"
+
+extern "C" {
+long host_swap_count(void);
+// the ADX library's threads (jet2/src/CRI/adx_mwin.c)
+void __stdcall adxm_safe_proc(void);
+void __stdcall AdxmVsyncProc(void);
+void __stdcall AdxmVsyncProc2_MAYBE(void);
+void __stdcall adxm_mwidle_proc(void);
+}
+
+namespace {
+
+const int   kThreads = 64;
+const DWORD kWindow = 10000;       // ms
+const int   kWindows = 6;          // of them a minute's line
+const int   kLooks = 200;
+
+struct Load {
+	DWORD     id;
+	bool      seen;
+	char      name[48];
+	ULONGLONG last;                // its processor time so far, in 100 ns
+	double    window, minute;      // spent in this window and this minute, in ms
+};
+Load  s_load[kThreads];
+int   s_loads;
+DWORD s_mainId;
+
+// An address as module+offset
+void Where(DWORD a, char * out, size_t size) {
+	HMODULE module = NULL;
+	char path[MAX_PATH];
+	if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)a, &module) ||
+	    module == GetModuleHandleA(NULL)) {
+		snprintf(out, size, "%s+%08lx", module ? "exe" : "?", module ? a - (DWORD)module : a);
+		return;
+	}
+	GetModuleFileNameA(module, path, sizeof path);
+	const char * file = strrchr(path, '\\');
+	snprintf(out, size, "%s+%lx", file ? file + 1 : path, a - (DWORD)module);
+}
+
+void Name(HANDLE thread, DWORD id, char * out, size_t size) {
+	typedef HRESULT (WINAPI * GetDescription)(HANDLE, PWSTR *);
+	typedef LONG (NTAPI * Query)(HANDLE, int, PVOID, ULONG, PULONG);
+	if (id == s_mainId) {
+		snprintf(out, size, "main");
+		return;
+	}
+	GetDescription describe = (GetDescription)GetProcAddress(GetModuleHandleA("kernel32"), "GetThreadDescription");
+	PWSTR text = NULL;
+	if (describe && SUCCEEDED(describe(thread, &text)) && text) {
+		int n = text[0] ? WideCharToMultiByte(CP_UTF8, 0, text, -1, out, (int)size, NULL, NULL) : 0;
+		LocalFree(text);
+		if (n > 0) return;
+	}
+	DWORD start = 0;
+	Query query = (Query)GetProcAddress(GetModuleHandleA("ntdll"), "NtQueryInformationThread");
+	if (query) query(thread, 9, &start, sizeof start, NULL);   // the address it was started at
+	static const struct { void (__stdcall * proc)(void); const char * name; } kKnown[] = {
+		{ adxm_safe_proc, "adx safe" }, { AdxmVsyncProc, "adx vsync" },
+		{ AdxmVsyncProc2_MAYBE, "adx vsync 2" }, { adxm_mwidle_proc, "adx idle" },
+	};
+	for (const auto & known : kKnown) {
+		if ((DWORD)known.proc == start) {
+			snprintf(out, size, "%s", known.name);
+			return;
+		}
+	}
+	Where(start, out, size);
+}
+
+// Adds what each thread spent since the last call
+void Measure() {
+	HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+	if (all == INVALID_HANDLE_VALUE) return;
+	THREADENTRY32 entry;
+	entry.dwSize = sizeof entry;
+	for (int i = 0; i < s_loads; i++) s_load[i].seen = false;
+	for (BOOL more = Thread32First(all, &entry); more; more = Thread32Next(all, &entry)) {
+		if (entry.th32OwnerProcessID != GetCurrentProcessId()) continue;
+		HANDLE thread = OpenThread(THREAD_QUERY_INFORMATION, FALSE, entry.th32ThreadID);
+		if (!thread) continue;
+		FILETIME made, ended, kernel, user;
+		if (GetThreadTimes(thread, &made, &ended, &kernel, &user)) {
+			ULONGLONG spent = ((ULONGLONG)kernel.dwHighDateTime << 32 | kernel.dwLowDateTime) +
+			                  ((ULONGLONG)user.dwHighDateTime << 32 | user.dwLowDateTime);
+			int i = 0;
+			while (i < s_loads && s_load[i].id != entry.th32ThreadID) i++;
+			if (i == s_loads && s_loads < kThreads) {
+				memset(&s_load[i], 0, sizeof s_load[i]);
+				s_load[i].id = entry.th32ThreadID;
+				Name(thread, entry.th32ThreadID, s_load[i].name, sizeof s_load[i].name);
+				s_loads++;
+			}
+			if (i < s_loads) {
+				s_load[i].seen = true;
+				s_load[i].window = spent > s_load[i].last ? (double)(spent - s_load[i].last) / 10000.0 : 0.0;
+				s_load[i].minute += s_load[i].window;
+				s_load[i].last = spent;
+			}
+		}
+		CloseHandle(thread);
+	}
+	CloseHandle(all);
+	int kept = 0;                  // the ended ones go
+	for (int i = 0; i < s_loads; i++) {
+		if (s_load[i].seen) s_load[kept++] = s_load[i];
+	}
+	s_loads = kept;
+}
+
+// Where a busy thread is: nothing is logged or allocated while it is stopped
+void Look(const Load & load) {
+	static struct { DWORD at; int count; } place[kLooks];
+	int places = 0, looks = 0;
+	HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, load.id);
+	if (!thread) return;
+	for (int n = 0; n < kLooks; n++) {
+		CONTEXT c;
+		memset(&c, 0, sizeof c);
+		c.ContextFlags = CONTEXT_CONTROL;
+		if (SuspendThread(thread) == (DWORD)-1) break;
+		BOOL got = GetThreadContext(thread, &c);
+		ResumeThread(thread);
+		if (got) {
+			DWORD at = c.Eip & ~63u;
+			int i = 0;
+			while (i < places && place[i].at != at) i++;
+			if (i == places) {
+				place[places].at = at;
+				place[places++].count = 0;
+			}
+			place[i].count++;
+			looks++;
+		}
+		Sleep(2);
+	}
+	CloseHandle(thread);
+	port_log("  %s, in %d looks at %d places:", load.name, looks, places);
+	for (int shown = 0; shown < 10; shown++) {
+		int best = -1;
+		for (int i = 0; i < places; i++) {
+			if (place[i].count > 0 && (best < 0 || place[i].count > place[best].count)) best = i;
+		}
+		if (best < 0) break;
+		char where[80];
+		Where(place[best].at, where, sizeof where);
+		port_log(" %s %d", where, place[best].count);
+		place[best].count = 0;
+	}
+	port_log("\n");
+}
+
+DWORD WINAPI Watch(void *) {
+	LARGE_INTEGER freq, was, now;
+	double minute = 0.0;
+	long swaps = host_swap_count(), minuteSwaps = swaps;
+	int reports = 0;
+	QueryPerformanceFrequency(&freq);
+	QueryPerformanceCounter(&was);
+	Measure();
+	for (int i = 0; i < s_loads; i++) s_load[i].minute = 0.0;
+	for (int n = 1;; n++) {
+		Sleep(kWindow);
+		Measure();
+		QueryPerformanceCounter(&now);
+		double ms = (double)(now.QuadPart - was.QuadPart) * 1000.0 / (double)freq.QuadPart;
+		long shown = host_swap_count();
+		was = now;
+		minute += ms;
+		for (int i = 0; i < s_loads && reports < 20; i++) {
+			if (s_load[i].window < 0.85 * ms) continue;
+			port_log("busy thread: %s, %.0f%% of a core for %.0f s, at %.1f frames a second\n", s_load[i].name,
+			         s_load[i].window * 100.0 / ms, ms / 1000.0, (double)(shown - swaps) * 1000.0 / ms);
+			Look(s_load[i]);
+			reports++;
+		}
+		swaps = shown;
+		if (n % kWindows == 0) {
+			port_log("threads, %% of a core at %.1f frames a second:", (double)(shown - minuteSwaps) * 1000.0 / minute);
+			for (int i = 0; i < s_loads; i++) {
+				if (s_load[i].minute >= 0.02 * minute) port_log(" %s %.0f,", s_load[i].name, s_load[i].minute * 100.0 / minute);
+				s_load[i].minute = 0.0;
+			}
+			port_log(" %d threads\n", s_loads);
+			minute = 0.0;
+			minuteSwaps = shown;
+		}
+	}
+	return 0;
+}
+
+} // namespace
+
+// Called from the main thread
+extern "C" void host_thread_load_init(void) {
+	s_mainId = GetCurrentThreadId();
+	HANDLE thread = CreateThread(NULL, 0, Watch, NULL, 0, NULL);
+	if (thread) CloseHandle(thread);
+}

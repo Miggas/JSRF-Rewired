@@ -7,6 +7,7 @@ extern "C" {
 void host_paths_init(void);
 void host_settings_init(void);   /* jsrf_port.ini: scale, full screen, volume (settings.cpp) */
 void host_crash_init(void);
+void host_thread_load_init(void);   // thread_load.cpp
 const char *host_game_dir(void);
 unsigned long host_title_id(void);
 int host_kernel_init(void);      /* the Xbox's memory and the GPU's registers (xbox_kernel.cpp) */

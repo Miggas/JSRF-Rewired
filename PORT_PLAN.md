@@ -1940,3 +1940,13 @@ a time, each checked against the old output:
     surface is within 5 units; and skating, a catch from behind (`FindRails`' mask 0x3B), which only
     matters where the rail's normal leans to a side: with one straight up, on flat ground, the test
     passes from both sides without the flag.
+  p244's run on the Steam Deck (Vulkan, scale 2, SMAA ultra): 99th Street's 2271-2581 draws took
+  12-13 ms of the 16.7 to prepare (6.1-8.7 us a draw, 5.4 on the PC), all on the main thread. One
+  core was seen at 100% there; in two more Vulkan runs it wasn't, in two OpenGL runs it was, so the
+  steady work alone doesn't explain it.
+- (2026-12-25) p245, each thread's processor time in the log (`host/thread_load.cpp`): once a minute
+  the threads over 2% of a core, and any over 85% for ten seconds at once, with where it was in 200
+  looks (a waiting loop is one or two places, work is many). Nothing else changed. Suspects read in
+  the code: ADX's safe thread (`adxm_safe_proc`, a loop that runs while its lock is held), and the
+  yields of the last 2 ms in `pace` and `VBlankThread`. To decide with it as well: whether Vulkan's
+  recording gets its own thread, for the Deck.
