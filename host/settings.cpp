@@ -275,8 +275,8 @@ void host_settings_init(void) {
 	if (g_namedLogs) port_log_named();
 	host_settings_load();   // the settings menu's values (settings_menu.cpp)
 
-	port_log("settings: scale %s (%dx%d), full screen %s, widescreen %s, aa %s, msaa %s, anisotropic %s, vsync %s, volume %s, "
-	         "skip intro %s, pause menu %s (jsrf_port.ini)\n", getenv("RECOMP_GL_SCALE"),
+	port_log("settings: renderer %s, scale %s (%dx%d), full screen %s, widescreen %s, aa %s, msaa %s, anisotropic %s, vsync %s, volume %s, "
+	         "skip intro %s, pause menu %s (jsrf_port.ini)\n", getenv("RECOMP_RENDERER") ? getenv("RECOMP_RENDERER") : "opengl", getenv("RECOMP_GL_SCALE"),
 	         640 * atoi(getenv("RECOMP_GL_SCALE")), 480 * atoi(getenv("RECOMP_GL_SCALE")),
 	         getenv("RECOMP_FULLSCREEN") ? "on" : "off",
 	         wide,

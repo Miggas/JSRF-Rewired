@@ -1954,3 +1954,11 @@ a time, each checked against the old output:
   row (kept in the ini). The log is moved, with what it holds, to a name with the renderer and when
   the game started (`jsrf_port_vk_2026-12-25_12-18-00.log`), so no run replaces another's
   (`host/port_log.cpp`). Turned on in the menu it takes this run's log too; off, from the next start.
+  p246's run on Android (GameNative: Wine on an emulated x86): the first write into the Xbox's memory
+  faulted (in the first allocation's clearing, exe+3f80e0, "reading 80010000", for a store). Wine
+  finds the first write to MEM_WRITE_WATCH memory by its fault, and this one came as a read. The
+  folder had no default.xbe either.
+- (2026-12-25) p247: the tracking is tried at start-up, on one page, with the fault caught, and goes
+  off where it doesn't work (`WatchWorks`, xbox_kernel.cpp): every texture is hashed at its first
+  use in a frame, as with RECOMP_WRITEWATCH=0. Without the game's files a message says so and the
+  port ends; it went on, to fail later. The settings line in the log names the renderer.

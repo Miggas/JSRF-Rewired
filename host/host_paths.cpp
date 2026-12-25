@@ -85,6 +85,18 @@ void host_paths_init(void) {
 	if (!Exists(xbe)) port_log("  the game's files are not here: put jsrf_port.exe in the game folder or set JSRF_GAME_DIR\n");
 }
 
+// Whether the game's files are there: nothing can run without them, so the player is told
+int host_game_found(void) {
+	if (g_titleId) return 1;
+	WCHAR dir[MAX_PATH * 2], text[MAX_PATH * 2 + 128];
+	Wide(g_gameDir, dir);
+	wcscpy(text, L"The game's files are not in this folder:\n");
+	wcscat(text, dir);
+	wcscat(text, L"\\\n\nPut jsrf_port.exe in the folder with default.xbe and Media.");
+	MessageBoxW(NULL, text, L"JSRF Rewired", MB_OK | MB_ICONERROR);
+	return 0;
+}
+
 // An Xbox path to the PC's (UTF-16, for the W functions). readOnly: the open only reads, so a cache
 // drive file may come from the game folder.
 static int Translate(const char *xbox, int readOnly, WCHAR *out, int outLen) {

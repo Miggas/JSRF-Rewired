@@ -28,6 +28,41 @@ static int g_ready;
 
 extern "C" void host_write_watch_on(void);   // host/write_watch.c
 
+// Whether MEM_WRITE_WATCH memory works here. Where Windows itself is emulated on another processor
+// (Wine on Android) a write to it can fault for good: Wine finds a page's first write by a fault, and
+// the emulator reports the fault as a read. So one page is written, fresh and again after a reset,
+// with a fault caught, and the record asked whether it saw it.
+static volatile LONG g_probing, g_probeFault;
+extern "C" void host_probe_write(void *at);
+extern "C" char host_probe_written[];
+__asm__(".text\n.globl _host_probe_write\n_host_probe_write:\n\tmovl 4(%esp), %eax\n\tmovl $1, (%eax)\n"
+        ".globl _host_probe_written\n_host_probe_written:\n\tret\n");
+
+static LONG WINAPI OnProbe(EXCEPTION_POINTERS *e) {
+	if (!g_probing || e->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION) return EXCEPTION_CONTINUE_SEARCH;
+	g_probeFault = 1;
+	e->ContextRecord->Eip = (DWORD)(size_t)host_probe_written;   // past the write
+	return EXCEPTION_CONTINUE_EXECUTION;
+}
+
+static int WatchWorks(void *arena) {
+	int works = 1;
+	void *handler = AddVectoredExceptionHandler(1, OnProbe);
+	g_probing = 1;
+	for (int i = 0; i < 2 && works; i++) {
+		void *seen[4];
+		ULONG_PTR n = 4;
+		DWORD page;
+		host_probe_write(arena);
+		works = !g_probeFault && GetWriteWatch(WRITE_WATCH_FLAG_RESET, arena, ARENA_SIZE, seen, &n, &page) == 0 &&
+		        n == 1 && seen[0] == arena;
+	}
+	g_probing = 0;
+	RemoveVectoredExceptionHandler(handler);
+	if (!works) port_log("memory: written pages can't be tracked here (%s)\n", g_probeFault ? "a write to tracked memory fails" : "the record misses writes");
+	return works;
+}
+
 extern "C" int host_kernel_init(void) {
 	if (g_ready) return 1;
 	// written pages tracked (host/write_watch.c): the renderer re-hashes a texture only when written
@@ -36,6 +71,10 @@ extern "C" int host_kernel_init(void) {
 	int watched = !(ww && ww[0] == '0');
 	void *arena = watched ? VirtualAlloc((void *)ARENA_BASE, ARENA_SIZE, MEM_RESERVE | MEM_COMMIT | MEM_WRITE_WATCH, PAGE_READWRITE) : NULL;
 	watched = arena == (void *)ARENA_BASE;
+	if (watched && !WatchWorks(arena)) {
+		VirtualFree(arena, 0, MEM_RELEASE);
+		watched = 0;
+	}
 	if (!watched) arena = VirtualAlloc((void *)ARENA_BASE, ARENA_SIZE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
 	if (arena != (void *)ARENA_BASE) {
 		port_log("memory: could not map the Xbox's RAM at 0x80000000 (%p): this needs 64-bit Windows\n", arena);

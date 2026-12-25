@@ -10,6 +10,7 @@ void host_crash_init(void);
 void host_thread_load_init(void);   // thread_load.cpp
 const char *host_game_dir(void);
 unsigned long host_title_id(void);
+int host_game_found(void);       /* 0 after telling the player the game's files are missing */
 int host_kernel_init(void);      /* the Xbox's memory and the GPU's registers (xbox_kernel.cpp) */
 void host_quit_frame(void);      /* at each flip, before the quit window's hold (quit_window.cpp) */
 void host_pause_frame(void);     /* and the pause menu's: what the game offers (pause_menu.cpp) */

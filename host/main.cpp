@@ -8,7 +8,7 @@
 #include "port_log.h"
 #include "host.h"
 
-#define PORT_VERSION "p246"   // each build sent is kept with its PDB under this name
+#define PORT_VERSION "p247"   // each build sent is kept with its PDB under this name
 
 extern CActMan * g_lpActMan;
 extern "C" void host_watch(void *a, void *b, void *c, void *d);
@@ -21,6 +21,7 @@ int main(int argc, char **argv) {
 	if (!host_kernel_init()) return 1;
 	host_paths_init();
 	host_settings_init();
+	if (!host_game_found()) return 1;
 	// the frames shown in the recomp's window (window.c, opened at the first clear)
 	_putenv("RECOMP_FB_WINDOW=1");
 	g_lpActMan = new CActMan(NULL, 0);
