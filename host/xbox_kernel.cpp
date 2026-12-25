@@ -28,39 +28,54 @@ static int g_ready;
 
 extern "C" void host_write_watch_on(void);   // host/write_watch.c
 
-// Whether MEM_WRITE_WATCH memory works here. Where Windows itself is emulated on another processor
-// (Wine on Android) a write to it can fault for good: Wine finds a page's first write by a fault, and
-// the emulator reports the fault as a read. So one page is written, fresh and again after a reset,
-// with a fault caught, and the record asked whether it saw it.
+// Whether the arena can be written, and MEM_WRITE_WATCH's record of it works. Where the processor is
+// emulated (Wine on Android) a write to watched memory can fault for good: Wine finds a page's first
+// write by a fault, and the emulator can report that fault as a read. It did for an SSE store and not
+// for a plain one, so both kinds are tried, one page in each 64 KB, with a fault caught.
 static volatile LONG g_probing, g_probeFault;
-extern "C" void host_probe_write(void *at);
+extern "C" void host_probe_plain(void *at);
+extern "C" void host_probe_sse(void *at);
 extern "C" char host_probe_written[];
-__asm__(".text\n.globl _host_probe_write\n_host_probe_write:\n\tmovl 4(%esp), %eax\n\tmovl $1, (%eax)\n"
-        ".globl _host_probe_written\n_host_probe_written:\n\tret\n");
+__asm__(".text\n.globl _host_probe_plain\n_host_probe_plain:\n\tmovl 4(%esp), %eax\n\tmovl $0, (%eax)\n"
+        ".globl _host_probe_written\n_host_probe_written:\n\tret\n"
+        ".globl _host_probe_sse\n_host_probe_sse:\n\tmovl 4(%esp), %eax\n\tpxor %xmm0, %xmm0\n\tmovdqu %xmm0, (%eax)\n\tret\n");
 
 static LONG WINAPI OnProbe(EXCEPTION_POINTERS *e) {
 	if (!g_probing || e->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION) return EXCEPTION_CONTINUE_SEARCH;
 	g_probeFault = 1;
-	e->ContextRecord->Eip = (DWORD)(size_t)host_probe_written;   // past the write
+	e->ContextRecord->Eip = (DWORD)(size_t)host_probe_written;   // past the write, to its return
 	return EXCEPTION_CONTINUE_EXECUTION;
 }
 
-static int WatchWorks(void *arena) {
-	int works = 1;
+// NULL when all is well, else what isn't, with where
+static const char *ProbeArena(int watched, DWORD *where) {
+	static const struct { void (*write)(void *); const char *fault; } kinds[] = {
+		{ host_probe_plain, "a plain write fails" }, { host_probe_sse, "an SSE write fails" },
+	};
+	const char *wrong = NULL;
 	void *handler = AddVectoredExceptionHandler(1, OnProbe);
 	g_probing = 1;
-	for (int i = 0; i < 2 && works; i++) {
-		void *seen[4];
-		ULONG_PTR n = 4;
-		DWORD page;
-		host_probe_write(arena);
-		works = !g_probeFault && GetWriteWatch(WRITE_WATCH_FLAG_RESET, arena, ARENA_SIZE, seen, &n, &page) == 0 &&
-		        n == 1 && seen[0] == arena;
+	for (int k = 0; k < 2 && !wrong; k++) {
+		void *seen[2048];
+		ULONG_PTR n = 2048;
+		DWORD page, wrote = 0;
+		if (watched) ResetWriteWatch((void *)ARENA_BASE, ARENA_SIZE);
+		for (DWORD at = ARENA_BASE; at < ARENA_BASE + ARENA_SIZE && !wrong; at += 0x10000, wrote++) {
+			g_probeFault = 0;
+			kinds[k].write((void *)at);
+			if (g_probeFault) {
+				wrong = kinds[k].fault;
+				*where = at;
+			}
+		}
+		if (watched && !wrong && (GetWriteWatch(WRITE_WATCH_FLAG_RESET, (void *)ARENA_BASE, ARENA_SIZE, seen, &n, &page) != 0 || n != wrote)) {
+			wrong = "the record misses writes";
+			*where = ARENA_BASE;
+		}
 	}
 	g_probing = 0;
 	RemoveVectoredExceptionHandler(handler);
-	if (!works) port_log("memory: written pages can't be tracked here (%s)\n", g_probeFault ? "a write to tracked memory fails" : "the record misses writes");
-	return works;
+	return wrong;
 }
 
 extern "C" int host_kernel_init(void) {
@@ -71,7 +86,10 @@ extern "C" int host_kernel_init(void) {
 	int watched = !(ww && ww[0] == '0');
 	void *arena = watched ? VirtualAlloc((void *)ARENA_BASE, ARENA_SIZE, MEM_RESERVE | MEM_COMMIT | MEM_WRITE_WATCH, PAGE_READWRITE) : NULL;
 	watched = arena == (void *)ARENA_BASE;
-	if (watched && !WatchWorks(arena)) {
+	const char *wrong;
+	DWORD where = 0;
+	if (watched && (wrong = ProbeArena(1, &where)) != NULL) {
+		port_log("memory: written pages can't be tracked here (%s, at %08lx)\n", wrong, where);
 		VirtualFree(arena, 0, MEM_RELEASE);
 		watched = 0;
 	}
@@ -80,6 +98,7 @@ extern "C" int host_kernel_init(void) {
 		port_log("memory: could not map the Xbox's RAM at 0x80000000 (%p): this needs 64-bit Windows\n", arena);
 		return 0;
 	}
+	if (!watched && (wrong = ProbeArena(0, &where)) != NULL) port_log("memory: %s, at %08lx, without tracking too\n", wrong, where);
 	InitializeCriticalSection(&g_memLock);
 	g_blockCap = 4096;
 	g_blocks = (Block *)malloc(g_blockCap * sizeof(Block));

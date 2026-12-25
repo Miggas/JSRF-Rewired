@@ -89,7 +89,29 @@ void host_paths_init(void) {
 int host_game_found(void) {
 	if (g_titleId) return 1;
 	WCHAR dir[MAX_PATH * 2], text[MAX_PATH * 2 + 128];
+	// what is there goes in the log: a file misplaced, misnamed or out of the program's reach
 	Wide(g_gameDir, dir);
+	wcscpy(text, dir);
+	wcscat(text, L"\\default.xbe");
+	SetLastError(0);
+	DWORD attributes = GetFileAttributesW(text);
+	port_log("  default.xbe: attributes %08lx, error %lu; in the folder:\n", attributes, attributes == INVALID_FILE_ATTRIBUTES ? GetLastError() : 0);
+	wcscpy(text, dir);
+	wcscat(text, L"\\*");
+	WIN32_FIND_DATAW found;
+	HANDLE find = FindFirstFileW(text, &found);
+	int n = 0;
+	if (find == INVALID_HANDLE_VALUE) port_log("    it can't be listed (error %lu)\n", GetLastError());
+	else {
+		do {
+			char name[MAX_PATH * 3];
+			WideCharToMultiByte(CP_UTF8, 0, found.cFileName, -1, name, sizeof name, NULL, NULL);
+			if (!strcmp(name, ".") || !strcmp(name, "..")) continue;
+			if (n++ < 60) port_log("    %s%s, %lu KB\n", name, found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ? "\\" : "", found.nFileSizeLow / 1024);
+		} while (FindNextFileW(find, &found));
+		FindClose(find);
+		port_log("    %d in all\n", n);
+	}
 	wcscpy(text, L"The game's files are not in this folder:\n");
 	wcscat(text, dir);
 	wcscat(text, L"\\\n\nPut jsrf_port.exe in the folder with default.xbe and Media.");

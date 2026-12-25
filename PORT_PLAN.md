@@ -1962,3 +1962,8 @@ a time, each checked against the old output:
   off where it doesn't work (`WatchWorks`, xbox_kernel.cpp): every texture is hashed at its first
   use in a frame, as with RECOMP_WRITEWATCH=0. Without the game's files a message says so and the
   port ends; it went on, to fail later. The settings line in the log names the renderer.
+  p247's run on Android: the try passed (a plain store), so the tracking stayed on; what faulted in
+  p246 was an SSE store. The folder (A:, the phone's Documents/jsrf) shows no default.xbe.
+- (2026-12-25) p248: the try writes one page in each 64 KB with both kinds of store, and again without
+  tracking if that fails, each failure logged with its place. When the game's files are missing the
+  log lists the folder as the program sees it.
