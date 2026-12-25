@@ -106,7 +106,10 @@ static const char g_default[] =
 	"\r\n"
 	"[debug]\r\n"
 	"; 1: the pause menu has a Debug page, with the collision view and the rails\r\n"
-	"menu=0\r\n";
+	"menu=0\r\n"
+	"; 1: each run's log is kept, named by the renderer and when it started (0: jsrf_port.log, replaced\r\n"
+	"; by each run)\r\n"
+	"named_logs=0\r\n";
 
 // The game's A file functions take Xbox paths (host_paths.cpp): only W ones here
 static void Get(const WCHAR *ini, const WCHAR *sec, const WCHAR *key, const WCHAR *def, char *out, int n) {
@@ -130,6 +133,15 @@ static void AddMissing(const WCHAR *ini, const WCHAR *sec, const WCHAR *key, con
 static WCHAR g_ini[MAX_PATH];
 extern "C" void host_settings_load(void);   // settings_menu.cpp   // jsrf_port.ini's path, for the settings menu's changes
 extern "C" const WCHAR *host_ini_path(void) { return g_ini[0] ? g_ini : NULL; }
+
+// [debug] named_logs (port_log.cpp): the debug menu's too, kept in the file
+static int g_namedLogs;
+extern "C" int host_named_logs(void) { return g_namedLogs; }
+extern "C" void host_named_logs_toggle(void) {
+	g_namedLogs = !g_namedLogs;
+	if (g_ini[0]) WritePrivateProfileStringW(L"debug", L"named_logs", g_namedLogs ? L"1" : L"0", g_ini);
+	if (g_namedLogs) port_log_named();   // this run's as well; turned off, from the next one
+}
 
 static int g_skipIntro;
 extern "C" int port_skip_intro(void) { return g_skipIntro; }
@@ -257,6 +269,10 @@ void host_settings_init(void) {
 	AddMissing(ini, L"debug", L"menu", L"0");
 	Get(ini, L"debug", L"menu", L"0", v, sizeof v);
 	if (v[0] == '1') Set("RECOMP_DEBUG_MENU", "1");
+	AddMissing(ini, L"debug", L"named_logs", L"0");
+	Get(ini, L"debug", L"named_logs", L"0", v, sizeof v);
+	g_namedLogs = v[0] == '1';
+	if (g_namedLogs) port_log_named();
 	host_settings_load();   // the settings menu's values (settings_menu.cpp)
 
 	port_log("settings: scale %s (%dx%d), full screen %s, widescreen %s, aa %s, msaa %s, anisotropic %s, vsync %s, volume %s, "

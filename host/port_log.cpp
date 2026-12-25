@@ -1,16 +1,27 @@
 /* port/host/port_log.cpp -- the port's log, jsrf_port.log in the working directory. The renderer (the
    recomp's C code) writes to stderr and stdout, so both are sent to the same file: one log with
-   everything in order. */
+   everything in order.
+
+   Named logs ([debug] named_logs in jsrf_port.ini, or the debug menu): the log's name says which
+   renderer drew and when the game started, as the recomp's does (jsrf_port_vk_2026-12-25_12-18-00.log),
+   so no run replaces another's. The log starts as jsrf_port.log, before the settings are read, and is
+   moved to its name with what it holds. */
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <stdarg.h>
 #include <io.h>
+#include <time.h>
 #include "port_log.h"
 
-static int g_logOpen;
+static const char kPlain[] = "jsrf_port.log";
+static int g_logOpen, g_logNamed;
+static time_t g_logStart;
 
-static void port_log_open(void) {
-	g_logOpen = 1;
-	if (freopen("jsrf_port.log", "w", stderr)) {
+static void port_log_to(const char *name, const char *mode) {
+	if (freopen(name, mode, stderr)) {
 		// without a console (the exe is a Windows program) stdout has no descriptor to point at
 		// the log: it is given one first
 		if (_fileno(stdout) < 0) freopen("NUL", "w", stdout);
@@ -18,6 +29,31 @@ static void port_log_open(void) {
 		setvbuf(stdout, NULL, _IONBF, 0);
 	}
 	setvbuf(stderr, NULL, _IONBF, 0);
+}
+
+static void port_log_open(void) {
+	g_logOpen = 1;
+	g_logStart = time(NULL);
+	port_log_to(kPlain, "w");
+}
+
+extern "C" void port_log_named(void) {
+	char stamp[32], name[64];
+	wchar_t wide[64];
+	const char *r = getenv("RECOMP_RENDERER");
+	if (!g_logOpen || g_logNamed) return;
+	strftime(stamp, sizeof stamp, "%Y-%m-%d_%H-%M-%S", localtime(&g_logStart));
+	snprintf(name, sizeof name, "jsrf_port_%s_%s.log",
+	         r && r[0] == 'v' ? "vk" : r && r[0] == 's' ? "sw" : "gl", stamp);
+	mbstowcs(wide, name, 64);
+	// (the game's A file functions take Xbox paths)
+	if (!CopyFileW(L"jsrf_port.log", wide, FALSE)) {
+		port_log("named logs: %s can't be made (error %lu)\n", name, GetLastError());
+		return;
+	}
+	g_logNamed = 1;
+	port_log_to(name, "a");
+	DeleteFileW(L"jsrf_port.log");
 }
 
 extern "C" void port_log(const char *fmt, ...) {

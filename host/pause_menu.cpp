@@ -12,8 +12,8 @@
    held; Y (the keyboard's C) shows or hides the help; B or Back goes back to the list.
 
    With [debug] menu=1 in jsrf_port.ini (RECOMP_DEBUG_MENU=1) the list has Debug too, a page with
-   the collision view and the rails (collision_view.c): A turns the picked one on or off, B or Back
-   goes back to the list.
+   the collision view and the rails (collision_view.c), and named logs (port_log.cpp): A turns the
+   picked one on or off, B or Back goes back to the list.
 
    The game says when it may open, each frame (port_pause_offer, under JSRF_PORT): CPlayerInput::
    Exec0Default when it reads a player's controller (the player has control) or a camera animation
@@ -42,7 +42,7 @@
 
 enum { PAUSE_RESUME, PAUSE_PHOTO, PAUSE_SETTINGS, PAUSE_DEBUG, PAUSE_QUIT, PAUSE_COUNT };
 static const char *const kItems[PAUSE_COUNT] = { "Resume Game", "Photo Mode", "Settings", "Debug", "Quit" };
-enum { DEBUG_COLLISION, DEBUG_RAILS, DEBUG_COUNT };   // the Debug page's rows
+enum { DEBUG_COLLISION, DEBUG_RAILS, DEBUG_LOGS, DEBUG_COUNT };   // the Debug page's rows
 enum { PAGE_LIST, PAGE_SETTINGS, PAGE_MISSIONS, PAGE_CANS, PAGE_DEBUG };
 static const char kSkip[] = "Skip Cutscene";   // in Photo Mode's place in a scripted cutscene
 static const WORD kBack = XINPUT_GAMEPAD_BACK;
@@ -286,8 +286,10 @@ void host_pause_poll(DWORD port, const XINPUT_GAMEPAD *g) {
 			InterlockedExchange(&s_page, PAGE_LIST);
 		} else if (PRESSED_AB(1)) {
 			if (sel == DEBUG_COLLISION) host_collision_view_toggle();
-			else host_rails_view_toggle();
-			port_log("debug menu: collision view %s, rails %s\n", port_collision_view() ? "on" : "off", port_rails_view() ? "on" : "off");
+			else if (sel == DEBUG_RAILS) host_rails_view_toggle();
+			else host_named_logs_toggle();
+			port_log("debug menu: collision view %s, rails %s, named logs %s\n", port_collision_view() ? "on" : "off",
+			         port_rails_view() ? "on" : "off", host_named_logs() ? "on" : "off");
 		}
 		return;
 	}
@@ -386,7 +388,8 @@ const char *xbox_ListMenuItem(int i) {
 	if (s_page == PAGE_CANS) return host_mission_cans(i);
 	if (s_page == PAGE_DEBUG) {
 		if (i == DEBUG_COLLISION) return port_collision_view() ? "Collision View: On" : "Collision View: Off";
-		return port_rails_view() ? "Rails: On" : "Rails: Off";
+		if (i == DEBUG_RAILS) return port_rails_view() ? "Rails: On" : "Rails: Off";
+		return host_named_logs() ? "Named Logs: On" : "Named Logs: Off";
 	}
 	if (i < 0 || i >= s_count) return "";
 	int id = s_items[i];

@@ -1950,3 +1950,7 @@ a time, each checked against the old output:
   the code: ADX's safe thread (`adxm_safe_proc`, a loop that runs while its lock is held), and the
   yields of the last 2 ms in `pace` and `VBlankThread`. To decide with it as well: whether Vulkan's
   recording gets its own thread, for the Deck.
+- (2026-12-25) p246, named logs, as the recomp's: `[debug] named_logs=1`, or the Debug page's third
+  row (kept in the ini). The log is moved, with what it holds, to a name with the renderer and when
+  the game started (`jsrf_port_vk_2026-12-25_12-18-00.log`), so no run replaces another's
+  (`host/port_log.cpp`). Turned on in the menu it takes this run's log too; off, from the next start.
