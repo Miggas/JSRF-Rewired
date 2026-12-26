@@ -2063,3 +2063,5 @@ a time, each checked against the old output:
   middle, hidden by `CStageRegions::IsRegionMarked` elsewhere; with the pop-in fix on, objects in those
   four are drawn from everywhere (`port_stage_object_region`). The log says when one is.
   p261's run: the lamps stay lit.
+  p258 and p259 tested: Chuo Street's buildings no longer pop in; the menu works at the title. The Future
+  Site was put in `kWidened` for its lamps, not for buildings popping in: p261 is what fixed them.
