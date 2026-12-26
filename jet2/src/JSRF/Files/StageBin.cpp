@@ -364,6 +364,11 @@ int CStageRegions::FindRegion(D3DVECTOR * position, int hint) {
 // Address: 0x0006AC10
 // Status: matching
 int CStageRegions::IsRegionMarked(int region) {
+#ifdef JSRF_PORT
+	if (port_stage_object_region(region)) {   // port: objects some stages hide from most places
+		return TRUE;
+	}
+#endif
 	return IsRegionVisible(this, region);
 }
 

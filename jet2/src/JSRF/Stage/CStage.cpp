@@ -70,8 +70,8 @@ extern "C" void __cdecl port_native_map_pass(int on);
 
 // port: the stage's pop-in fix (host/draw_distance.cpp). For the length of a map pass, the regions
 // it draws are the game's set widened port_stage_hops() times by the lists of the regions in it,
-// then the game's set is put back: collision, objects and the lighting keep it. Every pass that goes
-// by the regions: the static, transparent and sorted objects, and the glows of the lamps (17, 18)
+// then the game's set is put back: collision, objects and lights keep it. The static, transparent
+// and sorted objects' passes (the backdrop-like objects with their own matrix are left to the game)
 struct PortWideRegions {
 	DWORD kept[8];
 	BOOL  on;
@@ -123,7 +123,7 @@ void CStage::DrawListDefault(unsigned phase) {
 		return;
 	}
 	port_native_map_pass(1);
-	PortWideRegions wide(phase == 0 || phase == 1 || phase == 7 || phase == 17 || phase == 18);
+	PortWideRegions wide(phase == 0 || phase == 1 || phase == 7);
 #endif
 	switch (phase) {
 	case 0:

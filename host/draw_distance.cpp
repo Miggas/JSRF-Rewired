@@ -20,6 +20,10 @@
    Steps through the lists reach far without drawing every region of a stage. The map's backdrop
    layers are drawn at the far plane on every stage (StageBin::DrawStatic), so they don't cover
    the buildings or objects now drawn beyond them.
+   An object placed in a region is drawn only where the camera's region lists that one
+   (CStageRegions::IsRegionMarked). At the Future Site the open middle of the stadium (regions 0-3,
+   with no map piece of their own) is listed only by itself and two others, so what stands in it, the
+   lamps' light among them, went on and off all at once: its objects are drawn from everywhere there.
      RECOMP_DRAW_AREAS  game: the game's own regions everywhere     [draw distance] stage=0 */
 #include <stdlib.h>
 #include <string.h>
@@ -81,4 +85,14 @@ extern "C" int host_stage_index(void) { return g_stageIndex; }
 
 extern "C" int __cdecl port_stage_hops(void) {
 	return g_stageHops;
+}
+
+extern "C" int __cdecl port_stage_object_region(int region) {
+	static int s_said;
+	if (g_stageIndex != 11 || !g_stageHops || region < 0 || region > 3) return 0;
+	if (!(s_said >> region & 1)) {
+		s_said |= 1 << region;
+		port_log("draw distance: stage 11, an object in region %d, drawn from everywhere\n", region);
+	}
+	return 1;
 }

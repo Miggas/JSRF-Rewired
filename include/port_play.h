@@ -40,6 +40,7 @@ float __cdecl port_obj_dist(void);
    times the regions the map's passes draw are widened by their lists there (0 the game's own) */
 void __cdecl port_stage_made(unsigned index);
 int __cdecl port_stage_hops(void);
+int __cdecl port_stage_object_region(int region);   /* its objects are drawn wherever the camera is */
 void __cdecl port_depth_backdrop(int on);   /* the map's backdrop at the far plane (host/d3d_native.c) */
 #ifdef __cplusplus
 }

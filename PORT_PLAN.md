@@ -2054,7 +2054,11 @@ a time, each checked against the old output:
   Debug (when on) and Quit; no Photo Mode. The game is held as in a stage. The quit window has Quit to
   Title blocked there already (it asks for a running stage).
   p259's run: at the Future Site the lamps' glow goes off as the player comes nearer.
-- (2026-12-26) p260, the pop-in fix widens the glow passes too (`CStage::DrawListDefault`, phases 17 and
-  18, `StageBin::DrawOwnMatrix`): the lamps were drawn from regions whose glows weren't. p167 left that
-  pass to the game after the recomp's mask, which took it for the backdrop's (its v200c; v200d found
-  that it isn't).
+- (2026-12-26) p260 (taken out in p261) widened the regions for phases 17 and 18 too, taken for the
+  lamps' glows. They are the stage's shadow volumes (`drawMany`'s stencil passes). No change seen.
+- (2026-12-26) p261, the same lamps. All of them go on and off together, on only in a few places. In
+  `Stg32_.bin` the stadium's middle is regions 0-3, which hold no map piece and are listed only by
+  themselves, 6 and 23; the regions' light settings are the same where one can skate. The camera of the
+  lit screenshot is in 23, the dark one's at its border with 4. So the light is an object placed in the
+  middle, hidden by `CStageRegions::IsRegionMarked` elsewhere; with the pop-in fix on, objects in those
+  four are drawn from everywhere (`port_stage_object_region`). The log says when one is.
