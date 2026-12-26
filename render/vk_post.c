@@ -5,6 +5,7 @@
 #include "backend_names.h"
 #include "backend.h"
 #include "vk.h"
+#include "vk_record.h"
 #include "present_options.h"
 #include "post_glsl.h"
 #include <stdlib.h>
@@ -202,7 +203,6 @@ static void begin(VkImageView view, uint32_t w, uint32_t h, VkAttachmentLoadOp l
 {
     VkRenderingAttachmentInfo c = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
     VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO };
-    VkViewport v = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f };
     c.imageView = view;
     c.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     c.loadOp = load;
@@ -210,19 +210,17 @@ static void begin(VkImageView view, uint32_t w, uint32_t h, VkAttachmentLoadOp l
     ri.renderArea.extent.width = w; ri.renderArea.extent.height = h;
     ri.layerCount = 1;
     ri.colorAttachmentCount = 1; ri.pColorAttachments = &c;
-    v.width = (float)w; v.height = (float)h;
-    vkCmdBeginRendering(vkd_cmd(), &ri);
-    vkCmdSetViewport(vkd_cmd(), 0, 1, &v);
-    vkCmdSetScissor(vkd_cmd(), 0, 1, &ri.renderArea);
+    vkrCmdBeginRendering(&ri);
+    vkrCmdSetViewport(w, h);
+    vkrCmdSetScissor(&ri.renderArea);
 }
 
 static void set_up(VkPipeline p, VkDescriptorSet s, const void *push, uint32_t bytes)
 {
-    const VkCommandBuffer cb = vkd_cmd();
-    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
-    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, s_pl, 0, 1, &s, 0, NULL);
+    vkrCmdBindPipeline(p);
+    vkrCmdBindDescriptorSets(s_pl, 0, 1, &s, 0, NULL);
     if (bytes)
-        vkCmdPushConstants(cb, s_pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, bytes, push);
+        vkrCmdPushConstants(s_pl, bytes, push);
     vk_draw_lost();                            /* the game's draws set theirs again */
 }
 
@@ -243,8 +241,8 @@ static int post(int which, VkImg *to, VkImg *a, VkImg *b, VkImg *c, const void *
             VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
     begin(to->view, to->w, to->h, VK_ATTACHMENT_LOAD_OP_CLEAR);       /* (SMAA leaves pixels out: 0) */
     set_up(p, s, push, bytes);
-    vkCmdDraw(vkd_cmd(), 3, 1, 0, 0);
-    vkCmdEndRendering(vkd_cmd());
+    vkrCmdDraw(3, 0);
+    vkrCmdEndRendering();
     return 1;
 }
 
@@ -376,8 +374,8 @@ void rb_overlay_draw(const RbOvVert *v, int n, int cw, int ch, int flip, int fon
         s_show.open = 1;
     }
     set_up(p, s, vp, sizeof vp);
-    vkCmdBindVertexBuffers(vkd_cmd(), 0, 1, &buf, &off);
-    vkCmdDraw(vkd_cmd(), (uint32_t)n, 1, 0, 0);
+    vkrCmdBindVertexBuffers(1, &buf, &off);
+    vkrCmdDraw((uint32_t)n, 0);
 }
 
 void vk_post_menus(VkImageView view, VkFormat fmt, int w, int h)
@@ -387,6 +385,6 @@ void vk_post_menus(VkImageView view, VkFormat fmt, int w, int h)
     s_show.view = view; s_show.fmt = fmt; s_show.w = w; s_show.h = h; s_show.open = 0;
     s_menus(w, h, 1);                          /* the window's row 0 is the top */
     if (s_show.open)
-        vkCmdEndRendering(vkd_cmd());
+        vkrCmdEndRendering();
     s_show.view = VK_NULL_HANDLE;
 }

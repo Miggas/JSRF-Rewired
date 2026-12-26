@@ -2088,3 +2088,18 @@ a time, each checked against the old output:
   at any load. The Debug page's Frame Wait is Auto, Asleep or Busy. Still only 3 ms to spare in 99th
   Street at the full clock: next, the draws recorded on a thread of their own.
   On the Deck a heavy area still drops frames for a few seconds, until the clock is up.
+- (2026-12-26) p265, Vulkan's commands on a thread of their own (`render/vk_record.c`). The game's thread
+  still decides everything (the setups, the pipelines, the memory and the texture sets) and writes each
+  command as a small record in a ring of 4 MB; the "vulkan" thread reads them and makes the Vulkan
+  calls, and it alone submits and presents. `vkrCmd*` stand for `vkCmd*`; the rest of the backend is as
+  it was. `[video] render_thread=0` has the game's thread read the same records: one way through the
+  code, to compare on the same build.
+  - The swapchain is touched only after the last present is done (`vkr_presented`): a present's
+    "out of date" is seen in the same frame as before. But for a full ring, that is the one place where the game's
+    thread can stand behind the other; the `Vulkan:` line counts it.
+  - Checked: `tools/backend_test/run.sh` both ways (600 setups, 0 differ from OpenGL, the two ways' 600
+    pictures the same byte for byte, no validation message). `tools/record_test/run.sh`: 20 million random
+    commands against a stand-in for Vulkan, each whole, once and in order, with a quick reader and a
+    slow one, and no race found by the thread sanitizer.
+  - Not known until it runs on the Deck: the work a frame it saves (the aim is 9-10 ms in 99th Street
+    from 13.7), and with that whether p264's busy wait is still needed.

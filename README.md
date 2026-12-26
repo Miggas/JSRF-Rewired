@@ -142,6 +142,7 @@ builds are added to an existing file with their defaults.
 | `[video] renderer` | `vulkan`, `opengl` | What draws the game; the picture is the same. Vulkan uses less of the processor. Where it can't be used, OpenGL is. |
 | `[video] scale` | `auto`, `1`–`8` | The 3D is drawn at 640×480 times this, and the window opens at that size (shrunk to fit the desktop). `auto` picks the largest that fits your screen. |
 | `[video] fullscreen` | `0`, `1` | Start in full screen. F11 or Alt+Enter switch at any time. |
+| `[video] render_thread` | `1`, `0` | Vulkan only: its commands are recorded on a thread of their own, which takes work off the game's. `0` does it all on the game's thread. |
 | `[sound] volume` | `0.0`–`4.0` | Overall sound level (`0.5` by default). |
 | `[game] skip_intro` | `0`, `1` | Skip the logos and the warning screen at start, straight to the title. |
 | `[debug] menu` | `0`, `1` | `1` gives the pause menu a Debug page. Its Collision View shows what the stage collides with in place of its models, tiled with each surface's name and colour; its Rails draws a line along every grind rail: amber metal, blue concrete, pink cable; wide with a white middle for the 500-point ones, dashed for those with the half-pipe edge's flag, which some plain railings have too. Its Zones draws the places that set something off (warps, triggers, camera areas), each with its name. |

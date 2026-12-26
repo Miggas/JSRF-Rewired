@@ -15,7 +15,7 @@ g++ $GCC -c -o "$O/vk_glsl.o" $R/render/vk_glsl.cpp || exit 1
 for t in ${TESTS:-targets draws show renderer}; do
 	x=; [ $t = renderer ] && x="stub_render.c $R/render/setups.c"
 	gcc -w -O1 -g -DVK_NO_PROTOTYPES $INC -o "$O/$t" $t.c $x stub.c $R/render/backend.c $R/render/backend_gl.c $R/render/backend_vk.c \
-		$R/render/vk_device.c $R/render/vk_window.c $R/render/vk_draw.c $R/render/vk_pipeline.c $R/render/vk_shader.c $R/render/vk_post.c $R/render/present_options.c "$O/vk_glsl.o" "$O/libglslang.a" \
+		$R/render/vk_device.c $R/render/vk_record.c $R/render/vk_window.c $R/render/vk_draw.c $R/render/vk_pipeline.c $R/render/vk_shader.c $R/render/vk_post.c $R/render/present_options.c "$O/vk_glsl.o" "$O/libglslang.a" \
 		$R/third_party/glad/src/gl.c $R/third_party/volk/volk.c /usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0 -lstdc++ -lm -lpthread -ldl || exit 1
 done
 cd "$(mktemp -d "$O/run/XXXX")"             # (an empty shader cache)

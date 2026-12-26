@@ -6,6 +6,7 @@
 #include <windows.h>
 #endif
 #include "vk.h"
+#include "vk_record.h"
 #include "present_options.h"
 #include <stdio.h>
 #include <string.h>
@@ -169,6 +170,7 @@ static int make_swapchain(int w, int h)
     ci.oldSwapchain = old;
 
     vkd_submit(VK_NULL_HANDLE, VK_NULL_HANDLE);
+    vkr_drain();                               /* (the queue is its thread's) */
     vkDeviceWaitIdle(g_vk.dev);                /* the old one's images and semaphores are free then */
     for (i = 0; i < s_nimg; i++) {
         vkDestroySemaphore(g_vk.dev, s_shown[i], NULL);
@@ -214,7 +216,6 @@ static void barrier(VkImage img, VkImageLayout from, VkImageLayout to, VkPipelin
                     VkPipelineStageFlags2 ds, VkAccessFlags2 da)
 {
     VkImageMemoryBarrier2 b = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2 };
-    VkDependencyInfo d = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
     b.srcStageMask = ss; b.srcAccessMask = sa;
     b.dstStageMask = ds; b.dstAccessMask = da;
     b.oldLayout = from;
@@ -223,9 +224,7 @@ static void barrier(VkImage img, VkImageLayout from, VkImageLayout to, VkPipelin
     b.image = img;
     b.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     b.subresourceRange.levelCount = b.subresourceRange.layerCount = 1;
-    d.imageMemoryBarrierCount = 1;
-    d.pImageMemoryBarriers = &b;
-    vkCmdPipelineBarrier2(vkd_cmd(), &d);
+    vkrCmdImageBarrier(&b);
 }
 
 /* the picture's columns x0..x1 stretched over the window's rectangle, turned over (its rows are
@@ -242,8 +241,8 @@ static void stretch(VkImg *img, uint32_t k, int x0, int y0, int x1, int y1, int 
     b.srcOffsets[1].x = x1; b.srcOffsets[1].y = y1; b.srcOffsets[1].z = 1;
     b.dstOffsets[0].x = dx0; b.dstOffsets[0].y = dy1;
     b.dstOffsets[1].x = dx1; b.dstOffsets[1].y = dy0; b.dstOffsets[1].z = 1;
-    vkCmdBlitImage(vkd_cmd(), img->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, s_img[k],
-                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, f);
+    vkrCmdBlitImage(img->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, s_img[k],
+                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &b, f);
 }
 
 /* the next copy over the last ones */
@@ -260,7 +259,6 @@ static void after_copies(uint32_t k)
 static void copy_in(VkImg *img, uint32_t k, double rowk)
 {
     const VkClearColorValue black = { { 0.0f, 0.0f, 0.0f, 1.0f } };
-    const VkImageSubresourceRange all = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
     const VkPipelineStageFlags2 copy = VK_PIPELINE_STAGE_2_TRANSFER_BIT, draw = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
     const int cw = (int)s_ext.width, ch = (int)s_ext.height, sw = (int)img->w, sh = (int)img->h;
     int dw, dh, dx, dy;
@@ -275,7 +273,7 @@ static void copy_in(VkImg *img, uint32_t k, double rowk)
         if (xbox_PresentEdgeBars() && sw > 4 && sh > 4)
             stretch(img, k, 2, sh / 2, 3, sh / 2 + 1, 0, 0, cw, ch, VK_FILTER_NEAREST);
         else
-            vkCmdClearColorImage(vkd_cmd(), s_img[k], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &all);
+            vkrCmdClearColorImage(s_img[k], &black);
         after_copies(k);
     }
     stretch(img, k, 0, 0, sw, sh, dx, dy, dx + dw, dy + dh, VK_FILTER_LINEAR);
@@ -299,7 +297,6 @@ static void copy_in(VkImg *img, uint32_t k, double rowk)
 int vkw_present(VkImg *img, double rowk)
 {
     static unsigned turn;
-    VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
     VkResult r = VK_ERROR_OUT_OF_DATE_KHR;
     uint32_t k = 0;
     int w = 0, h = 0, g = (int)(turn % ACQUIRES), tries;
@@ -311,6 +308,13 @@ int vkw_present(VkImg *img, double rowk)
     if (!s_surf && !make_surface()) {
         s_state = -1;
         return 0;
+    }
+    if (s_state > 0) {                         /* how the last one went: the swapchain is ours again */
+        const VkResult last = vkr_presented();
+        if (last == VK_ERROR_OUT_OF_DATE_KHR || last == VK_SUBOPTIMAL_KHR)
+            s_stale = 1;
+        else if (!vkd_ok(last, "vkQueuePresentKHR"))
+            return 0;
     }
     if (s_vsync != present_vsync())
         s_stale = 1;
@@ -341,18 +345,7 @@ int vkw_present(VkImg *img, double rowk)
     s_got_mark[g] = vkd_mark();
     turn++;
     vkd_submit(s_got[g], s_shown[k]);
-    if (g_vk.lost)
-        return 0;
-    pi.waitSemaphoreCount = 1;
-    pi.pWaitSemaphores = &s_shown[k];
-    pi.swapchainCount = 1;
-    pi.pSwapchains = &s_sc;
-    pi.pImageIndices = &k;
-    r = vkQueuePresentKHR(g_vk.q, &pi);
-    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR)
-        s_stale = 1;
-    else if (!vkd_ok(r, "vkQueuePresentKHR"))
-        return 0;
+    vkr_present(s_sc, k, s_shown[k]);
     if (!s_state) {
         s_state = 1;
         window_GLOwned();

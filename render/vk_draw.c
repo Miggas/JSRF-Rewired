@@ -1,5 +1,5 @@
-/* vk_draw.c: the Vulkan backend's drawing: textures, samplers, constant buffers, occlusion queries and the draw itself. The binds only note what is bound; rb_draw sends
- * the commands for what differs from the draw before it.
+/* vk_draw.c: the Vulkan backend's drawing: textures, samplers, constant buffers, occlusion queries and the draw itself. The binds only note what is bound; rb_draw records
+ * the commands (vk_record.h) for what differs from the draw before it.
  *
  * The pipelines are vk_pipeline.c's; what they leave open (depth, stencil, culling, the depth bias) is
  * set here as it changes. */
@@ -8,6 +8,7 @@
 #include "backend.h"
 #include "keyhash.h"
 #include "vk.h"
+#include "vk_record.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -116,8 +117,8 @@ void rb_tex_from_target(uint32_t tex, uint32_t target, int w, int h)
     b.srcOffsets[1].x = cw; b.srcOffsets[1].y = h; b.srcOffsets[1].z = 1;
     b.dstOffsets[0].y = ch;
     b.dstOffsets[1].x = cw; b.dstOffsets[1].z = 1;
-    vkCmdBlitImage(vkd_cmd(), from->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, x->i.img,
-                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_NEAREST);
+    vkrCmdBlitImage(from->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, x->i.img,
+                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &b, VK_FILTER_NEAREST);
     s_tex_work = 1;
 }
 
@@ -418,7 +419,7 @@ void rb_query_begin(uint32_t id)
 void vk_query_break(void)
 {
     if (s_q_open) {
-        vkCmdEndQuery(vkd_cmd(), s_qp, s_q_open - 1);
+        vkrCmdEndQuery(s_qp, s_q_open - 1);
         s_q_open = s_q_on = 0;
     }
 }
@@ -450,47 +451,42 @@ static uint32_t s_n_draw, s_n_skip;
 
 void vk_draw_lost(void) { s_c.batch = 0; }
 
-static void dynamic_state(VkCommandBuffer cb, const RbPipeDesc *d, int all)
+static void dynamic_state(const RbPipeDesc *d, int all)
 {
-    const VkStencilFaceFlags both = VK_STENCIL_FACE_FRONT_AND_BACK;
     const RbPipeDesc *o = &s_c.d;
     const RbDynamic *y = &s_b.dyn;
 #define DIFF(f) (all || d->f != o->f)
-    if (DIFF(depth_test)) vkCmdSetDepthTestEnable(cb, d->depth_test);
-    if (DIFF(depth_mask)) vkCmdSetDepthWriteEnable(cb, d->depth_mask);
-    if (DIFF(depth_func)) vkCmdSetDepthCompareOp(cb, compare_op(d->depth_func));
-    if (DIFF(stencil_test)) vkCmdSetStencilTestEnable(cb, d->stencil_test);
+    if (DIFF(depth_test)) vkrCmdSetDepthTestEnable(d->depth_test);
+    if (DIFF(depth_mask)) vkrCmdSetDepthWriteEnable(d->depth_mask);
+    if (DIFF(depth_func)) vkrCmdSetDepthCompareOp(compare_op(d->depth_func));
+    if (DIFF(stencil_test)) vkrCmdSetStencilTestEnable(d->stencil_test);
     if (DIFF(stencil_func) || DIFF(stencil_fail) || DIFF(stencil_zfail) || DIFF(stencil_zpass))
-        vkCmdSetStencilOp(cb, both, stencil_op(d->stencil_fail), stencil_op(d->stencil_zpass),
+        vkrCmdSetStencilOp(stencil_op(d->stencil_fail), stencil_op(d->stencil_zpass),
                           stencil_op(d->stencil_zfail), compare_op(d->stencil_func));
-    if (DIFF(stencil_mask)) vkCmdSetStencilCompareMask(cb, both, d->stencil_mask);
-    if (DIFF(stencil_wmask)) vkCmdSetStencilWriteMask(cb, both, d->stencil_wmask);
+    if (DIFF(stencil_mask)) vkrCmdSetStencilCompareMask(d->stencil_mask);
+    if (DIFF(stencil_wmask)) vkrCmdSetStencilWriteMask(d->stencil_wmask);
     if (DIFF(cull) || DIFF(cull_face))
-        vkCmdSetCullMode(cb, !d->cull ? VK_CULL_MODE_NONE : d->cull_face == 0x0404 ? VK_CULL_MODE_FRONT_BIT
+        vkrCmdSetCullMode(!d->cull ? VK_CULL_MODE_NONE : d->cull_face == 0x0404 ? VK_CULL_MODE_FRONT_BIT
                          : d->cull_face == 0x0408 ? VK_CULL_MODE_FRONT_AND_BACK : VK_CULL_MODE_BACK_BIT);
     /* rows run bottom-up here and Vulkan counts them top-down: the other way round */
     if (DIFF(front_face))
-        vkCmdSetFrontFace(cb, d->front_face == 0x0900 ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE);
-    if (DIFF(poly_offset)) vkCmdSetDepthBiasEnable(cb, d->poly_offset);
+        vkrCmdSetFrontFace(d->front_face == 0x0900 ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE);
+    if (DIFF(poly_offset)) vkrCmdSetDepthBiasEnable(d->poly_offset);
 #undef DIFF
     if (all || y->poly_factor != s_c.y.poly_factor || y->poly_units != s_c.y.poly_units)
-        vkCmdSetDepthBias(cb, y->poly_units, 0.0f, y->poly_factor);
-    if (all || y->stencil_ref != s_c.y.stencil_ref) vkCmdSetStencilReference(cb, both, y->stencil_ref);
+        vkrCmdSetDepthBias(y->poly_units, y->poly_factor);
+    if (all || y->stencil_ref != s_c.y.stencil_ref) vkrCmdSetStencilReference(y->stencil_ref);
     if (all || memcmp(y->blend_color, s_c.y.blend_color, sizeof y->blend_color))
-        vkCmdSetBlendConstants(cb, y->blend_color);
+        vkrCmdSetBlendConstants(y->blend_color);
     s_c.d = *d;
     s_c.y = *y;
 }
 
-static void area(VkCommandBuffer cb, const VkPassArea *a, int all)
+static void area(const VkPassArea *a, int all)
 {
     int x0 = s_b.sc[0], y0 = s_b.sc[1], x1 = x0 + s_b.sc[2], y1 = y0 + s_b.sc[3], sc[4];
     if (all || s_c.vw != (int)a->w || s_c.vh != (int)a->h) {
-        VkViewport v;
-        v.x = v.y = 0.0f;
-        v.width = (float)a->w; v.height = (float)a->h;
-        v.minDepth = 0.0f; v.maxDepth = 1.0f;
-        vkCmdSetViewport(cb, 0, 1, &v);
+        vkrCmdSetViewport(a->w, a->h);
         s_c.vw = (int)a->w; s_c.vh = (int)a->h;
     }
     if (x0 < 0) x0 = 0;
@@ -504,12 +500,12 @@ static void area(VkCommandBuffer cb, const VkPassArea *a, int all)
         VkRect2D r;
         r.offset.x = sc[0]; r.offset.y = sc[1];
         r.extent.width = (uint32_t)sc[2]; r.extent.height = (uint32_t)sc[3];
-        vkCmdSetScissor(cb, 0, 1, &r);
+        vkrCmdSetScissor(&r);
         memcpy(s_c.sc, sc, sizeof sc);
     }
 }
 
-static int vertex_buffers(VkCommandBuffer cb, const RbLayoutDesc *d, int all)
+static int vertex_buffers(const RbLayoutDesc *d, int all)
 {
     const VkBuf *v = vk_buffer(s_b.vbuf), *ix = vk_buffer(s_b.ibuf);
     VkBuffer b[16];
@@ -526,9 +522,9 @@ static int vertex_buffers(VkCommandBuffer cb, const RbLayoutDesc *d, int all)
     }
     for (i = 0; i < d->nstream; i++) { b[i] = v->buf; off[i] = (VkDeviceSize)s_b.off[i]; }
     b[i] = s_c.cval_buf; off[i] = s_c.cval_off;
-    vkCmdBindVertexBuffers(cb, 0, d->nstream + 1, b, off);
+    vkrCmdBindVertexBuffers(d->nstream + 1, b, off);
     if (all || s_c.ibuf != s_b.ibuf) {
-        vkCmdBindIndexBuffer(cb, ix->buf, 0, VK_INDEX_TYPE_UINT32);
+        vkrCmdBindIndexBuffer(ix->buf);
         s_c.ibuf = s_b.ibuf;
     }
     return 1;
@@ -536,9 +532,7 @@ static int vertex_buffers(VkCommandBuffer cb, const RbLayoutDesc *d, int all)
 
 void rb_draw(uint32_t count, uint32_t first, int32_t base)
 {
-    const VkPipelineBindPoint gfx = VK_PIPELINE_BIND_POINT_GRAPHICS;
     VkPassArea a;
-    VkCommandBuffer cb;
     VkPipeline vk;
     const RbPipeDesc *p = vk_pipe_desc(s_b.pipe);
     int all, i;
@@ -559,13 +553,13 @@ void rb_draw(uint32_t count, uint32_t first, int32_t base)
         s_n_skip++;
         return;
     }
-    cb = vkd_cmd();
+    vkd_open();
     all = s_c.batch != vkd_mark();             /* new commands: nothing is set */
     if (all || vk != s_c.vk)
-        vkCmdBindPipeline(cb, gfx, vk);
-    dynamic_state(cb, p, all);
-    area(cb, &a, all);
-    if ((all || s_b.vtx_new) && !vertex_buffers(cb, vk_layout(s_b.layout), all)) {
+        vkrCmdBindPipeline(vk);
+    dynamic_state(p, all);
+    area(&a, all);
+    if ((all || s_b.vtx_new) && !vertex_buffers(vk_layout(s_b.layout), all)) {
         s_n_skip++;
         s_c.batch = 0;
         return;
@@ -575,18 +569,18 @@ void rb_draw(uint32_t count, uint32_t first, int32_t base)
         VkDescriptorSet s[2] = { VK_NULL_HANDLE, VK_NULL_HANDLE };
         if (all || s_b.cb_new) s[0] = const_set(off);
         if (all || s_b.tex_new) s[1] = tex_set();
-        if (s[0]) vkCmdBindDescriptorSets(cb, gfx, s_pl, 0, s[1] ? 2 : 1, s, RB_CB_N, off);
-        else if (s[1]) vkCmdBindDescriptorSets(cb, gfx, s_pl, 1, 1, &s[1], 0, NULL);
+        if (s[0]) vkrCmdBindDescriptorSets(s_pl, 0, s[1] ? 2 : 1, s, RB_CB_N, off);
+        else if (s[1]) vkrCmdBindDescriptorSets(s_pl, 1, 1, &s[1], 0, NULL);
     }
     s_b.vtx_new = s_b.cb_new = s_b.tex_new = 0;
     s_c.vk = vk;
     s_c.batch = vkd_mark();
     if (s_q_on && !s_q_open) {
-        vkCmdBeginQuery(cb, s_qp, s_q_on - 1, g_vk.has.occlusionQueryPrecise ? VK_QUERY_CONTROL_PRECISE_BIT : 0);
+        vkrCmdBeginQuery(s_qp, s_q_on - 1, g_vk.has.occlusionQueryPrecise ? VK_QUERY_CONTROL_PRECISE_BIT : 0);
         s_q_open = s_q_on;
         s_q_mark[s_q_on - 1] = s_c.batch;
     }
-    vkCmdDrawIndexed(cb, count, 1, first, base, 0);
+    vkrCmdDrawIndexed(count, first, base);
     s_n_draw++;
 }
 

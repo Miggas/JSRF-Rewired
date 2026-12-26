@@ -1,5 +1,6 @@
 /* vk_device.c: the Vulkan backend's device, memory, images and command batches (vk.h). */
 #include "vk.h"
+#include "vk_record.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -537,7 +538,6 @@ void vkd_img_free(VkImg *i)
 void vkd_use(VkImg *i, VkImageLayout layout, VkPipelineStageFlags2 stage, VkAccessFlags2 access)
 {
     VkImageMemoryBarrier2 b = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2 };
-    VkDependencyInfo d = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
     if (i->layout == layout && !((i->access | access) & WRITES)
             && (i->stage & stage) == stage && (i->access & access) == access)
         return;                                /* read again, as it already may be */
@@ -552,9 +552,7 @@ void vkd_use(VkImg *i, VkImageLayout layout, VkPipelineStageFlags2 stage, VkAcce
     b.subresourceRange.aspectMask = i->aspect;
     b.subresourceRange.levelCount = i->levels;
     b.subresourceRange.layerCount = i->layers;
-    d.imageMemoryBarrierCount = 1;
-    d.pImageMemoryBarriers = &b;
-    vkCmdPipelineBarrier2(vkd_cmd(), &d);
+    vkrCmdImageBarrier(&b);
     if (i->layout == layout && !((i->access | access) & WRITES)) {
         i->stage |= stage;                     /* one more reader: the next write waits for all */
         i->access |= access;
@@ -585,7 +583,7 @@ int vkd_img_fill(VkImg *i, uint32_t face, uint32_t level, const void *data, VkDe
     c.imageExtent.width = i->w >> level ? i->w >> level : 1;
     c.imageExtent.height = i->h >> level ? i->h >> level : 1;
     c.imageExtent.depth = 1;
-    vkCmdCopyBufferToImage(vkd_cmd(), buf, i->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+    vkrCmdCopyBufferToImage(buf, i->img, &c);
     return 1;
 }
 
@@ -611,7 +609,7 @@ void vkd_img_mips(VkImg *i)
             o->y = (int32_t)(i->h >> at ? i->h >> at : 1);
             o->z = 1;
         }
-        vkCmdBlitImage(vkd_cmd(), i->img, VK_IMAGE_LAYOUT_GENERAL, i->img, VK_IMAGE_LAYOUT_GENERAL, 1, &b, VK_FILTER_LINEAR);
+        vkrCmdBlitImage(i->img, VK_IMAGE_LAYOUT_GENERAL, i->img, VK_IMAGE_LAYOUT_GENERAL, &b, VK_FILTER_LINEAR);
     }
 }
 
@@ -626,8 +624,7 @@ void vkd_blit(VkImg *from, VkImg *to, int over)
     b.srcOffsets[1].x = (int32_t)from->w; b.srcOffsets[1].y = (int32_t)from->h; b.srcOffsets[1].z = 1;
     b.dstOffsets[1].x = (int32_t)to->w; b.dstOffsets[1].z = 1;
     b.dstOffsets[over ? 0 : 1].y = (int32_t)to->h;
-    vkCmdBlitImage(vkd_cmd(), from->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                   1, &b, from->w == to->w && from->h == to->h ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
+    vkrCmdBlitImage(from->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &b, from->w == to->w && from->h == to->h ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
 }
 
 VkShaderModule vkd_module(const uint32_t *code, uint32_t words)
@@ -679,19 +676,15 @@ static int commands_init(void)
     return 1;
 }
 
-VkCommandBuffer vkd_cmd(void)
+void vkd_open(void)
 {
     const int i = (int)(s_next % BATCHES);
-    if (!s_open) {
-        VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
-        vkd_wait(s_batch[i].mark, ~0ull);      /* its last use */
-        vkd_ok(vkResetCommandPool(g_vk.dev, s_batch[i].pool, 0), "vkResetCommandPool");
-        bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        vkd_ok(vkBeginCommandBuffer(s_batch[i].cb, &bi), "vkBeginCommandBuffer");
-        s_batch[i].mark = s_next;
-        s_open = 1;
-    }
-    return s_batch[i].cb;
+    if (s_open)
+        return;
+    vkd_wait(s_batch[i].mark, ~0ull);          /* its last use */
+    s_batch[i].mark = s_next;
+    s_open = 1;
+    vkr_begin(s_batch[i].pool, s_batch[i].cb);
 }
 
 uint64_t vkd_mark(void) { return s_open ? s_next : s_next - 1; }
@@ -716,9 +709,14 @@ int vkd_wait(uint64_t mark, uint64_t ns)
     wi.pSemaphores = &s_time;
     wi.pValues = &mark;
     s_n_wait++;
-    r = vkWaitSemaphores(g_vk.dev, &wi, ns);
+    /* (in pieces: a batch the device is lost with, on the thread that submits it, is never reached) */
+    do {
+        const uint64_t piece = ns < 100000000ull ? ns : 100000000ull;
+        r = vkWaitSemaphores(g_vk.dev, &wi, piece);
+        if (ns != ~0ull) ns -= piece;
+    } while (r == VK_TIMEOUT && ns && !g_vk.lost);
     if (r == VK_TIMEOUT)
-        return 0;
+        return g_vk.lost;
     if (vkd_ok(r, "vkWaitSemaphores") && mark > s_reached)
         s_reached = mark;
     return 1;
@@ -726,31 +724,12 @@ int vkd_wait(uint64_t mark, uint64_t ns)
 
 void vkd_submit(VkSemaphore wait, VkSemaphore signal)
 {
-    VkCommandBufferSubmitInfo c = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO };
-    VkSemaphoreSubmitInfo w = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO }, s[2];
-    VkSubmitInfo2 si = { VK_STRUCTURE_TYPE_SUBMIT_INFO_2 };
     vk_pass_end();
     if (!s_open && !wait && !signal)
         return;
-    c.commandBuffer = vkd_cmd();
-    vkd_ok(vkEndCommandBuffer(c.commandBuffer), "vkEndCommandBuffer");
+    vkd_open();
+    vkr_submit(s_time, s_next, wait, signal);
     s_open = 0;
-    memset(s, 0, sizeof s);
-    s[0].sType = s[1].sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
-    s[0].semaphore = s_time;
-    s[0].value = s_next;
-    s[0].stageMask = s[1].stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-    s[1].semaphore = signal;
-    w.semaphore = wait;
-    w.stageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-    si.waitSemaphoreInfoCount = wait ? 1 : 0;
-    si.pWaitSemaphoreInfos = &w;
-    si.commandBufferInfoCount = 1;
-    si.pCommandBufferInfos = &c;
-    si.signalSemaphoreInfoCount = signal ? 2 : 1;
-    si.pSignalSemaphoreInfos = s;
-    if (!g_vk.lost && !vkd_ok(vkQueueSubmit2(g_vk.q, 1, &si, VK_NULL_HANDLE), "vkQueueSubmit2"))
-        g_vk.lost = 1;                         /* its number would never be reached */
     s_next++;
     s_n_submit++;
     s_cur_chunk = -1;
@@ -769,7 +748,7 @@ uint8_t *vkd_staging(VkDeviceSize bytes, VkBuffer *buf, VkDeviceSize *off)
             return s_chunk[s_cur_chunk].b.m.map + at;
         }
     }
-    vkd_cmd();                                 /* the batch it belongs to */
+    vkd_open();                                /* the batch it belongs to */
     for (i = 0; i < CHUNKS; i++) {
         if (!s_chunk[i].b.buf) { if (room < 0) room = i; continue; }
         if (s_chunk[i].b.size >= bytes && vkd_wait(s_chunk[i].mark, 0))

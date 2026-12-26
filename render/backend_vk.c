@@ -9,6 +9,7 @@
 #include "backend.h"
 #include "backend_ops.h"
 #include "vk.h"
+#include "vk_record.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -59,8 +60,7 @@ static VkImg *picture(Target *x)
         r.srcSubresource.aspectMask = r.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         r.srcSubresource.layerCount = r.dstSubresource.layerCount = 1;
         r.extent.width = x->d.w; r.extent.height = x->d.h; r.extent.depth = 1;
-        vkCmdResolveImage(vkd_cmd(), x->ms.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, x->i.img,
-                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
+        vkrCmdResolveImage(x->ms.img, x->i.img, &r);
         x->stale = 0;
     }
     return &x->i;
@@ -69,7 +69,6 @@ static VkImg *picture(Target *x)
 uint32_t rb_target_make(const RbTargetDesc *d)
 {
     const VkClearColorValue black = { { 0.0f, 0.0f, 0.0f, 1.0f } };
-    const VkImageSubresourceRange all = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
     Target *x;
     uint32_t i;
     int k;
@@ -91,7 +90,7 @@ uint32_t rb_target_make(const RbTargetDesc *d)
     for (k = 0; k < (x->ms.img ? 2 : 1); k++) {
         VkImg *m = k ? &x->ms : &x->i;
         use_copy_dst(m);
-        vkCmdClearColorImage(vkd_cmd(), m->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &all);
+        vkrCmdClearColorImage(m->img, &black);
     }
     return x->handle = new_handle(i);
 }
@@ -109,7 +108,6 @@ void rb_target_free(uint32_t target)
 
 uint32_t rb_depth_make(const RbDepthDesc *d)
 {
-    const VkImageSubresourceRange all = { VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, 1, 0, 1 };
     VkClearDepthStencilValue v;
     Depth *z;
     uint32_t i;
@@ -125,7 +123,7 @@ uint32_t rb_depth_make(const RbDepthDesc *d)
     v.stencil = 0;
     vk_pass_end();
     use_copy_dst(&z->i);
-    vkCmdClearDepthStencilImage(vkd_cmd(), z->i.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &v, 1, &all);
+    vkrCmdClearDepthStencilImage(z->i.img, &v);
     return z->handle = new_handle(i);
 }
 
@@ -199,7 +197,7 @@ int vk_pass_open(VkPassArea *a)
     ri.layerCount = 1;
     ri.colorAttachmentCount = 1;
     ri.pColorAttachments = &c;
-    vkCmdBeginRendering(vkd_cmd(), &ri);
+    vkrCmdBeginRendering(&ri);
     s_pass.open = 1;
     s_pass.color = s_pass.z = s_pass.stencil = 0;
     return 1;
@@ -211,7 +209,7 @@ void vk_pass_end(void)
         vk_pass_open(NULL);                /* for its clears alone */
     if (s_pass.open) {
         vk_query_break();
-        vkCmdEndRendering(vkd_cmd());
+        vkrCmdEndRendering();
     }
     s_pass.open = s_pass.color = s_pass.z = s_pass.stencil = 0;
 }
@@ -270,7 +268,7 @@ void rb_clear(const int r[4], const RbClear *c)
         cr.rect.offset.x = x0; cr.rect.offset.y = y0;
         cr.rect.extent.width = (uint32_t)(x1 - x0); cr.rect.extent.height = (uint32_t)(y1 - y0);
         cr.baseArrayLayer = 0; cr.layerCount = 1;
-        vkCmdClearAttachments(vkd_cmd(), n, a, 1, &cr);
+        vkrCmdClearAttachments(n, a, &cr);
     }
 }
 
@@ -314,7 +312,7 @@ void rb_target_write(uint32_t target, int w, int h, const uint32_t *px)
     }
     use_copy_dst(to);
     copy_region(&c, off, (uint32_t)w, (uint32_t)h);
-    vkCmdCopyBufferToImage(vkd_cmd(), buf, to->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+    vkrCmdCopyBufferToImage(buf, to->img, &c);
     if (to == &s_up)
         vkd_blit(&s_up, &x->i, 0);
     x->stale = 0;
@@ -339,7 +337,6 @@ static ReadBack s_rd_now, s_rd_later;
 static int read_into(ReadBack *r, uint32_t target, int w, int h)
 {
     VkMemoryBarrier2 m = { VK_STRUCTURE_TYPE_MEMORY_BARRIER_2 };
-    VkDependencyInfo d = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
     VkBufferImageCopy c;
     VkImg *from;
     r->bytes = 0;
@@ -357,13 +354,11 @@ static int read_into(ReadBack *r, uint32_t target, int w, int h)
     copy_region(&c, 0, (uint32_t)w, (uint32_t)h);
     m.srcStageMask = m.dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;      /* after the buffer's last use... */
     m.srcAccessMask = m.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-    d.memoryBarrierCount = 1;
-    d.pMemoryBarriers = &m;
-    vkCmdPipelineBarrier2(vkd_cmd(), &d);
-    vkCmdCopyImageToBuffer(vkd_cmd(), from->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, r->b.buf, 1, &c);
+    vkrCmdMemoryBarrier(&m);
+    vkrCmdCopyImageToBuffer(from->img, r->b.buf, &c);
     m.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT;                           /* ...and before the CPU reads it */
     m.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
-    vkCmdPipelineBarrier2(vkd_cmd(), &d);
+    vkrCmdMemoryBarrier(&m);
     r->mark = vkd_mark();
     r->bytes = (size_t)w * (size_t)h * 4;
     return 1;
@@ -450,7 +445,7 @@ int rb_init(void)
 }
 const RbCaps *rb_caps(void) { return &s_caps; }
 void rb_init_state(int clip_planes) { (void)clip_planes; }
-void rb_thread_start(void) {}              /* step 6 */
+void rb_thread_start(void) { vkr_thread_start(); }     /* (vk_record.c: only the commands are made there) */
 int rb_threaded(void) { return 0; }
 void rb_pump(void) {}
 
@@ -469,6 +464,11 @@ int rb_call_stats(char *buf, size_t n, uint64_t draws)
     (void)draws;
     if (k < n) vkd_stats(buf + k, n - k);
     k += strlen(buf + k);
+    if (k + 2 < n) {
+        memcpy(buf + k, "; ", 3);
+        vkr_stats(buf + k + 2, n - k - 2);
+        k += strlen(buf + k);
+    }
     if (k + 2 < n) {
         memcpy(buf + k, "; ", 3);
         vk_draw_stats(buf + k + 2, n - k - 2);

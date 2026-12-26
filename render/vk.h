@@ -1,6 +1,6 @@
 /* vk.h: what the Vulkan backend's files share (backend_vk.c: targets, passes, copies, buffers;
  * vk_draw.c: textures, draws; vk_pipeline.c: pipelines; vk_post.c: whole pictures; vk_shader.c and vk_glsl.cpp: programs; vk_device.c: the
- * device, memory, commands; vk_window.c: showing frames).
+ * device, memory, batches; vk_record.c: commands, given to Vulkan by a thread of their own; vk_window.c: showing frames).
  *
  * Time is one counter the GPU moves on (a timeline semaphore): each batch of commands submitted
  * has a number, and "the GPU is done with it" is "the counter reached it". Fences, buffers used
@@ -33,7 +33,7 @@ typedef struct {
     VkFormat d24s8;                  /* the depth formats: D24S8, or D32F S8 where there is none */
     int last_vertex;                 /* flat values can be the last vertex's (VK_EXT_provoking_vertex) */
     int cube_edges;                  /* a cube's faces can be filtered each on its own (VK_EXT_non_seamless_cube_map) */
-    int lost;                        /* the device is gone: nothing more is done */
+    volatile int lost;               /* the device is gone: nothing more is done */
 } VkCore;
 extern VkCore g_vk;
 
@@ -80,7 +80,7 @@ void vkd_img_free(VkImg *i);                             /* once the GPU is done
 void vkd_use(VkImg *i, VkImageLayout layout, VkPipelineStageFlags2 stage, VkAccessFlags2 access);
 
 /* ── commands ── */
-VkCommandBuffer vkd_cmd(void);       /* the batch being recorded (a new one when there is none) */
+void vkd_open(void);                 /* a batch is being recorded: a new one when there is none (vk_record.h: its commands) */
 uint64_t vkd_mark(void);             /* the number that covers everything recorded so far; 0: nothing yet */
 int  vkd_wait(uint64_t mark, uint64_t ns);   /* 1 once the GPU reached it; a batch not submitted yet
                                                 is, when ns is not 0 */
