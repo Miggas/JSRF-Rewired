@@ -2103,3 +2103,17 @@ a time, each checked against the old output:
     slow one, and no race found by the thread sanitizer.
   - Not known until it runs on the Deck: the work a frame it saves (the aim is 9-10 ms in 99th Street
     from 13.7), and with that whether p264's busy wait is still needed.
+  p265's run on the Deck, 99th Street, 2x, about 2,650 draws a frame, no errors: 11.0-11.5 ms of work a
+  frame at 3.35-3.45 GHz (p263: 13.7-14.0), a fifth less; the renderer's part of a draw 2.45 -> 2.00 us
+  though the clock was lower. The "vulkan" thread takes 11-18% of a core; the main one waited for it
+  2 to 5 times a minute.
+  - The clock now stays lower while the wait sleeps (2.0-2.5 GHz, was 2.7-3.1): 15.0-16.0 ms a frame and
+    more than half of them late in the heavy spot. The busy wait is still needed.
+  - It doesn't shorten the climb: after a pause the main thread has no wait left at all, and the clock
+    still takes about 5 s to rise from 2 GHz (17.2 ms a frame until then, all late). Only less work
+    does: some 15% less, and the spot is on time at 2 GHz.
+  - `LIGHT` (9.5) is too high now: 9.5 ms at 3.45 GHz are 16.4 at 2. Below about 7.5 it is safe to sleep.
+  - One stretch of 10 s had 35% of the main thread's looks in one place of winevulkan.dll, likely
+    `vkAcquireNextImageKHR` waiting for an image; that wait is not measured yet, and counts as work.
+  - Of the samples of its own code, copies and compares of memory (`host/memory.c`) are the largest
+    share, then the clock read for the `draw time:` line.
