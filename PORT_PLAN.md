@@ -2053,3 +2053,8 @@ a time, each checked against the old output:
 - (2026-12-26) p259, the pause menu at the title: Back opens it there too, with Resume Game, Settings,
   Debug (when on) and Quit; no Photo Mode. The game is held as in a stage. The quit window has Quit to
   Title blocked there already (it asks for a running stage).
+  p259's run: at the Future Site the lamps' glow goes off as the player comes nearer.
+- (2026-12-26) p260, the pop-in fix widens the glow passes too (`CStage::DrawListDefault`, phases 17 and
+  18, `StageBin::DrawOwnMatrix`): the lamps were drawn from regions whose glows weren't. p167 left that
+  pass to the game after the recomp's mask, which took it for the backdrop's (its v200c; v200d found
+  that it isn't).
