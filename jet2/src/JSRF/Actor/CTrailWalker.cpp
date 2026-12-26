@@ -593,7 +593,15 @@ CTrailWalker::CTrailWalker(CFlock * owner) {
 	this->feet.mask1 = 0x20;
 	GrindPathNode * points = (GrindPathNode *)&g_scratchPad;
 	points[0] = g_railStartNode;
+#ifdef JSRF_PORT
+	// port: the original's copy runs over itself, forwards a dword at a time, to give every point the
+	// first one's value; memcpy doesn't promise that
+	for (int i = 1; i < 300; i++) {
+		points[i] = points[0];
+	}
+#else
 	memcpy(&points[1], &points[0], 299 * sizeof(GrindPathNode));
+#endif
 	ObjectGrindPathFile rail = { points, 300, 0 };
 	this->rail = g_collisionManager.MakeRail(&rail, -1);
 	g_collisionManager.SetRailActive(this->rail, 0);

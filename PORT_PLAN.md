@@ -2032,3 +2032,9 @@ a time, each checked against the old output:
   not started (`CVoiceQueue::Exec0Default`), as in the recomp since v203e; the port never had that.
   The game tests a sound's distance (ten times its range) only when it starts or moves, and
   DirectSound's fade stops at its quietest level, so one started in reach of the spawn never ends.
+- (2026-12-26) p255, the long arm's rail (Chuo Street's Golden Rhinos, `CTrailWalker`): the player
+  ground on it upside down, flipping at first. Its constructor fills the 300 points by a `memcpy` over
+  itself, 24 bytes on, which only fills when copied forwards in small steps. p251's `memcpy` is a
+  `memmove`: 298 of the 300 kept what was in the scratch pad as their "up" (only their places are
+  written later), and the player's roll comes from it. Now a loop. The only such copy found in `jet2/src`.
+  Not the Pentium III's estimates (p108): the roll is made from that "up", not from a rounded value.
