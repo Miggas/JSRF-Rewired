@@ -16,6 +16,7 @@
 #include "../include/port_collision.h"
 #include "../include/port_info.h"
 #include "../include/port_play.h"
+#include "frame_load.h"
 
 enum { LINES = 10, WIDTH = 40 };
 extern "C" char g_xbox_legend[LINES][WIDTH];
@@ -142,6 +143,19 @@ static void PlayerLines() {
 	}
 }
 
+// the main thread's work a frame, over the last half second or so
+static double Work() {
+	static unsigned s_frames;
+	static double s_work, s_shown;
+	unsigned n = g_frame_load.frames - s_frames;
+	if (n >= 30) {
+		s_shown = (g_frame_load.work - s_work) / n;
+		s_frames += n;
+		s_work = g_frame_load.work;
+	}
+	return s_shown;
+}
+
 extern "C" {
 
 int __cdecl port_info_shown(void) { return host_info(); }
@@ -170,8 +184,10 @@ void host_info_frame(void) {
 	const char *renderer = getenv("RECOMP_RENDERER");
 	memset(s_lines, 0, sizeof s_lines);
 	s_count = 0;
-	Line("%s  %s", host_version(), renderer && !_stricmp(renderer, "vulkan") ? "Vulkan" : "OpenGL");
-	Line("%.1f fps  longest %.1f ms", fps, longest);
+	char clock[16] = "";
+	if (g_frame_load.clock > 0.0) _snprintf(clock, sizeof clock - 1, "  %.2f GHz", g_frame_load.clock);
+	Line("%s  %s%s", host_version(), renderer && !_stricmp(renderer, "vulkan") ? "Vulkan" : "OpenGL", clock);
+	Line("%.1f fps  longest %.1f  work %.1f ms", fps, longest, Work());
 	Line("%lu draws  %u new shaders", draws, shaders);
 	if (s_fresh <= 2) {
 		Line("Stage %d  Mission %04u", stage, s_info.mission);

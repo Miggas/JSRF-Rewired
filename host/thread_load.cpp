@@ -1,7 +1,11 @@
 /* host/thread_load.cpp -- how much of a processor core each thread uses, in the log: once a minute,
    the threads over 2%; and whenever one takes over 85% of a core for ten seconds, that at once, with
    where it was in 200 looks at it (addresses in steps of 64 bytes: a waiting loop is one or two of
-   them, work is many). A thread goes by its name, or by where it starts. */
+   them, work is many). A thread goes by its name, or by where it starts.
+
+   And every ten seconds what the main thread's frames cost (frame_load.h) and, on Linux under Wine,
+   the clock of the processor it runs on, read from the system's own files twice a second: a processor
+   that isn't kept busy may be clocked down, and the same work then takes longer. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <tlhelp32.h>
@@ -10,6 +14,7 @@
 #include <string.h>
 #include "port_log.h"
 #include "wait.h"
+#include "frame_load.h"
 
 extern "C" HostWait g_frame_wait;   // d3d_present.c
 
@@ -166,6 +171,60 @@ void Look(const Load & load) {
 	port_log("\n");
 }
 
+// A line of a processor's cpufreq folder; false where there is none (Windows)
+bool ReadClockFile(unsigned core, const char * file, char * out, size_t size) {
+	static int s_wine = -1;
+	if (s_wine < 0) s_wine = GetProcAddress(GetModuleHandleA("ntdll"), "wine_get_version") != NULL;
+	if (!s_wine) return false;
+	char path[96];
+	snprintf(path, sizeof path, "Z:\\sys\\devices\\system\\cpu\\cpu%u\\cpufreq\\%s", core, file);
+	FILE * f = fopen(path, "rb");
+	if (!f) return false;
+	size_t n = fread(out, 1, size - 1, f);
+	fclose(f);
+	out[n] = 0;
+	out[strcspn(out, "\r\n")] = 0;
+	return n > 0;
+}
+
+// The clock, for as long as a window lasts
+struct Clock { double sum, least, most; int n; };
+void WatchClock(Clock * c) {
+	char text[32];
+	memset(c, 0, sizeof *c);
+	for (DWORD t = 0; t < kWindow; t += 500) {
+		Sleep(500);
+		double ghz = ReadClockFile(g_frame_load.core, "scaling_cur_freq", text, sizeof text) ? atof(text) / 1e6 : 0.0;
+		g_frame_load.clock = ghz;
+		if (ghz <= 0.0) continue;
+		if (!c->n || ghz < c->least) c->least = ghz;
+		if (ghz > c->most) c->most = ghz;
+		c->sum += ghz;
+		c->n++;
+	}
+}
+
+void ReportFrames(const Clock & c) {
+	static unsigned s_frames, s_late;
+	static double s_work;
+	unsigned frames = g_frame_load.frames - s_frames, late = g_frame_load.late - s_late;
+	double work = g_frame_load.work - s_work;
+	s_frames += frames;
+	s_late += late;
+	s_work += work;
+	if (frames) {
+		port_log("frames: %u, %.1f ms of work each, %.1f at most, %u late; waiting %s", frames, work / frames,
+		         g_frame_load.most, late, g_frame_wait.busy ? "busy" : "asleep");
+		if (c.n) {
+			char governor[32];
+			if (!ReadClockFile(g_frame_load.core, "scaling_governor", governor, sizeof governor)) strcpy(governor, "?");
+			port_log("; clock %.2f GHz (%.2f to %.2f, %s)", c.sum / c.n, c.least, c.most, governor);
+		}
+		port_log("\n");
+	}
+	g_frame_load.most = 0.0;
+}
+
 DWORD WINAPI Watch(void *) {
 	LARGE_INTEGER freq, was, now;
 	double minute = 0.0;
@@ -176,7 +235,9 @@ DWORD WINAPI Watch(void *) {
 	Measure();
 	for (int i = 0; i < s_loads; i++) s_load[i].minute = 0.0;
 	for (int n = 1;; n++) {
-		Sleep(kWindow);
+		Clock clock;
+		WatchClock(&clock);
+		ReportFrames(clock);
 		Measure();
 		QueryPerformanceCounter(&now);
 		double ms = (double)(now.QuadPart - was.QuadPart) * 1000.0 / (double)freq.QuadPart;

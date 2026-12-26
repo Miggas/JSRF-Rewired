@@ -11,6 +11,7 @@
 #include "d3d_native.h"
 #include "host.h"
 #include "wait.h"
+#include "frame_load.h"
 #include "../include/port_info.h"
 
 void window_Set(uint32_t fb_va, uint32_t pitch);
@@ -20,6 +21,25 @@ void render_quit_hold(void);
 void render_prebuild_hold(void);
 
 HostWait g_frame_wait;                 /* how its waits go, for the log (thread_load.cpp) */
+FrameLoad g_frame_load;
+
+/* The frame's work ends (pace() starts to wait), its slot at `slot` */
+static LARGE_INTEGER s_work_from;
+static void count_work(LONGLONG now, LONGLONG slot, LONGLONG freq)
+{
+    const double ms = (double)(now - s_work_from.QuadPart) * 1000.0 / (double)freq;
+    if (!s_work_from.QuadPart || ms > 250.0)   /* the first, a load or the held game */
+        return;
+    g_frame_load.frames++;
+    g_frame_load.late += now > slot;
+    g_frame_load.work += ms;
+    if (ms > g_frame_load.most) g_frame_load.most = ms;
+    g_frame_load.core = GetCurrentProcessorNumber();
+}
+
+/* the Debug page's (pause_menu.cpp) */
+int host_frame_wait_busy(void) { return g_frame_wait.busy; }
+void host_frame_wait_toggle(void) { g_frame_wait.busy = !g_frame_wait.busy; }
 
 /* Held until the frame's slot */
 static void pace(void)
@@ -40,12 +60,15 @@ static void pace(void)
         return;
     period = freq.QuadPart / cap;
     QueryPerformanceCounter(&now);
+    count_work(now.QuadPart, next.QuadPart, freq.QuadPart);
     if (!next.QuadPart || now.QuadPart > next.QuadPart + 2 * period) {
         next.QuadPart = now.QuadPart + period;   /* the first frame, or far behind: start over */
+        s_work_from = now;
         return;
     }
     host_wait_until(&g_frame_wait, next.QuadPart);
     next.QuadPart += period;
+    QueryPerformanceCounter(&s_work_from);
 }
 
 void d3dn_present(uint32_t surf_va, uint32_t pitch, uint32_t draws)

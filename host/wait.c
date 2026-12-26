@@ -30,7 +30,7 @@ void host_wait_until(HostWait *w, long long when)
         left = (double)(when - now.QuadPart) * 1000.0 / (double)freq.QuadPart;
         if (left <= 0.0)
             break;
-        if (left <= w->early + 0.05) {
+        if (w->busy || left <= w->early + 0.05) {
             SwitchToThread();
         } else if (w->timer) {
             double sleep = left - w->early, over;

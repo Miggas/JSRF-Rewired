@@ -13,7 +13,7 @@
 
    With [debug] menu=1 in jsrf_port.ini (RECOMP_DEBUG_MENU=1) the list has Debug too, a page with
    the information box (info_view.cpp), the collision view, the rails and the trigger zones
-   (collision_view.c), and named logs (port_log.cpp): A turns the picked one on or off (the zones: to
+   (collision_view.c), named logs (port_log.cpp) and how a frame waits for its time (wait.c): A turns the picked one on or off (the zones: to
    the next choice), B or Back goes back to the list.
 
    The game says when it may open, each frame (port_pause_offer, under JSRF_PORT): CPlayerInput::
@@ -46,7 +46,7 @@
 
 enum { PAUSE_RESUME, PAUSE_PHOTO, PAUSE_SETTINGS, PAUSE_DEBUG, PAUSE_QUIT, PAUSE_COUNT };
 static const char *const kItems[PAUSE_COUNT] = { "Resume Game", "Photo Mode", "Settings", "Debug", "Quit" };
-enum { DEBUG_INFO, DEBUG_COLLISION, DEBUG_RAILS, DEBUG_ZONES, DEBUG_LOGS, DEBUG_COUNT };   // the Debug page's rows
+enum { DEBUG_INFO, DEBUG_COLLISION, DEBUG_RAILS, DEBUG_ZONES, DEBUG_LOGS, DEBUG_WAIT, DEBUG_COUNT };   // the Debug page's rows
 enum { PAGE_LIST, PAGE_SETTINGS, PAGE_MISSIONS, PAGE_CANS, PAGE_DEBUG };
 static const char kSkip[] = "Skip Cutscene";   // in Photo Mode's place in a scripted cutscene
 static const WORD kBack = XINPUT_GAMEPAD_BACK;
@@ -62,6 +62,8 @@ static volatile LONG s_eventFrames;   // and in which a scripted cutscene played
 static int s_inEvent;                 // the menu was opened in a scripted cutscene
 static volatile LONG s_sceneFrames;   // and in which a camera animation had a player's controls
 
+extern "C" int host_frame_wait_busy(void);           // d3d_present.c
+extern "C" void host_frame_wait_toggle(void);
 extern "C" void host_cutscene_skip_request(void);   // cutscene_skip.cpp
 static int s_off = -1;
 
@@ -294,10 +296,11 @@ void host_pause_poll(DWORD port, const XINPUT_GAMEPAD *g) {
 			else if (sel == DEBUG_RAILS) host_rails_view_toggle();
 			else if (sel == DEBUG_ZONES) host_zones_next();
 			else if (sel == DEBUG_INFO) host_info_toggle();
+			else if (sel == DEBUG_WAIT) host_frame_wait_toggle();
 			else host_named_logs_toggle();
-			port_log("debug menu: information %s, collision view %s, rails %s, zones %s, named logs %s\n",
+			port_log("debug menu: information %s, collision view %s, rails %s, zones %s, named logs %s, frame wait %s\n",
 			         port_info_shown() ? "on" : "off", port_collision_view() ? "on" : "off", port_rails_view() ? "on" : "off",
-			         host_zones_label(), host_named_logs() ? "on" : "off");
+			         host_zones_label(), host_named_logs() ? "on" : "off", host_frame_wait_busy() ? "busy" : "asleep");
 		}
 		return;
 	}
@@ -411,6 +414,7 @@ const char *xbox_ListMenuItem(int i) {
 			return row;
 		}
 		if (i == DEBUG_RAILS) return port_rails_view() ? "Rails: On" : "Rails: Off";
+		if (i == DEBUG_WAIT) return host_frame_wait_busy() ? "Frame Wait: Busy" : "Frame Wait: Asleep";
 		return host_named_logs() ? "Named Logs: On" : "Named Logs: Off";
 	}
 	if (i < 0 || i >= s_count) return "";

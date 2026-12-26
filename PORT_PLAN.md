@@ -2067,3 +2067,14 @@ a time, each checked against the old output:
   Site was put in `kWidened` for its lamps, not for buildings popping in: p261 is what fixed them.
 - (2026-12-26) p262, the Future Site out of the pop-in fix again: no buildings popped in there. Its lamps
   stay lit with the setting on or off (`port_stage_object_region` no longer asks for it).
+  p262 tested: the lamps stay lit with the setting on and off.
+  p261's run on the Steam Deck (Vulkan, 99th Street, 2x, the pop-in fix): 59.4-60.0 frames a second in
+  the stage, the main thread at 86-91% of a core, now without the 9-10 of yielding p251 had in its
+  91-92. 4.12 us a draw over the stage's minute, 2,600 draws a frame. 7.5 s for the list's shaders at the
+  start. Suspected: the processor, no longer kept at 100%, is clocked in between and the same work takes
+  longer. The log can't show it.
+- (2026-12-26) p263, to find out: every ten seconds a `frames:` line (the main thread's work a frame, how
+  many were late, how the wait is spent) with the clock of its processor and the governor, read from
+  Linux's cpufreq files through Wine; work and clock in the information box. The Debug page's Frame Wait
+  (Asleep / Busy) switches the frame's wait to yielding all of it, not kept: the same view with both
+  shows whether being busy raises the clock. The reading through Wine is not tried yet.
