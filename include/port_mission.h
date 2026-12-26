@@ -17,7 +17,8 @@ typedef struct {
 	float place[3], yaw;      /* yaw in degrees, 0 along +Z */
 } PortMissionPlan;
 
-/* the title runs (CActSequence, each step at WaitEndTitle): the mission select may open (LB + RB) */
+/* the title runs (CActSequence, each step at WaitEndTitle): the mission select (LB + RB) and the
+   pause menu (Back) may open */
 void __cdecl port_mission_title_offer(void);
 /* the pick armed for the next new game, taken once: its id (CC * 100 + MM) and cans (0 none, 1
    twenty, 2 as many as the character carries); 0 when nothing is armed */

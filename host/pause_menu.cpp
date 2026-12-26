@@ -20,7 +20,8 @@
    Exec0Default when it reads a player's controller (the player has control) or a camera animation
    has taken a player's controls (a cutscene in the stage), and CEventPlayer::Exec0Event while a
    scripted cutscene plays. Not in the game's own menus, its pause screen, the clear screen or a
-   load; and only in a story or versus mission (the title's demo runs one too).
+   load; and only in a story or versus mission (the title's demo runs one too). At the title it
+   opens too (host_title_running), without Photo Mode; the quit window blocks Quit to Title there.
 
    Drawn by the renderer as the recomp's list menu (render/overlay.h: a title bar, a row each, the
    pick pulsing red); the game is held at the flip while it is open, as for the quit window
@@ -79,7 +80,8 @@ void host_settings_tab(int d);
 void host_settings_move(int d);
 void host_settings_change(int d);
 void host_settings_help(void);
-int  host_mission_menu_ok(void);      // mission_select.cpp
+int  host_title_running(void);        // mission_select.cpp
+int  host_mission_menu_ok(void);
 int  host_mission_count(void);
 const char *host_mission_label(int row);
 int  host_mission_pickable(int row);
@@ -311,7 +313,14 @@ void host_pause_poll(DWORD port, const XINPUT_GAMEPAD *g) {
 #undef PRESSED_AB
 }
 
-// the game's read of a port: Back opens the menu while a stage runs
+// an item in the list as it opens: at the title no Photo Mode, in a cutscene no Settings
+static int Listed(int id, int title) {
+	if (id == PAUSE_PHOTO) return !title;
+	if (id == PAUSE_SETTINGS) return title || !(s_inEvent || s_sceneFrames > 0);
+	return id != PAUSE_DEBUG || DebugMenu();
+}
+
+// the game's read of a port: Back opens the menu while a stage or the title runs
 void host_pause_filter(DWORD port, PXINPUT_STATE state) {
 	if (port >= 4 || Off()) return;
 	XINPUT_GAMEPAD *g = &state->Gamepad;
@@ -341,17 +350,18 @@ void host_pause_filter(DWORD port, PXINPUT_STATE state) {
 		host_mission_panel(row);
 		port_log("mission select: open (up / down a mission, left / right a chapter, A chooses, B closes)\n");
 	}
-	if (!s_open && (b & kBack) && !(pb & kBack) && s_offerFrames > 0 && host_stage_running()) {
+	int title = host_title_running();
+	if (!s_open && (b & kBack) && !(pb & kBack) && (title || (s_offerFrames > 0 && host_stage_running()))) {
 		for (int p = 0; p < 4; p++) s_block[p] = 1;   // what is down now stays from the menu and the game
 		InterlockedExchange(&s_sel, PAUSE_RESUME);
 		InterlockedExchange(&s_page, PAGE_LIST);
-		s_inEvent = s_eventFrames > 0;
+		s_inEvent = !title && s_eventFrames > 0;
 		int n = 0;
 		for (int i = 0; i < PAUSE_COUNT; i++)
-			if ((i != PAUSE_SETTINGS || !(s_inEvent || s_sceneFrames > 0)) && (i != PAUSE_DEBUG || DebugMenu())) s_items[n++] = i;
+			if (Listed(i, title)) s_items[n++] = i;
 		InterlockedExchange(&s_count, n);
 		InterlockedExchange(&s_open, 1);
-		port_log("pause menu: open (up / down, A chooses, B or Back resumes)\n");
+		port_log("pause menu: open%s (up / down, A chooses, B or Back resumes)\n", title ? " at the title" : "");
 	}
 	if (s_open) memset(g, 0, sizeof *g);
 }

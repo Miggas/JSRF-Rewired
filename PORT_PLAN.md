@@ -2050,3 +2050,6 @@ a time, each checked against the old output:
   (11) too, as on the other three: only the list of stages changed (`kWidened`, `draw_distance.cpp`).
   To look for: pieces that don't belong in the view (the recomp left one map, EE7A, out of the fix;
   which stage that is wasn't written down), and Chuo Street's buildings behind glass (p212).
+- (2026-12-26) p259, the pause menu at the title: Back opens it there too, with Resume Game, Settings,
+  Debug (when on) and Quit; no Photo Mode. The game is held as in a stage. The quit window has Quit to
+  Title blocked there already (it asks for a running stage).

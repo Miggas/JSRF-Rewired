@@ -99,7 +99,7 @@ int g_n = -1;
 
 const char *const kCans[3] = { "No cans", "20 cans", "Max cans" };
 
-volatile LONG g_titleFrames;   // flips left in which the title said the menu may open
+volatile LONG g_titleFrames;   // flips left in which the title said it runs
 volatile LONG g_armed;
 unsigned g_armedId;
 int g_armedCans;
@@ -304,10 +304,13 @@ extern "C" {
 
 // ---- the menu (pause_menu.cpp's pages 2 and 3) -------------------------------------------------
 
-// LB + RB at the title: the menu may open (missions on the disc)
+// the title runs (the pause menu's too)
+int host_title_running(void) { return g_titleFrames > 0; }
+
+// LB + RB there: the menu may open (missions on the disc)
 int host_mission_menu_ok(void) {
 	if (g_n < 0) Build();
-	return g_titleFrames > 0 && g_n > 0;
+	return host_title_running() && g_n > 0;
 }
 
 int host_mission_count(void) { return g_n > 0 ? g_n : 0; }
