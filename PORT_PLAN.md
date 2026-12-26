@@ -2078,3 +2078,12 @@ a time, each checked against the old output:
   Linux's cpufreq files through Wine; work and clock in the information box. The Debug page's Frame Wait
   (Asleep / Busy) switches the frame's wait to yielding all of it, not kept: the same view with both
   shows whether being busy raises the clock. The reading through Wine is not tried yet.
+  p263's run on the Deck, the same spot of 99th Street, 10 s a line: asleep 15.4-15.7 ms of work a
+  frame, 173 to 322 of about 610 late, the clock 2.7-3.1 GHz on average and moving between 1.4 and
+  3.5; busy 13.7-14.0 ms, 0 to 2 late, 3.3-3.5 GHz. The clock is the cause, then, and p252's sleeping
+  is what let it fall.
+- (2026-12-26) p264, the frame's wait chosen by its load (`choose_wait`, `d3d_present.c`): yielded, to
+  keep the processor busy and its clock up, once the work passes 13 ms a frame (smoothed over half a
+  second), slept again below 9.5. Tried on a model of p263's figures: one change at most in two minutes
+  at any load. The Debug page's Frame Wait is Auto, Asleep or Busy. Still only 3 ms to spare in 99th
+  Street at the full clock: next, the draws recorded on a thread of their own.

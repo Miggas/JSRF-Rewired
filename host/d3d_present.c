@@ -25,6 +25,7 @@ FrameLoad g_frame_load;
 
 /* The frame's work ends (pace() starts to wait), its slot at `slot` */
 static LARGE_INTEGER s_work_from;
+static void choose_wait(double ms);
 static void count_work(LONGLONG now, LONGLONG slot, LONGLONG freq)
 {
     const double ms = (double)(now - s_work_from.QuadPart) * 1000.0 / (double)freq;
@@ -35,11 +36,37 @@ static void count_work(LONGLONG now, LONGLONG slot, LONGLONG freq)
     g_frame_load.work += ms;
     if (ms > g_frame_load.most) g_frame_load.most = ms;
     g_frame_load.core = GetCurrentProcessorNumber();
+    choose_wait(ms);
+}
+
+/* How the wait is spent. A processor that is idle part of each frame may be clocked down: on the Steam
+   Deck, work that takes 13.8 ms at the full clock took 15.5 with the wait slept away, and a third of the
+   frames were late. So while the frames are heavy the wait is yielded, which keeps the processor busy
+   and its clock up; light ones sleep, for the battery. The two limits are apart because the work
+   itself gets shorter once the clock is up: with one limit it would go back and forth. */
+#define HEAVY 13.0                          /* ms a frame, smoothed over about half a second */
+#define LIGHT 9.5
+enum { WAIT_AUTO, WAIT_ASLEEP, WAIT_BUSY, WAIT_KINDS };
+static int s_wait_kind;                     /* the Debug page's Frame Wait, not kept */
+static void choose_wait(double ms)
+{
+    static double load;
+    load += ((ms < 20.0 ? ms : 20.0) - load) * (1.0 / 30.0);   /* (one long frame doesn't decide it) */
+    if (s_wait_kind != WAIT_AUTO)
+        g_frame_wait.busy = s_wait_kind == WAIT_BUSY;
+    else if (load > HEAVY)
+        g_frame_wait.busy = 1;
+    else if (load < LIGHT)
+        g_frame_wait.busy = 0;
 }
 
 /* the Debug page's (pause_menu.cpp) */
-int host_frame_wait_busy(void) { return g_frame_wait.busy; }
-void host_frame_wait_toggle(void) { g_frame_wait.busy = !g_frame_wait.busy; }
+void host_frame_wait_next(void) { s_wait_kind = (s_wait_kind + 1) % WAIT_KINDS; }
+const char *host_frame_wait_label(void)
+{
+    static const char *const kinds[WAIT_KINDS] = { "Auto", "Asleep", "Busy" };
+    return kinds[s_wait_kind];
+}
 
 /* Held until the frame's slot */
 static void pace(void)
