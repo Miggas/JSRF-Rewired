@@ -2062,3 +2062,4 @@ a time, each checked against the old output:
   lit screenshot is in 23, the dark one's at its border with 4. So the light is an object placed in the
   middle, hidden by `CStageRegions::IsRegionMarked` elsewhere; with the pop-in fix on, objects in those
   four are drawn from everywhere (`port_stage_object_region`). The log says when one is.
+  p261's run: the lamps stay lit.
