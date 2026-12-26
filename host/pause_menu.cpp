@@ -12,8 +12,9 @@
    held; Y (the keyboard's C) shows or hides the help; B or Back goes back to the list.
 
    With [debug] menu=1 in jsrf_port.ini (RECOMP_DEBUG_MENU=1) the list has Debug too, a page with
-   the collision view and the rails (collision_view.c), and named logs (port_log.cpp): A turns the
-   picked one on or off, B or Back goes back to the list.
+   the information box (info_view.cpp), the collision view, the rails and the trigger zones
+   (collision_view.c), and named logs (port_log.cpp): A turns the picked one on or off (the zones: to
+   the next choice), B or Back goes back to the list.
 
    The game says when it may open, each frame (port_pause_offer, under JSRF_PORT): CPlayerInput::
    Exec0Default when it reads a player's controller (the player has control) or a camera animation
@@ -35,14 +36,16 @@
    [game] pause_menu=0 in jsrf_port.ini (RECOMP_PAUSE_MENU=0) turns it off: Back goes to the game. */
 #define WIN32_LEAN_AND_MEAN
 #include "pad.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "port_collision.h"
+#include "port_info.h"
 #include "port_log.h"
 
 enum { PAUSE_RESUME, PAUSE_PHOTO, PAUSE_SETTINGS, PAUSE_DEBUG, PAUSE_QUIT, PAUSE_COUNT };
 static const char *const kItems[PAUSE_COUNT] = { "Resume Game", "Photo Mode", "Settings", "Debug", "Quit" };
-enum { DEBUG_COLLISION, DEBUG_RAILS, DEBUG_LOGS, DEBUG_COUNT };   // the Debug page's rows
+enum { DEBUG_INFO, DEBUG_COLLISION, DEBUG_RAILS, DEBUG_ZONES, DEBUG_LOGS, DEBUG_COUNT };   // the Debug page's rows
 enum { PAGE_LIST, PAGE_SETTINGS, PAGE_MISSIONS, PAGE_CANS, PAGE_DEBUG };
 static const char kSkip[] = "Skip Cutscene";   // in Photo Mode's place in a scripted cutscene
 static const WORD kBack = XINPUT_GAMEPAD_BACK;
@@ -287,9 +290,12 @@ void host_pause_poll(DWORD port, const XINPUT_GAMEPAD *g) {
 		} else if (PRESSED_AB(1)) {
 			if (sel == DEBUG_COLLISION) host_collision_view_toggle();
 			else if (sel == DEBUG_RAILS) host_rails_view_toggle();
+			else if (sel == DEBUG_ZONES) host_zones_next();
+			else if (sel == DEBUG_INFO) host_info_toggle();
 			else host_named_logs_toggle();
-			port_log("debug menu: collision view %s, rails %s, named logs %s\n", port_collision_view() ? "on" : "off",
-			         port_rails_view() ? "on" : "off", host_named_logs() ? "on" : "off");
+			port_log("debug menu: information %s, collision view %s, rails %s, zones %s, named logs %s\n",
+			         port_info_shown() ? "on" : "off", port_collision_view() ? "on" : "off", port_rails_view() ? "on" : "off",
+			         host_zones_label(), host_named_logs() ? "on" : "off");
 		}
 		return;
 	}
@@ -388,6 +394,12 @@ const char *xbox_ListMenuItem(int i) {
 	if (s_page == PAGE_CANS) return host_mission_cans(i);
 	if (s_page == PAGE_DEBUG) {
 		if (i == DEBUG_COLLISION) return port_collision_view() ? "Collision View: On" : "Collision View: Off";
+		if (i == DEBUG_INFO) return port_info_shown() ? "Information: On" : "Information: Off";
+		if (i == DEBUG_ZONES) {
+			static char row[32];
+			_snprintf(row, sizeof row - 1, "Zones: %s", host_zones_label());
+			return row;
+		}
 		if (i == DEBUG_RAILS) return port_rails_view() ? "Rails: On" : "Rails: Off";
 		return host_named_logs() ? "Named Logs: On" : "Named Logs: Off";
 	}

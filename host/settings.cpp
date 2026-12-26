@@ -105,8 +105,10 @@ static const char g_default[] =
 	"stage=1\r\n"
 	"\r\n"
 	"[debug]\r\n"
-	"; 1: the pause menu has a Debug page, with the collision view and the rails\r\n"
+	"; 1: the pause menu has a Debug page, with views of the collision, rails and zones\r\n"
 	"menu=0\r\n"
+	"; 1: the information box, top left: frame rate, stage, mission, place, state and surface\r\n"
+	"info=0\r\n"
 	"; 1: each run's log is kept, named by the renderer and when it started (0: jsrf_port.log, replaced\r\n"
 	"; by each run)\r\n"
 	"named_logs=0\r\n";
@@ -141,6 +143,13 @@ extern "C" void host_named_logs_toggle(void) {
 	g_namedLogs = !g_namedLogs;
 	if (g_ini[0]) WritePrivateProfileStringW(L"debug", L"named_logs", g_namedLogs ? L"1" : L"0", g_ini);
 	if (g_namedLogs) port_log_named();   // this run's as well; turned off, from the next one
+}
+// [debug] info (info_view.cpp): likewise
+static int g_info;
+extern "C" int host_info(void) { return g_info; }
+extern "C" void host_info_toggle(void) {
+	g_info = !g_info;
+	if (g_ini[0]) WritePrivateProfileStringW(L"debug", L"info", g_info ? L"1" : L"0", g_ini);
 }
 
 static int g_skipIntro;
@@ -269,6 +278,9 @@ void host_settings_init(void) {
 	AddMissing(ini, L"debug", L"menu", L"0");
 	Get(ini, L"debug", L"menu", L"0", v, sizeof v);
 	if (v[0] == '1') Set("RECOMP_DEBUG_MENU", "1");
+	AddMissing(ini, L"debug", L"info", L"0");
+	Get(ini, L"debug", L"info", L"0", v, sizeof v);
+	g_info = v[0] == '1';
 	AddMissing(ini, L"debug", L"named_logs", L"0");
 	Get(ini, L"debug", L"named_logs", L"0", v, sizeof v);
 	g_namedLogs = v[0] == '1';

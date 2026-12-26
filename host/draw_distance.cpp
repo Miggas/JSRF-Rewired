@@ -70,6 +70,8 @@ extern "C" void __cdecl port_stage_fix_set(int on) {
 	StageHops();
 }
 
+extern "C" int host_stage_index(void) { return g_stageIndex; }
+
 extern "C" int __cdecl port_stage_hops(void) {
 	return g_stageHops;
 }

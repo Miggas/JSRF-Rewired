@@ -13,6 +13,8 @@ in Exec0Default (g_modeExec0Functions) and in Exec1Default (cameraModeFunctions)
 #include "PlayerCameraModes.hpp"
 #ifdef JSRF_PORT
 #include "port_screen.h"   // port: a screen wider than 640 (host/screen.cpp)
+#include "../Stage/PortZones.hpp"
+void PortInfoUpdate(CPlayer * player);   // Player/PortInfo.cpp
 #include "port_play.h"     // port: the new boost effect (host/boost.cpp)
 #endif
 #include "../CMusashi.hpp"
@@ -227,6 +229,14 @@ void PlayerCamera::DrawListDefault(unsigned phase) {
 		viewport = &this->m_Viewport;
 		g_pMGameGLInterface->setViewport(viewport);
 		g_pMGameGLInterface->SetProjection(this->cameraFov, 1.0f, 5000.0f);
+#ifdef JSRF_PORT
+		// port: the debug menu's trigger zones over the finished scene, and what its information box says
+		PushIdentityMatrix();
+		LookAt(this->cameraPosition, this->cameraTarget, this->cameraRoll);
+		PortDrawZones();
+		PopMatrix();
+		PortInfoUpdate(player);
+#endif
 		if (player->boostTimer > 0 && (getMissionFlags5Inverted() & 0x80) != 0 && player->movementStateInSomeRange()) {
 			if (this->boostFrame == 1) {
 				PushIdentityMatrix();

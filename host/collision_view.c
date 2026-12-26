@@ -1,7 +1,8 @@
-/* host/collision_view.c -- the debug menu's collision view and rails: whether each is on (the pause
-   menu's Debug page, pause_menu.cpp), the kinds of surface the game's collision has, a tile picture
-   for each with its name on its colour, and the rails' colours by material. The drawing is the game's side
-   (jet2/src/JSRF/Stage/PortCollisionView.cpp).
+/* host/collision_view.c -- the debug menu's collision view, rails and trigger zones: which are shown
+   (the pause menu's Debug page, pause_menu.cpp), the kinds of surface the game's collision has and of
+   zone its missions make, a tile picture for each with its name on its colour, and the rails' colours
+   by material. The drawing is the game's side (jet2/src/JSRF/Stage/PortCollisionView.cpp,
+   PortZones.cpp).
 
    The names and colours are the mod tool's (its jstage.c), so the two can be compared; but type 2,
    unknown there, is a floor: every test the game makes takes 1 and 2 alike. A surface
@@ -18,7 +19,7 @@ static const struct {
     unsigned flags;
     const char *name;
     unsigned char r, g, b;
-} kKinds[PORT_COLLISION_KINDS] = {
+} kKinds[PORT_TILES] = {
     { 0, "Pass through", 90, 45, 109 },
     { 1, "Floor", 65, 138, 214 },
     { 2, "Floor (2)", 126, 147, 147 },
@@ -31,6 +32,17 @@ static const struct {
     { 512, "Untouchable", 225, 40, 40 },
     { 8192, "Ramp", 205, 40, 225 },
     { 0xFFFFFFFF, "Other", 200, 200, 200 },
+    /* the zones, in their order (port_collision.h): no flags */
+    { 0, "Portal", 60, 220, 220 },
+    { 0, "Teleporter", 60, 130, 255 },
+    { 0, "Death warp", 235, 40, 40 },
+    { 0, "Exit name", 90, 230, 110 },
+    { 0, "Trigger line", 255, 200, 30 },
+    { 0, "Trigger area", 255, 140, 30 },
+    { 0, "Challenge", 190, 90, 255 },
+    { 0, "Challenge fail", 255, 80, 150 },
+    { 0, "Talk", 245, 245, 245 },
+    { 0, "Camera", 150, 170, 190 },
 };
 
 /* a rail's material, the top half of its flags: the game reads it for the grinding sound alone
@@ -41,12 +53,38 @@ static const unsigned kMaterials[] = {
     0xFFFF8CC8,     /* cable */
 };
 
-static volatile int s_on, s_rails;
+/* what the Zones row goes through */
+static const struct {
+    const char *name;
+    unsigned zones;
+} kShown[] = {
+    { "Off", 0 },
+    { "Warps", 1u << PORT_ZONE_PORTAL | 1u << PORT_ZONE_TELEPORTER | 1u << PORT_ZONE_WARP | 1u << PORT_ZONE_NAME },
+    { "Triggers", 1u << PORT_ZONE_LINE | 1u << PORT_ZONE_AREA | 1u << PORT_ZONE_CHALLENGE | 1u << PORT_ZONE_FAIL
+                      | 1u << PORT_ZONE_TALK },
+    { "Cameras", 1u << PORT_ZONE_CAMERA },
+    { "All", (1u << PORT_ZONES) - 1 },
+};
+
+static volatile int s_on, s_rails, s_zones;
 
 int __cdecl port_collision_view(void) { return s_on; }
 void __cdecl host_collision_view_toggle(void) { s_on = !s_on; }
 int __cdecl port_rails_view(void) { return s_rails; }
 void __cdecl host_rails_view_toggle(void) { s_rails = !s_rails; }
+
+unsigned __cdecl port_zones_shown(void) { return kShown[s_zones].zones; }
+void __cdecl host_zones_next(void) { s_zones = (s_zones + 1) % (int)(sizeof kShown / sizeof kShown[0]); }
+const char *__cdecl host_zones_label(void) { return kShown[s_zones].name; }
+const char *__cdecl port_collision_name(int kind) { return kKinds[kind].name; }
+const char *__cdecl port_zone_name(int zone) { return kKinds[PORT_COLLISION_KINDS + zone].name; }
+
+static unsigned colour(int tile)
+{
+    return 0xFF000000u | (unsigned)kKinds[tile].r << 16 | (unsigned)kKinds[tile].g << 8 | kKinds[tile].b;
+}
+
+unsigned __cdecl port_zone_colour(int zone) { return colour(PORT_COLLISION_KINDS + zone); }
 
 unsigned __cdecl port_rail_colour(unsigned flags)
 {
@@ -118,9 +156,9 @@ void __cdecl port_collision_tile(int kind, unsigned *argb, int size)
 {
     unsigned c;
     int x, y, line = size / 64, light;
-    if (kind < 0 || kind >= PORT_COLLISION_KINDS)
+    if (kind < 0 || kind >= PORT_TILES)
         return;
-    c = 0xFF000000u | (unsigned)kKinds[kind].r << 16 | (unsigned)kKinds[kind].g << 8 | kKinds[kind].b;
+    c = colour(kind);
     light = kKinds[kind].r * 3 + kKinds[kind].g * 6 + kKinds[kind].b > 1300;
     for (y = 0; y < size; y++)
         for (x = 0; x < size; x++) {

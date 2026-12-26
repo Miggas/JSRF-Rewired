@@ -161,6 +161,8 @@ static int draw_now(NativeDraw *d)
     return why == D3DN_DRAWN || why == D3DN_EMPTY;
 }
 
+unsigned long d3dn_draw_count(void) { return g_draws; }   /* info_view.cpp */
+
 void host_write_watch_frame(void);   /* host/write_watch.c */
 int xbox_gw_enabled(void);
 void xbox_gw_stats(uint64_t *f, uint64_t *p, uint64_t *m);

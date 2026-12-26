@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include "d3d_native.h"
 #include "host.h"
+#include "../include/port_info.h"
 
 void window_Set(uint32_t fb_va, uint32_t pitch);
 void window_Present(uint32_t fb_va, uint32_t pitch);
@@ -72,6 +73,7 @@ void d3dn_present(uint32_t surf_va, uint32_t pitch, uint32_t draws)
         render_prebuild_hold();             /* the shaders of the known setups, made first */
         host_skip_frame();                  /* the cutscene skip's note */
         host_quit_frame();                  /* the quit window: what it offers this frame */
+        host_info_frame();                  /* the information box (info_view.cpp) */
         host_pause_frame();                 /* the pause menu: whether it may open (pause_menu.cpp) */
         render_quit_hold();                 /* and the hold while it is open (quit_window.cpp) */
     }

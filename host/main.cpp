@@ -8,7 +8,8 @@
 #include "port_log.h"
 #include "host.h"
 
-#define PORT_VERSION "p248"   // each build sent is kept with its PDB under this name
+#define PORT_VERSION "p249"   // each build sent is kept with its PDB under this name
+extern "C" const char *host_version(void) { return PORT_VERSION; }
 
 extern CActMan * g_lpActMan;
 extern "C" void host_watch(void *a, void *b, void *c, void *d);

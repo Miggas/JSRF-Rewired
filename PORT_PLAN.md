@@ -1967,3 +1967,17 @@ a time, each checked against the old output:
 - (2026-12-25) p248: the try writes one page in each 64 KB with both kinds of store, and again without
   tracking if that fails, each failure logged with its place. When the game's files are missing the
   log lists the folder as the program sees it.
+- (2026-12-26) p249, the Debug page's Information and Zones. The drawing the views share moved out of
+  PortCollisionView.cpp into `PortDebugDraw.cpp/.hpp`.
+  - Information (`[debug] info`, kept in the ini): `host/info_view.cpp` writes the legend box (photo
+    mode's, which comes first): build and renderer, frame rate and longest frame of each half second,
+    draws, shaders made since the stage was, stage and mission; and from `PortInfoUpdate` (JSRF/
+    Player/PortInfo.cpp) the first player's place, speed (the move of the frame), heading, state,
+    surface or rail, the zones it is in and the gates it crossed (kept 3 s). Not in photos.
+  - Zones (off at each start; Warps, Triggers, Cameras, All): `PortZones.cpp` reads the managers' lists
+    as they are, so a zone shows only while the mission has it. Gates of four corners: portals,
+    teleporters, death warps, trigger lines (`CMD_CREATEPLANEREGION`, listened for by missions).
+    Volumes of six planes, their faces cut from the planes: exit names, trigger areas, the step of a
+    challenge the first player is on, talk, camera areas. Drawn see-through with their edges at the
+    start of PlayerCamera's phase 0x14: the scene done, the 2D not begun, the depth still there.
+  - Not drawn: touch triggers (spheres), races' sections, pickups. Not yet seen in the game.
