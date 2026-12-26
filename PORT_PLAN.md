@@ -2087,3 +2087,4 @@ a time, each checked against the old output:
   second), slept again below 9.5. Tried on a model of p263's figures: one change at most in two minutes
   at any load. The Debug page's Frame Wait is Auto, Asleep or Busy. Still only 3 ms to spare in 99th
   Street at the full clock: next, the draws recorded on a thread of their own.
+  On the Deck a heavy area still drops frames for a few seconds, until the clock is up.
