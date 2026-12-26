@@ -2038,3 +2038,7 @@ a time, each checked against the old output:
   `memmove`: 298 of the 300 kept what was in the scratch pad as their "up" (only their places are
   written later), and the player's roll comes from it. Now a loop. The only such copy found in `jet2/src`.
   Not the Pentium III's estimates (p108): the roll is made from that "up", not from a rounded value.
+- (2026-12-26) p256, mission select: 0816 (Chuo Street, the Golden Rhinos) starts the other way round.
+  It is entered in place, so it starts at the spawn its clear puts the player at (14), which faces away
+  from the challenge. `kTurned` (`PortMissionSelect.cpp`) turns a mission's start spot half a turn;
+  only in a game started from the mission select, the story is as it was.

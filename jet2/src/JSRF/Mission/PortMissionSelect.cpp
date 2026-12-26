@@ -100,6 +100,10 @@ unsigned MissionId(UINT chapter, UINT mission) {
 	return mission >= 100 ? mission : chapter * 100 + mission;
 }
 
+// missions whose spawn faces away from the challenge: started in place, the player stands where its
+// clear puts him, as the cleared animation wants him to face
+const unsigned kTurned[] = { 816 };
+
 void Setup(unsigned id) {
 	PortMissionPlan * p = &s_ms.plan;
 	s_ms.placeId = 0;
@@ -329,6 +333,15 @@ void PortMissionLoaded(MissionBin * bin, DWORD missionId) {
 		}
 		port_log("mission select: mssn%04u: the player starts at %.1f, %.1f, %.1f (spawn %d)\n", id, p->place[0],
 		         p->place[1], p->place[2], spawn);
+	}
+	for (UINT i = 0; i < sizeof kTurned / sizeof *kTurned; i++) {
+		if (kTurned[i] != id || (UINT)spawn >= bin->coordinates.count) continue;
+		Coordinates * r = (Coordinates *)bin->coordinates.offset.p + spawn;
+		int was = r->startAngles[1] & 0xFFFF;
+		r->startAngles[1] = (was + 0x8000) & 0xFFFF;
+		port_log("mission select: mssn%04u: spawn %d (kind %d) turned about, from %04X to %04X\n", id, spawn, (int)r->type,
+		         was, r->startAngles[1]);
+		if (r->type == COORDTYPE_STARTDEST) r->type = COORDTYPE_START;   // no skating off to a place now behind
 	}
 	if (changed) port_log("mission select: mssn%04u: %d ending command(s) now the cleared animation\n", id, changed);
 }
