@@ -1986,3 +1986,19 @@ a time, each checked against the old output:
   a frame's update, before the mission makes its regions, so a new one's hits (`AddPlaneRegion`,
   `AddBoxRegion` leave them unset) were the memory's own until the next frame, and the information
   box reads them in between. A challenge's last step (kind 9, its end) is no longer taken for one.
+  p250's runs on the Steam Deck (99th Street, scale 2, SMAA ultra, two of each), the main thread over
+  the 10 s windows that reported it: Vulkan 97-98% of a core with objects at 2x and the pop-in fix
+  (58.9-60.1 frames a second), 88-89% at 1x without; OpenGL 91% and under 85%, with its own thread up
+  to 89%, over half of it waiting. No crash in play. Two of the eight logged a fault after quitting, at
+  the same place in a library outside the exe: cause not known.
+  - The core at 100%: ADX's safe thread, in one run of the eight, 98% of a core for two windows, all
+    200 looks in `adxm_safe_proc`'s loop.
+  - The main thread: 10-20% of the looks in `memcmp`, 5-11% in `memcpy`: Zig's own, a byte at a time.
+  - 15-20% at Vulkan's calls through Wine (the driver's work included).
+- (2026-12-26) p251, those two.
+  - `host/memory.c`: memcpy (as memmove, as VC7's was), memmove, memset and memcmp, 16 bytes at a
+    time, for the whole program. Checked by `tools/memory_test/run.sh` against byte loops (every size
+    to 300 with overlaps, and up to the last readable byte): 55,093 checks, none wrong; 256 bytes
+    compared in 10 ns, 200 before.
+  - The safe thread is never run: it only counts, nothing reads the count, and one CPU's threads were
+    all it held back. Why it was sometimes left running wasn't found; nothing resumes it now.
