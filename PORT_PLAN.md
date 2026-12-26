@@ -2023,3 +2023,8 @@ a time, each checked against the old output:
     both backends; Vulkan's layout is first compared with the last draw's. Its two descriptor sets are
     bound in one call when both change.
   - Checked: the drawing checks, the window's and the 600 pictures on both backends, no validation errors.
+  - p252's run (RX 6900 XT, an hour, 13 missions cleared): 60 frames a second, the main thread at 5-28% of a core,
+    `frame waits` 0.6-1 ms ahead and mostly under 1 ms late. No fault. 42 hitches in drawing; draws
+    waited 70 times for a pipeline not in the list yet, 8.6 s in all. 331 new setups in that run.
+- (2026-12-26) p253, 538 setups in the list (144 before): 394 from that run's setups.bin. 292 different
+  shader pairs; no new code. The first start with an empty shader cache has more to make.
