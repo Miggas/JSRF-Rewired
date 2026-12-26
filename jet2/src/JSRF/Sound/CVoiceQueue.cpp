@@ -29,6 +29,14 @@ void CVoiceQueue::Exec0Default() {
 	if (camera != NULL && this->played == 0) {
 		for (UINT i = 0; i < this->count; i++) {
 			BankSound * pair = &g_voiceLineSounds[this->lines[i].line];
+#ifdef JSRF_PORT
+			// port: not the electric signs' buzz (Chuo Street). It is a loop started once, and the
+			// distance to a sound is only tested when it starts or moves: started in reach, it is
+			// heard all over the stage.
+			if (pair->id == 0x34 && pair->index == 0x23) {
+				continue;
+			}
+#endif
 			playSound(pair->id, pair->index, &this->lines[i].position);
 		}
 		this->played = 1;

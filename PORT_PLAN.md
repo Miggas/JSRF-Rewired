@@ -2028,3 +2028,7 @@ a time, each checked against the old output:
     waited 70 times for a pipeline not in the list yet, 8.6 s in all. 331 new setups in that run.
 - (2026-12-26) p253, 538 setups in the list (144 before): 394 from that run's setups.bin. 292 different
   shader pairs; no new code. The first start with an empty shader cache has more to make.
+- (2026-12-26) p254, no buzz all over Chuo Street: the electric signs' loop (bank 0x34, sound 0x23) is
+  not started (`CVoiceQueue::Exec0Default`), as in the recomp since v203e; the port never had that.
+  The game tests a sound's distance (ten times its range) only when it starts or moves, and
+  DirectSound's fade stops at its quietest level, so one started in reach of the spawn never ends.
