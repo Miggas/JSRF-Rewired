@@ -6,6 +6,7 @@ which writes the lines). */
 #include "../Mission/CMission.hpp"
 #include "../Stage/PortZones.hpp"
 #include "port_info.h"
+#include "port_mission.h"
 
 void PortInfoUpdate(CPlayer * player) {
 	if (!port_info_shown() || player == NULL || player->controllerIndex != 0) {
@@ -13,7 +14,7 @@ void PortInfoUpdate(CPlayer * player) {
 	}
 	PortInfo info;
 	CMission * mission = (CMission *)g_lpActMan->GetAction(eACTID_MISSION);
-	info.mission = mission != NULL ? (mission->missionId >> 16) * 100 + (mission->missionId & 0xFFFF) : 0;
+	info.mission = mission != NULL ? port_mission_id(mission->missionId >> 16, mission->missionId) : 0;
 	info.x = player->position.x;
 	info.y = player->position.y;
 	info.z = player->position.z;

@@ -94,12 +94,6 @@ struct {
 	int frozen, retry, saved;
 } s_ms;
 
-unsigned MissionId(UINT chapter, UINT mission) {
-	chapter &= 0xFFFF;
-	mission &= 0xFFFF;
-	return mission >= 100 ? mission : chapter * 100 + mission;
-}
-
 // missions whose spawn faces away from the challenge: started in place, the player stands where its
 // clear puts him, as the cleared animation wants him to face
 const unsigned kTurned[] = { 816 };
@@ -141,7 +135,7 @@ void ClearedCheck(CMission * m) {
 
 void ExitCheck(CMission * m) {
 	UINT st = m->nextSwitcherFunction;
-	unsigned id = MissionId(m->chapter, m->idDigits34);
+	unsigned id = port_mission_id(m->chapter, m->idDigits34);
 	if (s_ms.live && !s_ms.charSelect) {
 		// another mission running in its place without an exit seen (a cutscene loading the next one,
 		// 0513 -> 0514) ends it
@@ -272,7 +266,7 @@ void PortMissionNewGame() {
 
 // A mission's script, just loaded and its offsets made pointers (FileManager)
 void PortMissionLoaded(MissionBin * bin, DWORD missionId) {
-	unsigned id = MissionId(missionId >> 16, missionId & 0xFFFF);
+	unsigned id = port_mission_id(missionId >> 16, missionId & 0xFFFF);
 	if (!s_ms.live || id != s_ms.pick || bin == NULL) return;
 	s_ms.bin = bin;
 	Cmd * blocking = (Cmd *)bin->blockingCmds.offset.p;
@@ -351,7 +345,7 @@ void PortMissionLoaded(MissionBin * bin, DWORD missionId) {
 void PortMissionUpdate(CMission * m, int after) {
 	if (!s_ms.live && !s_ms.charSelect) return;
 	if (!after) {
-		if (MissionId(m->chapter, m->idDigits34) == s_ms.pick) {
+		if (port_mission_id(m->chapter, m->idDigits34) == s_ms.pick) {
 			Cans(m);
 			if (s_ms.live) Timer(m);
 		}

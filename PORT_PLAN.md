@@ -2042,3 +2042,6 @@ a time, each checked against the old output:
   It is entered in place, so it starts at the spawn its clear puts the player at (14), which faces away
   from the challenge. `kTurned` (`PortMissionSelect.cpp`) turns a mission's start spot half a turn;
   only in a game started from the mission select, the story is as it was.
+- (2026-12-26) p257, the information box's mission number: 1616 for 0816. The game's mission is at times
+  the whole number (the mission select starts them so), and the box added the chapter to it. One rule
+  now for the box and the mission select (`port_mission_id`, `port_mission.h`).

@@ -26,6 +26,13 @@ int  __cdecl port_mission_take(unsigned *id, int *cans);
 void __cdecl port_mission_disarm(void);
 /* the plan of mission id (0 when it has no parent in its chapter: as it is) */
 int  __cdecl port_mission_plan(unsigned id, PortMissionPlan *plan);
+/* a mission's number as its file's name has it, CCMM: the game keeps the chapter and the mission,
+   and the mission is at times the whole number already (816 in chapter 8) */
+static __inline unsigned port_mission_id(unsigned chapter, unsigned mission) {
+	chapter &= 0xFFFF;
+	mission &= 0xFFFF;
+	return mission >= 100 ? mission : chapter * 100 + mission;
+}
 /* mission file mssnCCMM.bin is on the disc */
 int  __cdecl port_mission_exists(unsigned id);
 /* the timer, top-left (frames at 60 a second; big: at the clear screen, bottom middle; shown 0:
