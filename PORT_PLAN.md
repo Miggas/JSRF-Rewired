@@ -2045,3 +2045,4 @@ a time, each checked against the old output:
 - (2026-12-26) p257, the information box's mission number: 1616 for 0816. The game's mission is at times
   the whole number (the mission select starts them so), and the box added the chapter to it. One rule
   now for the box and the mission select (`port_mission_id`, `port_mission.h`).
+  p254-p257 tested in 0816: the buzz, the arm, the start and the number are all right.
