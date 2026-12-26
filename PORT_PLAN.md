@@ -2002,3 +2002,13 @@ a time, each checked against the old output:
     compared in 10 ns, 200 before.
   - The safe thread is never run: it only counts, nothing reads the count, and one CPU's threads were
     all it held back. Why it was sometimes left running wasn't found; nothing resumes it now.
+  p251's runs on the Steam Deck (as p250's, one of each, over a minute in the stage; the minute's
+  line has the title and loading in it), in % of a core:
+  - Vulkan: main 71 at 2x with the pop-in fix, 62 at 1x without. OpenGL: main 67 and its thread 60
+    (36 of it work), main 57 and its thread 48. About 127 and 105 for the two threads of OpenGL,
+    against 71 and 62. All four hold 60.
+  - In the stage at 2x Vulkan's main thread is at 91-92 (97-98 in p250), and 9-10% of the looks are now
+    `pace`'s yields, where p250's had no time left over: about 82 of work. At 1x no window reached 85.
+  - Always there: `VBlankThread` 10, and `pace`'s last 2 ms, both waiting by yielding.
+  - OpenGL still has a 61-77 ms frame as the stage starts, Vulkan none. Vulkan waited 203 ms once, for
+    a setup not in the list yet (graffiti menu). No thread left spinning, no fault on quitting.
