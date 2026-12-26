@@ -23,7 +23,8 @@
    An object placed in a region is drawn only where the camera's region lists that one
    (CStageRegions::IsRegionMarked). At the Future Site the open middle of the stadium (regions 0-3,
    with no map piece of their own) is listed only by itself and two others, so what stands in it, the
-   lamps' light among them, went on and off all at once: its objects are drawn from everywhere there.
+   lamps' light among them, went on and off all at once: its objects are drawn from everywhere there,
+   whatever the pop-in fix's setting.
      RECOMP_DRAW_AREAS  game: the game's own regions everywhere     [draw distance] stage=0 */
 #include <stdlib.h>
 #include <string.h>
@@ -52,7 +53,6 @@ extern "C" void __cdecl port_obj_dist_set(float k) {
 static const int kWidened[] = {
 	1,    // Chuo Street
 	9,    // 99th Street
-	11,   // the Future Site of Rokkaku Expo Stadium
 	12,   // Highway Zero
 	13,   // the Skyscraper District and Pharaoh Park
 };
@@ -89,7 +89,7 @@ extern "C" int __cdecl port_stage_hops(void) {
 
 extern "C" int __cdecl port_stage_object_region(int region) {
 	static int s_said;
-	if (g_stageIndex != 11 || !g_stageHops || region < 0 || region > 3) return 0;
+	if (g_stageIndex != 11 || region < 0 || region > 3) return 0;   // (11: the Future Site)
 	if (!(s_said >> region & 1)) {
 		s_said |= 1 << region;
 		port_log("draw distance: stage 11, an object in region %d, drawn from everywhere\n", region);

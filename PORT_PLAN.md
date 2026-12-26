@@ -2065,3 +2065,5 @@ a time, each checked against the old output:
   p261's run: the lamps stay lit.
   p258 and p259 tested: Chuo Street's buildings no longer pop in; the menu works at the title. The Future
   Site was put in `kWidened` for its lamps, not for buildings popping in: p261 is what fixed them.
+- (2026-12-26) p262, the Future Site out of the pop-in fix again: no buildings popped in there. Its lamps
+  stay lit with the setting on or off (`port_stage_object_region` no longer asks for it).
