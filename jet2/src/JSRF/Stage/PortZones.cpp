@@ -109,7 +109,11 @@ void Volume(const Visit & visit, int zone, const D3DVECTOR * volume) {
 // The volumes of the step of a challenge the first player is on
 const ChallengeStep * Step(const ChallengeRegion * region) {
 	const ChallengeProgress * progress = region->progress[0];
-	return progress != NULL && !progress->done ? &region->data->steps[progress->step] : NULL;
+	if (progress == NULL || progress->done) {
+		return NULL;
+	}
+	const ChallengeStep * step = &region->data->steps[progress->step];
+	return step->kind < 9 ? step : NULL;   // 9 only ends the list
 }
 
 void EachZone(const Visit & visit) {

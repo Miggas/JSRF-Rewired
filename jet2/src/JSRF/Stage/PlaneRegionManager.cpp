@@ -14,6 +14,11 @@ PlaneRegion * CSysPlaneRegionManager::AddPlaneRegion(PlaneRegionSource * section
 	PlaneRegion * region = (PlaneRegion *)operator new(sizeof(PlaneRegion));
 	MakeTriangle((float *)&region->a, (float *)&section->p0, (float *)&section->p3, (float *)&section->p2);
 	MakeTriangle((float *)&region->b, (float *)&section->p0, (float *)&section->p2, (float *)&section->p1);
+#ifdef JSRF_PORT
+	// port: no hits until the next frame's test: the memory's own were read before it (PortZones.cpp)
+	region->hits = NULL;
+	region->hitCount = 0;
+#endif
 	region->next = NULL;
 	*this->regionsTail = region;
 	region->prevNext = this->regionsTail;

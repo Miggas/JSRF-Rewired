@@ -15,6 +15,10 @@ BoxArea * CSysBoxRegionManager::AddBoxRegion(AreaSource * source) {
 	region->volumes = (AreaVolume *)operator new(source->count * sizeof(AreaVolume));
 	memcpy(region->volumes, source->volumes, source->count * sizeof(AreaVolume));
 	region->count = source->count;
+#ifdef JSRF_PORT
+	region->hits = NULL;   // port: as CSysPlaneRegionManager::AddPlaneRegion
+	region->hitCount = 0;
+#endif
 	region->next = NULL;
 	*this->regionsTail = region;
 	region->prevNext = this->regionsTail;

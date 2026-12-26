@@ -1981,3 +1981,8 @@ a time, each checked against the old output:
     challenge the first player is on, talk, camera areas. Drawn see-through with their edges at the
     start of PlayerCamera's phase 0x14: the scene done, the 2D not begun, the depth still there.
   - Not drawn: touch triggers (spheres), races' sections, pickups. Not yet seen in the game.
+  p249's run: a crash as the first stage started, with Information on (`PortGatesCrossed`).
+- (2026-12-26) p250: a trigger line or area starts with no hits. The managers' tests run at the start of
+  a frame's update, before the mission makes its regions, so a new one's hits (`AddPlaneRegion`,
+  `AddBoxRegion` leave them unset) were the memory's own until the next frame, and the information
+  box reads them in between. A challenge's last step (kind 9, its end) is no longer taken for one.
