@@ -2046,3 +2046,7 @@ a time, each checked against the old output:
   the whole number (the mission select starts them so), and the box added the chapter to it. One rule
   now for the box and the mission select (`port_mission_id`, `port_mission.h`).
   p254-p257 tested in 0816: the buzz, the arm, the start and the number are all right.
+- (2026-12-26) p258, the pop-in fix on Chuo Street (stage 1) and the Future Site of Rokkaku Expo Stadium
+  (11) too, as on the other three: only the list of stages changed (`kWidened`, `draw_distance.cpp`).
+  To look for: pieces that don't belong in the view (the recomp left one map, EE7A, out of the fix;
+  which stage that is wasn't written down), and Chuo Street's buildings behind glass (p212).

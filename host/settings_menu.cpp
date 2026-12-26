@@ -119,7 +119,7 @@ const char *const kHelp[COUNT] = {
 	"On: a radial blur with speed lines, at 60 fps. Smooth: no effect. Original: the game's own trails, at 30 fps.",
 	"How strong the boost effect's blur and speed lines are.",
 	"How far away people, vehicles, police, spray cans and props are drawn. 1x is the original.",
-	"Draws buildings further ahead on 99th Street, Highway Zero and the Skyscraper District, so they don't pop in.",
+	"Draws buildings further ahead, so they don't pop in, on Chuo and 99th Street, the Future Site, Highway Zero and the Skyscraper District.",
 	"The HUD's size, each piece kept in its corner. 100% is the original.",
 	"How much of the game shows through the menus' background. The outlines and text stay solid.",
 	"The black bars at the top and bottom of cutscenes and conversations. Off: the whole picture.",

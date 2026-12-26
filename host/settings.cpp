@@ -27,8 +27,8 @@
              camera_walls   0: the camera not kept out of walls (RECOMP_CAM_WALLS)
      [draw distance] objects  1 (as on the Xbox), 2, 3, 4...: how far away the street's objects
                          are drawn (RECOMP_OBJ_DRAW_DIST; draw_distance.cpp)
-                     stage    0: buildings pop in as on the Xbox on 99th Street, Highway Zero and
-                         the Skyscraper District (RECOMP_DRAW_AREAS=game)
+                     stage    0: buildings pop in as on the Xbox (RECOMP_DRAW_AREAS=game; the
+                         stages it is for are draw_distance.cpp's)
    A key missing from an older file is added with its default, so every option shows. The pause
    menu's Settings change most of these in game and save them here (settings_menu.cpp). */
 #define WIN32_LEAN_AND_MEAN
@@ -101,8 +101,8 @@ static const char g_default[] =
 	"; how far away crowds, spray cans, props, race checkpoints, police, tanks and vehicles are\r\n"
 	"; drawn: 1 as on the Xbox, 2 twice as far, 3, 4 further\r\n"
 	"objects=2\r\n"
-	"; 0: buildings pop in as on the Xbox (1: drawn further ahead on 99th Street, Highway Zero and\r\n"
-	"; the Skyscraper District)\r\n"
+	"; 0: buildings pop in as on the Xbox (1: drawn further ahead on Chuo Street, 99th Street, the\r\n"
+	"; Future Site, Highway Zero and the Skyscraper District)\r\n"
 	"stage=1\r\n"
 	"\r\n"
 	"[debug]\r\n"

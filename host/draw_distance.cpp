@@ -14,9 +14,9 @@
    The stage's pop-in (the recomp's RECOMP_DRAW_AREAS=hops, v201c-e). A stage is split into regions;
    each frame the game marks the regions visible from the camera's one (CStageRegions::
    UpdateVisibleRegions, its own list for that region) and its map passes draw only those, so
-   buildings appear as you cross into a region that lists them, on the Xbox too. On 99th Street,
-   Highway Zero and the Skyscraper District the set the map's passes draw is widened twice by the
-   lists of the regions in it (CStage::DrawListDefault); collision and objects keep the game's set.
+   buildings appear as you cross into a region that lists them, on the Xbox too. On the stages of
+   kWidened the set the map's passes draw is widened twice by the lists of the regions in it
+   (CStage::DrawListDefault); collision and objects keep the game's set.
    Steps through the lists reach far without drawing every region of a stage. The map's backdrop
    layers are drawn at the far plane on every stage (StageBin::DrawStatic), so they don't cover
    the buildings or objects now drawn beyond them.
@@ -44,8 +44,14 @@ extern "C" void __cdecl port_obj_dist_set(float k) {
 	g_objDist = k >= 1.0f && k <= 20.0f ? k : 1.0f;
 }
 
-// The stage the mission makes (its index: 9 99th Street, 12 Highway Zero, 13 the Skyscraper
-// District and Pharaoh Park; CMission::TearDown)
+// The stages with the pop-in fix, by their index (CMission::TearDown tells which one a mission makes)
+static const int kWidened[] = {
+	1,    // Chuo Street
+	9,    // 99th Street
+	11,   // the Future Site of Rokkaku Expo Stadium
+	12,   // Highway Zero
+	13,   // the Skyscraper District and Pharaoh Park
+};
 static int g_stageHops, g_stageOff = -1, g_stageIndex = -1;
 
 static void StageHops() {
@@ -53,8 +59,9 @@ static void StageHops() {
 		const char *e = getenv("RECOMP_DRAW_AREAS");
 		g_stageOff = e && (!_stricmp(e, "game") || !_stricmp(e, "off") || !strcmp(e, "0"));
 	}
-	int i = g_stageIndex;
-	g_stageHops = !g_stageOff && (i == 9 || i == 12 || i == 13) ? 2 : 0;
+	g_stageHops = 0;
+	for (size_t i = 0; i < sizeof kWidened / sizeof *kWidened; i++)
+		if (!g_stageOff && kWidened[i] == g_stageIndex) g_stageHops = 2;
 }
 
 extern "C" void __cdecl port_stage_made(unsigned index) {
