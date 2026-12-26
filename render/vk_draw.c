@@ -6,6 +6,7 @@
 #define RB_BACKEND_PREFIX(n) rbvk_##n
 #include "backend_names.h"
 #include "backend.h"
+#include "keyhash.h"
 #include "vk.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -364,7 +365,7 @@ static VkDescriptorSet tex_set(void)
         s_nts = 0;
         memset(s_ts, 0, sizeof s_ts);
     }
-    for (at = vk_hash(&k, sizeof k) % TXTABLE; s_ts[at].s; at = (at + 1) % TXTABLE)
+    for (at = key_hash(&k, sizeof k) % TXTABLE; s_ts[at].s; at = (at + 1) % TXTABLE)
         if (!memcmp(&s_ts[at].k, &k, sizeof k))
             return s_ts[at].s;
     if (!(s_ts[at].s = set_alloc(s_tpool, 1)))
@@ -569,14 +570,13 @@ void rb_draw(uint32_t count, uint32_t first, int32_t base)
         s_c.batch = 0;
         return;
     }
-    if (all || s_b.cb_new) {
+    {                                          /* the constants' set and the textures', in one call when both */
         uint32_t off[RB_CB_N];
-        VkDescriptorSet s = const_set(off);
-        if (s) vkCmdBindDescriptorSets(cb, gfx, s_pl, 0, 1, &s, RB_CB_N, off);
-    }
-    if (all || s_b.tex_new) {
-        VkDescriptorSet s = tex_set();
-        if (s) vkCmdBindDescriptorSets(cb, gfx, s_pl, 1, 1, &s, 0, NULL);
+        VkDescriptorSet s[2] = { VK_NULL_HANDLE, VK_NULL_HANDLE };
+        if (all || s_b.cb_new) s[0] = const_set(off);
+        if (all || s_b.tex_new) s[1] = tex_set();
+        if (s[0]) vkCmdBindDescriptorSets(cb, gfx, s_pl, 0, s[1] ? 2 : 1, s, RB_CB_N, off);
+        else if (s[1]) vkCmdBindDescriptorSets(cb, gfx, s_pl, 1, 1, &s[1], 0, NULL);
     }
     s_b.vtx_new = s_b.cb_new = s_b.tex_new = 0;
     s_c.vk = vk;

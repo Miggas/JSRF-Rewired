@@ -74,7 +74,7 @@ struct Setting {
 
 const Option kOffOn[] = { { "Off", "0" }, { "On", "1" } };
 const Option kBoost[] = { { "On", "new" }, { "Smooth", "smooth" }, { "Original", "original" } };
-const Option kRenderer[] = { { "OpenGL", "opengl" }, { "Vulkan", "vulkan" } };
+const Option kRenderer[] = { { "Vulkan", "vulkan" }, { "OpenGL", "opengl" } };
 const Option kScale[] = { { "Auto", "auto" }, { "1x", "1" }, { "2x", "2" }, { "3x", "3" }, { "4x", "4" },
                           { "5x", "5" }, { "6x", "6" }, { "7x", "7" }, { "8x", "8" } };
 const Option kWindow[] = { { "Windowed", "0" }, { "Full Screen", "1" } };

@@ -67,7 +67,7 @@ outperform the recomp today.
 - **Drawing without the middle man.** For now the port still draws the way the recomp does:
   the Xbox's Direct3D library writes commands for the Xbox's GPU, and the renderer reads them
   back and turns them into OpenGL. The plan is to have the game's Direct3D calls go straight
-  to the renderer (OpenGL now, Vulkan later), with no Xbox GPU commands in between. That is
+  to the renderer (Vulkan or OpenGL), with no Xbox GPU commands in between. That is
   where the largest gain is expected: less CPU per frame, lower latency, and fewer of the
   graphics workarounds that decoding requires.
 - **Readable, changeable code.** Fixes and mods can change the game's own functions in C++,
@@ -86,7 +86,7 @@ version, with the recomp's renderer and its higher resolutions on top.
 
 **Working:**
 - Boots to the title screen, menus, stage loading and play.
-- 3D graphics through the recomp's OpenGL renderer, at up to 8× resolution.
+- 3D graphics with Vulkan (the default) or OpenGL, at up to 8× resolution.
 - Controllers (XInput).
 - Sound effects, voices and music, with the sewer stages' echo.
 - Window, full screen, scale and volume settings.
@@ -139,6 +139,7 @@ builds are added to an existing file with their defaults.
 
 | Setting | Values | What it does |
 |---|---|---|
+| `[video] renderer` | `vulkan`, `opengl` | What draws the game; the picture is the same. Vulkan uses less of the processor. Where it can't be used, OpenGL is. |
 | `[video] scale` | `auto`, `1`–`8` | The 3D is drawn at 640×480 times this, and the window opens at that size (shrunk to fit the desktop). `auto` picks the largest that fits your screen. |
 | `[video] fullscreen` | `0`, `1` | Start in full screen. F11 or Alt+Enter switch at any time. |
 | `[sound] volume` | `0.0`–`4.0` | Overall sound level (`0.5` by default). |
@@ -158,7 +159,7 @@ The recomp's renderer and sound switches (`RECOMP_*` environment variables, see
 | `host/` | The PC side: the entry point, the Xbox kernel and XAPI functions the game calls (memory, files and drive letters, threads, events, controllers), DirectSound and its mixer, settings, the log and crash reports. |
 | `src/` | Replacements for parts of the game that can't be used as they are, and the port's own Direct3D (Xbox) in `src/D3D`, which the game calls in place of Microsoft's library. |
 | `include/` | The headers the game's code sees in place of the Xbox SDK's, written from what the code uses. |
-| `render/` | The renderer (OpenGL), its backend interface and the window, from JSRF-Recomp's xboxrecomp, renamed and trimmed for the port. |
+| `render/` | The renderer (Vulkan and OpenGL), its backend interface and the window, from JSRF-Recomp's xboxrecomp, renamed and trimmed for the port. |
 | `third_party/` | glad, stb, SMAA and the NiseJSRF font (`NOTICE`). |
 
 ## 8. Credits and licences

@@ -1825,6 +1825,7 @@ static int init_gl(void)
         if (!rb_init()) {
             fprintf(stderr, "[VK] not possible here: OpenGL instead\n");
             rb_select(&rbgl_ops);
+            putenv("RECOMP_RENDERER=opengl");   /* what the log's name and the information box say */
         }
     }
     if (g_rb == &rbgl_ops && !rb_init())

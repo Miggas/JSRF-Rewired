@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include "d3d_native.h"
 #include "host.h"
+#include "wait.h"
 #include "../include/port_info.h"
 
 void window_Set(uint32_t fb_va, uint32_t pitch);
@@ -18,7 +19,9 @@ void window_FrameStats(uint32_t draws);
 void render_quit_hold(void);
 void render_prebuild_hold(void);
 
-/* Held until the frame's slot: sleeping in 1 ms steps while 2 ms or more are left, then yielding */
+HostWait g_frame_wait;                 /* how its waits go, for the log (thread_load.cpp) */
+
+/* Held until the frame's slot */
 static void pace(void)
 {
     static int cap = -1;
@@ -41,13 +44,7 @@ static void pace(void)
         next.QuadPart = now.QuadPart + period;   /* the first frame, or far behind: start over */
         return;
     }
-    while (now.QuadPart < next.QuadPart) {
-        if ((next.QuadPart - now.QuadPart) * 1000 / freq.QuadPart >= 2)
-            Sleep(1);
-        else
-            SwitchToThread();
-        QueryPerformanceCounter(&now);
-    }
+    host_wait_until(&g_frame_wait, next.QuadPart);
     next.QuadPart += period;
 }
 

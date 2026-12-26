@@ -6,6 +6,7 @@
  * backend.c, rbgl_ops below; calls in here go straight to them) */
 #define RB_BACKEND_PREFIX(n) rbgl_##n
 #include "backend_names.h"
+#include "keyhash.h"
 #include "backend.h"
 #include "backend_ops.h"
 
@@ -366,11 +367,7 @@ static unsigned s_pipes;
 
 static uint32_t pipe_hash(const RbPipeDesc *d)
 {
-    const uint8_t *p = (const uint8_t *)d;
-    uint32_t h = 2166136261u;
-    size_t i;
-    for (i = 0; i < sizeof *d; i++)
-        h = (h ^ p[i]) * 16777619u;
+    uint32_t h = key_hash(d, sizeof *d);
     return h ? h : 1;
 }
 
@@ -2418,11 +2415,7 @@ static GLenum vt_gl(uint8_t t, int *size, GLboolean *norm)
 
 uint32_t rb_layout(const RbLayoutDesc *d)
 {
-    const uint8_t *p = (const uint8_t *)d;
-    uint32_t h = 2166136261u, i, n;
-    size_t b;
-    for (b = 0; b < sizeof *d; b++)
-        h = (h ^ p[b]) * 16777619u;
+    uint32_t h = key_hash(d, sizeof *d), i, n;
     if (!h) h = 1;
     i = h & (RB_LAYOUTS - 1);
     for (n = 0; n < RB_LAYOUTS; n++, i = (i + 1) & (RB_LAYOUTS - 1)) {

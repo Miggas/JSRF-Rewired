@@ -9,6 +9,7 @@
    anti-aliasing scale times the size) plus the shown buffers, else the back and shown buffers in one
    block; tiled pitches. The drawing path shows the back buffer itself at Swap (host/d3d_present.c),
    so there is no copy or flip to make: the shown buffer is only where the window first looks. */
+#include "../../host/wait.h"
 #include "d3d_device.h"
 #include "port_d3d.h"
 #include <string.h>
@@ -185,16 +186,9 @@ double Frames() {
 
 DWORD WINAPI VBlankThread(void *) {
 	SetThreadPriority(GetCurrentThread(), 15);   // time critical
-	double next = 1.0;
-	for (;;) {
-		for (;;) {
-			double now = Frames();
-			if (now >= next) break;
-			double ms = (next - now) * (1001.0 / 60.0);
-			if (ms > 2.0) Sleep((DWORD)(ms - 1.5));
-			else SwitchToThread();
-		}
-		next += 1.0;
+	static HostWait wait;
+	for (LONGLONG next = 1;; next++) {
+		host_wait_until(&wait, s_start.QuadPart + next * s_freq.QuadPart * 1001 / 60000 + 1);
 		s_vblanks++;
 		PulseEvent(s_vblankEvent);
 		D3DVBLANKCALLBACK cb = s_vblankCallback;

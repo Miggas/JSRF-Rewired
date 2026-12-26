@@ -9,6 +9,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "port_log.h"
+#include "wait.h"
+
+extern "C" HostWait g_frame_wait;   // d3d_present.c
 
 extern "C" {
 long host_swap_count(void);
@@ -195,6 +198,9 @@ DWORD WINAPI Watch(void *) {
 				s_load[i].minute = 0.0;
 			}
 			port_log(" %d threads\n", s_loads);
+			port_log("frame waits: %s, ended %.2f ms ahead and the rest yielded; %.2f ms late at most\n",
+			         g_frame_wait.timer ? "a high-resolution timer" : "Sleep", g_frame_wait.early, g_frame_wait.late);
+			g_frame_wait.late = 0.0;
 			minute = 0.0;
 			minuteSwaps = shown;
 		}

@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "keyhash.h"
 
 uint32_t vk_hash(const void *p, size_t n)
 {
@@ -35,15 +36,19 @@ static struct { RbLayoutDesc d; int used; } s_lay[LAYOUTS];        /* handle: in
 
 uint32_t rb_layout(const RbLayoutDesc *d)
 {
-    uint32_t i = vk_hash(d, sizeof *d) % LAYOUTS, n;
+    static uint32_t last;                      /* most draws have the layout of the one before */
+    uint32_t i, n;
+    if (last && !memcmp(&s_lay[last - 1].d, d, sizeof *d))
+        return last;
+    i = key_hash(d, sizeof *d) % LAYOUTS;
     for (n = 0; n < LAYOUTS; n++, i = (i + 1) % LAYOUTS) {
         if (!s_lay[i].used) {
             s_lay[i].d = *d;
             s_lay[i].used = 1;
-            return i + 1;
+            return last = i + 1;
         }
         if (!memcmp(&s_lay[i].d, d, sizeof *d))
-            return i + 1;
+            return last = i + 1;
     }
     return 0;
 }
@@ -383,7 +388,7 @@ static void make_now(Made *m)
 /* the place for a key (a new one, NONE, when there is none yet) */
 static Made *place(const VkKey *k)
 {
-    uint32_t i = vk_hash(k, sizeof *k) % MADES;
+    uint32_t i = key_hash(k, sizeof *k) % MADES;
     for (; s_vp[i].used; i = (i + 1) % MADES)
         if (!memcmp(&s_vp[i].k, k, sizeof *k))
             return &s_vp[i];
@@ -429,13 +434,13 @@ static uint32_t s_pipes;
 
 uint32_t rb_pipeline(const RbPipeDesc *d)
 {
-    uint32_t i = vk_hash(d, sizeof *d) % PIPES, n;
+    uint32_t i = key_hash(d, sizeof *d) % PIPES, n;
     for (n = 0; n < PIPES; n++, i = (i + 1) % PIPES) {
         if (!s_pipe[i].used) {
             if (s_pipes >= PIPES * 3 / 4) {    /* full: start again (handles last a draw) */
                 memset(s_pipe, 0, sizeof s_pipe);
                 s_pipes = 0;
-                i = vk_hash(d, sizeof *d) % PIPES;
+                i = key_hash(d, sizeof *d) % PIPES;
             }
             s_pipe[i].d = *d;
             s_pipe[i].used = 1;

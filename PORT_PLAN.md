@@ -2012,3 +2012,14 @@ a time, each checked against the old output:
   - Always there: `VBlankThread` 10, and `pace`'s last 2 ms, both waiting by yielding.
   - OpenGL still has a 61-77 ms frame as the stage starts, Vulkan none. Vulkan waited 203 ms once, for
     a setup not in the list yet (graffiti menu). No thread left spinning, no fault on quitting.
+- (2026-12-26) p252, Vulkan the default; less processor time spent waiting and looking up.
+  - `[video] renderer` is vulkan where the file doesn't say (a file that says opengl keeps it: earlier
+    builds wrote that in). Where Vulkan can't be used it is OpenGL, and the log's name and the
+    information box now say so.
+  - `host/wait.c`: the frame pacing and the vertical blank sleep on a high-resolution timer and yield
+    only as long as its sleeps are seen to end late (0.1-2 ms, measured at each), not always the last
+    2 ms. The minute's report says how it goes (`frame waits:`).
+  - `render/keyhash.h`: layouts, pipelines and texture sets are hashed a word at a time, not a byte, on
+    both backends; Vulkan's layout is first compared with the last draw's. Its two descriptor sets are
+    bound in one call when both change.
+  - Checked: the drawing checks, the window's and the 600 pictures on both backends, no validation errors.
