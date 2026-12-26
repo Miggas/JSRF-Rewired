@@ -2095,8 +2095,8 @@ a time, each checked against the old output:
   it was. `[video] render_thread=0` has the game's thread read the same records: one way through the
   code, to compare on the same build.
   - The swapchain is touched only after the last present is done (`vkr_presented`): a present's
-    "out of date" is seen in the same frame as before. But for a full ring, that is the one place where the game's
-    thread can stand behind the other; the `Vulkan:` line counts it.
+    "out of date" is seen in the same frame as before. But for a full ring, that is the one place where
+    the game's thread can stand behind the other; the `Vulkan:` line counts it.
   - Checked: `tools/backend_test/run.sh` both ways (600 setups, 0 differ from OpenGL, the two ways' 600
     pictures the same byte for byte, no validation message). `tools/record_test/run.sh`: 20 million random
     commands against a stand-in for Vulkan, each whole, once and in order, with a quick reader and a
@@ -2117,3 +2117,12 @@ a time, each checked against the old output:
     `vkAcquireNextImageKHR` waiting for an image; that wait is not measured yet, and counts as work.
   - Of the samples of its own code, copies and compares of memory (`host/memory.c`) are the largest
     share, then the clock read for the `draw time:` line.
+- (2026-12-26) p266, to see where the main thread's time goes (`host/profile.cpp`, the Debug page's
+  Profile): about 450 looks a second at it, each with its callers, and what each frame cost, in
+  `jsrf_profile_<when>.bin`; `tools/profile.py` reads it with the build's .pdb: by part, by function,
+  callers, a tree, for the late frames or a range of clocks alone. The program is built with frame
+  pointers, so the callers are certain but for some very short functions, whose caller is missed.
+  - `frames:` also has the GPU's time a frame (two timestamps a batch) and the wait for one of the
+    window's pictures: whether the stretch in p265's log was the GPU.
+  - Checked: the renderer's checks as before; the profile's own code with stand-ins for Windows' calls,
+    on a program whose shares are known (75 and 25%: read as 75.5 and 24.5). Not tried under Wine.

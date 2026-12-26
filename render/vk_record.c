@@ -10,6 +10,7 @@
  * when there are none. Without the thread (RECOMP_VK_THREAD=0) the same records are read at the same
  * points by the main thread itself. */
 #include "vk_record.h"
+#include "spent.h"
 #include <SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,7 +30,7 @@ enum {
 };
 
 typedef struct { uint32_t what, n; } Head;                       /* what: the kind, and the bytes in all << 8 */
-typedef struct { VkCommandPool pool; VkCommandBuffer cb; } RBegin;
+typedef struct { VkCommandPool pool; VkCommandBuffer cb; VkQueryPool times; } RBegin;
 typedef struct { VkSemaphore time, wait, signal; uint64_t value; } RSubmit;
 typedef struct { VkSwapchainKHR sc; VkSemaphore wait; } RPresent;
 typedef struct { VkRect2D area; int depth, stencil; VkRenderingAttachmentInfo a[3]; } RPass;
@@ -63,12 +64,16 @@ static uint64_t s_t_wait;
 
 /* ── the reader ────────────────────────────────────────────────────────── */
 static VkCommandBuffer s_cb;         /* of the batch being recorded */
+static VkQueryPool s_times;          /* its begin and end go in there, at s_time_at (null: not timed) */
+static uint32_t s_time_at;
 
 static void submit(const RSubmit *r)
 {
     VkCommandBufferSubmitInfo c = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO };
     VkSemaphoreSubmitInfo w = { VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO }, s[2];
     VkSubmitInfo2 si = { VK_STRUCTURE_TYPE_SUBMIT_INFO_2 };
+    if (s_times)
+        vkCmdWriteTimestamp2(s_cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, s_times, s_time_at + 1);
     vkd_ok(vkEndCommandBuffer(s_cb), "vkEndCommandBuffer");
     c.commandBuffer = s_cb;
     memset(s, 0, sizeof s);
@@ -126,6 +131,12 @@ static void one(uint32_t what, uint32_t n, const void *p)
         vkd_ok(vkResetCommandPool(g_vk.dev, r->pool, 0), "vkResetCommandPool");
         vkd_ok(vkBeginCommandBuffer(r->cb, &bi), "vkBeginCommandBuffer");
         s_cb = r->cb;
+        s_times = r->times;
+        s_time_at = n;
+        if (s_times) {
+            vkCmdResetQueryPool(s_cb, s_times, n, 2);
+            vkCmdWriteTimestamp2(s_cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, s_times, n);
+        }
         break;
     }
     case R_SUBMIT:  submit((const RSubmit *)p); break;
@@ -283,7 +294,9 @@ static void wait_reader(int (*enough)(uint32_t x), uint32_t x)
         SDL_SemWait(s_moved);
     }
     s_n_wait++;
-    s_t_wait += SDL_GetPerformanceCounter() - t;
+    t = SDL_GetPerformanceCounter() - t;
+    s_t_wait += t;
+    g_render_spent.thread += (double)t * 1000.0 / (double)SDL_GetPerformanceFrequency();
 }
 
 static int all_read(uint32_t x) { return (uint32_t)SDL_AtomicGet(&s_a_rd) == x; }
@@ -359,10 +372,10 @@ void vkr_stats(char *b, size_t n)
     s_t_wait = 0;
 }
 
-void vkr_begin(VkCommandPool pool, VkCommandBuffer cb)
+void vkr_begin(VkCommandPool pool, VkCommandBuffer cb, VkQueryPool times, uint32_t at)
 {
-    RBegin *r = (RBegin *)put(R_BEGIN, 0, sizeof *r);
-    r->pool = pool; r->cb = cb;
+    RBegin *r = (RBegin *)put(R_BEGIN, at, sizeof *r);
+    r->pool = pool; r->cb = cb; r->times = times;
 }
 
 void vkr_submit(VkSemaphore time, uint64_t value, VkSemaphore wait, VkSemaphore signal)

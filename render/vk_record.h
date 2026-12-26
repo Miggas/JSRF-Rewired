@@ -21,7 +21,8 @@ void vkr_flush(void);                /* what is written so far may be read */
 void vkr_drain(void);                /* ...and has been given to Vulkan */
 
 /* ── batches (vk_device.c) and frames shown (vk_window.c) ── */
-void vkr_begin(VkCommandPool pool, VkCommandBuffer cb);
+void vkr_begin(VkCommandPool pool, VkCommandBuffer cb, VkQueryPool times, uint32_t at);   /* its begin and end
+                                        on the GPU are times' queries at and at + 1 (null: not timed) */
 /* the batch submitted: `time` reaches `value` once the GPU is done with it */
 void vkr_submit(VkSemaphore time, uint64_t value, VkSemaphore wait, VkSemaphore signal);
 void vkr_present(VkSwapchainKHR sc, uint32_t image, VkSemaphore wait);

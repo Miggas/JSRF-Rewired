@@ -12,6 +12,7 @@
 #include "host.h"
 #include "wait.h"
 #include "frame_load.h"
+#include "profile.h"
 #include "../include/port_info.h"
 
 void window_Set(uint32_t fb_va, uint32_t pitch);
@@ -29,6 +30,8 @@ static void choose_wait(double ms);
 static void count_work(LONGLONG now, LONGLONG slot, LONGLONG freq)
 {
     const double ms = (double)(now - s_work_from.QuadPart) * 1000.0 / (double)freq;
+    if (g_profile_on)
+        host_profile_frame(ms, now > slot);
     if (!s_work_from.QuadPart || ms > 250.0)   /* the first, a load or the held game */
         return;
     g_frame_load.frames++;
@@ -93,7 +96,9 @@ static void pace(void)
         s_work_from = now;
         return;
     }
+    g_profile_waits = 1;
     host_wait_until(&g_frame_wait, next.QuadPart);
+    g_profile_waits = 0;
     next.QuadPart += period;
     QueryPerformanceCounter(&s_work_from);
 }
@@ -102,6 +107,7 @@ void d3dn_present(uint32_t surf_va, uint32_t pitch, uint32_t draws)
 {
     static uint32_t last_pitch;
     uint32_t show = surf_va, show_pitch = pitch;
+    g_frame_load.draws = draws;
     pace();
     window_FrameStats(draws);
     if (render_active()) {

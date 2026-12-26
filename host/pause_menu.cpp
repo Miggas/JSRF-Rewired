@@ -43,10 +43,11 @@
 #include "port_collision.h"
 #include "port_info.h"
 #include "port_log.h"
+#include "profile.h"
 
 enum { PAUSE_RESUME, PAUSE_PHOTO, PAUSE_SETTINGS, PAUSE_DEBUG, PAUSE_QUIT, PAUSE_COUNT };
 static const char *const kItems[PAUSE_COUNT] = { "Resume Game", "Photo Mode", "Settings", "Debug", "Quit" };
-enum { DEBUG_INFO, DEBUG_COLLISION, DEBUG_RAILS, DEBUG_ZONES, DEBUG_LOGS, DEBUG_WAIT, DEBUG_COUNT };   // the Debug page's rows
+enum { DEBUG_INFO, DEBUG_COLLISION, DEBUG_RAILS, DEBUG_ZONES, DEBUG_LOGS, DEBUG_WAIT, DEBUG_PROFILE, DEBUG_COUNT };   // the Debug page's rows
 enum { PAGE_LIST, PAGE_SETTINGS, PAGE_MISSIONS, PAGE_CANS, PAGE_DEBUG };
 static const char kSkip[] = "Skip Cutscene";   // in Photo Mode's place in a scripted cutscene
 static const WORD kBack = XINPUT_GAMEPAD_BACK;
@@ -297,10 +298,11 @@ void host_pause_poll(DWORD port, const XINPUT_GAMEPAD *g) {
 			else if (sel == DEBUG_ZONES) host_zones_next();
 			else if (sel == DEBUG_INFO) host_info_toggle();
 			else if (sel == DEBUG_WAIT) host_frame_wait_next();
+			else if (sel == DEBUG_PROFILE) host_profile_toggle();
 			else host_named_logs_toggle();
-			port_log("debug menu: information %s, collision view %s, rails %s, zones %s, named logs %s, frame wait %s\n",
+			port_log("debug menu: information %s, collision view %s, rails %s, zones %s, named logs %s, frame wait %s, profile %s\n",
 			         port_info_shown() ? "on" : "off", port_collision_view() ? "on" : "off", port_rails_view() ? "on" : "off",
-			         host_zones_label(), host_named_logs() ? "on" : "off", host_frame_wait_label());
+			         host_zones_label(), host_named_logs() ? "on" : "off", host_frame_wait_label(), g_profile_on ? "on" : "off");
 		}
 		return;
 	}
@@ -419,6 +421,7 @@ const char *xbox_ListMenuItem(int i) {
 			_snprintf(row, sizeof row - 1, "Frame Wait: %s", host_frame_wait_label());
 			return row;
 		}
+		if (i == DEBUG_PROFILE) return g_profile_on ? "Profile: On" : "Profile: Off";
 		return host_named_logs() ? "Named Logs: On" : "Named Logs: Off";
 	}
 	if (i < 0 || i >= s_count) return "";

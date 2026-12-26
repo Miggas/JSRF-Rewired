@@ -1,6 +1,7 @@
 /* the check of render/vk_record.c (run.sh): random commands written as fast as they can be, against a
  * Vulkan that only checks that each comes whole, in order, once. */
 #include "../../render/vk_record.h"
+#include "../../render/spent.h"
 #include <SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,10 +18,11 @@ SDL_bool SDL_AtomicCAS(SDL_atomic_t *a, int was, int v)
 #endif
 
 VkCore g_vk;
+RenderSpent g_render_spent;
 int vkd_ok(VkResult r, const char *what) { (void)what; return r >= 0; }
 static uint64_t s_next = 1;
 static int s_open;
-void vkd_open(void) { if (!s_open) { s_open = 1; vkr_begin((VkCommandPool)(uintptr_t)s_next, (VkCommandBuffer)(uintptr_t)s_next); } }
+void vkd_open(void) { if (!s_open) { s_open = 1; vkr_begin((VkCommandPool)(uintptr_t)s_next, (VkCommandBuffer)(uintptr_t)s_next, VK_NULL_HANDLE, 0); } }
 
 /* both sides make the same numbers */
 static uint32_t rnd(uint64_t *s) { *s = *s * 6364136223846793005ull + 1442695040888963407ull; return (uint32_t)(*s >> 33); }

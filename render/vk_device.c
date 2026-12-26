@@ -1,6 +1,7 @@
 /* vk_device.c: the Vulkan backend's device, memory, images and command batches (vk.h). */
 #include "vk.h"
 #include "vk_record.h"
+#include "spent.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -638,6 +639,8 @@ VkShaderModule vkd_module(const uint32_t *code, uint32_t words)
 
 /* ── command batches ───────────────────────────────────────────────────── */
 #define BATCHES 8
+RenderSpent g_render_spent;
+static VkQueryPool s_times;                /* when each batch began and ended on the GPU: two a batch */
 static struct { VkCommandPool pool; VkCommandBuffer cb; uint64_t mark; } s_batch[BATCHES];
 static VkSemaphore s_time;                 /* the counter */
 static uint64_t s_next = 1, s_reached;     /* the number of the batch being recorded or to come; the
@@ -655,7 +658,12 @@ static int commands_init(void)
 {
     VkSemaphoreTypeCreateInfo ti = { VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO };
     VkSemaphoreCreateInfo si = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+    VkQueryPoolCreateInfo qi = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO };
     int i;
+    qi.queryType = VK_QUERY_TYPE_TIMESTAMP;
+    qi.queryCount = 2 * BATCHES;
+    if (!g_vk.props.limits.timestampComputeAndGraphics || vkCreateQueryPool(g_vk.dev, &qi, NULL, &s_times) != VK_SUCCESS)
+        s_times = VK_NULL_HANDLE;
     ti.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
     si.pNext = &ti;
     if (!vkd_ok(vkCreateSemaphore(g_vk.dev, &si, NULL, &s_time), "vkCreateSemaphore"))
@@ -676,15 +684,26 @@ static int commands_init(void)
     return 1;
 }
 
+/* what the batch last in slot i took, now that it is done */
+static void batch_time(uint32_t i)
+{
+    uint64_t t[2];
+    if (s_times && !g_vk.lost && vkGetQueryPoolResults(g_vk.dev, s_times, 2 * i, 2, sizeof t, t, sizeof t[0],
+                                                       VK_QUERY_RESULT_64_BIT) == VK_SUCCESS && t[1] > t[0])
+        g_render_spent.gpu += (double)(t[1] - t[0]) * g_vk.props.limits.timestampPeriod / 1e6;
+}
+
 void vkd_open(void)
 {
     const int i = (int)(s_next % BATCHES);
     if (s_open)
         return;
     vkd_wait(s_batch[i].mark, ~0ull);          /* its last use */
+    if (s_batch[i].mark)
+        batch_time((uint32_t)i);
     s_batch[i].mark = s_next;
     s_open = 1;
-    vkr_begin(s_batch[i].pool, s_batch[i].cb);
+    vkr_begin(s_batch[i].pool, s_batch[i].cb, s_times, 2 * (uint32_t)i);
 }
 
 uint64_t vkd_mark(void) { return s_open ? s_next : s_next - 1; }

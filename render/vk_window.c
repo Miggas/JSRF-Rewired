@@ -7,11 +7,12 @@
 #endif
 #include "vk.h"
 #include "vk_record.h"
+#include "spent.h"
+#include <SDL.h>
 #include "present_options.h"
 #include <stdio.h>
 #include <string.h>
 #if !defined(_WIN32)
-#include <SDL.h>
 #include <SDL_vulkan.h>
 #endif
 
@@ -299,6 +300,7 @@ int vkw_present(VkImg *img, double rowk)
     static unsigned turn;
     VkResult r = VK_ERROR_OUT_OF_DATE_KHR;
     uint32_t k = 0;
+    uint64_t t;
     int w = 0, h = 0, g = (int)(turn % ACQUIRES), tries;
 
     if (s_state < 0 || g_vk.lost || !client_size(&w, &h))
@@ -330,7 +332,9 @@ int vkw_present(VkImg *img, double rowk)
             if (m < 0)
                 return 1;
         }
+        t = SDL_GetPerformanceCounter();
         r = vkAcquireNextImageKHR(g_vk.dev, s_sc, 1000000000ull, s_got[g], VK_NULL_HANDLE, &k);
+        g_render_spent.picture += (double)(SDL_GetPerformanceCounter() - t) * 1000.0 / (double)SDL_GetPerformanceFrequency();
         if (r == VK_ERROR_OUT_OF_DATE_KHR)
             s_stale = 1;
     }

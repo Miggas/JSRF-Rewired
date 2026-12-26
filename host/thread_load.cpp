@@ -15,6 +15,7 @@
 #include "port_log.h"
 #include "wait.h"
 #include "frame_load.h"
+#include "../render/spent.h"
 
 extern "C" HostWait g_frame_wait;   // d3d_present.c
 
@@ -209,12 +210,17 @@ void ReportFrames(const Clock & c) {
 	static double s_work;
 	unsigned frames = g_frame_load.frames - s_frames, late = g_frame_load.late - s_late;
 	double work = g_frame_load.work - s_work;
+	static RenderSpent s_spent;
+	double gpu = g_render_spent.gpu - s_spent.gpu, picture = g_render_spent.picture - s_spent.picture;
+	s_spent.gpu += gpu;
+	s_spent.picture += picture;
 	s_frames += frames;
 	s_late += late;
 	s_work += work;
 	if (frames) {
 		port_log("frames: %u, %.1f ms of work each, %.1f at most, %u late; waiting %s", frames, work / frames,
 		         g_frame_load.most, late, g_frame_wait.busy ? "busy" : "asleep");
+		if (gpu > 0.0) port_log("; the GPU %.1f ms each, %.1f waiting for a picture to show it in", gpu / frames, picture / frames);
 		if (c.n) {
 			char governor[32];
 			if (!ReadClockFile(g_frame_load.core, "scaling_governor", governor, sizeof governor)) strcpy(governor, "?");
