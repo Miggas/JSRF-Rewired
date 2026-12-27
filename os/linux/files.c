@@ -278,6 +278,39 @@ static FileObject *file(HANDLE h)
 	return NULL;
 }
 
+/* A file of the disc that doesn't open: said once a name, with how far its path was found (the parts that
+   are there have their real names) and what is in the folder where it ended */
+static void say_not_opened(const char *name, const char *path, int error)
+{
+	static char said[8][64];
+	char dir[PATH_MAX], *slash;
+	struct dirent *e;
+	struct stat st;
+	DIR *d = NULL;
+	int i, n = 0;
+	for (i = 0; i < 8 && said[i][0]; i++)
+		if (!strncmp(said[i], name, sizeof said[i] - 1))
+			return;
+	if (i == 8)
+		return;
+	snprintf(said[i], sizeof said[i], "%s", name);
+	port_log("file not opened: %s (%s: %s)\n", name, path, strerror(error));
+	snprintf(dir, sizeof dir, "%s", path);
+	while (d == NULL && (slash = strrchr(dir, '/')) != NULL && slash != dir) {
+		*slash = 0;
+		d = opendir(dir);
+	}
+	if (d == NULL)
+		return;
+	if (stat(dir, &st) == 0)
+		port_log("  %s (owner %u, mode %o) has:", dir, (unsigned)st.st_uid, (unsigned)st.st_mode & 07777);
+	while ((e = readdir(d)) != NULL)
+		if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && n++ < 40)
+			port_log(" %s", e->d_name);
+	closedir(d);
+	port_log(" -- %d in all\n", n);
+}
+
 HANDLE WINAPI CreateFileA(LPCSTR name, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD disposition, DWORD flags, HANDLE like)
 {
 	const unsigned long long from = io_clock();
@@ -306,9 +339,13 @@ HANDLE WINAPI CreateFileA(LPCSTR name, DWORD access, DWORD share, LPSECURITY_ATT
 	if (from)
 		io_took(0, from);
 	if (fd < 0) {
-		SetLastError(disposition == CREATE_NEW && errno == EEXIST ? ERROR_FILE_EXISTS : error_now());
+		const int error = errno;
 		if (getenv("JSRF_PORT_LOGFILES"))
-			port_log("open failed: %s (%s: %s)\n", name, path, strerror(errno));
+			port_log("open failed: %s (%s: %s)\n", name, path, strerror(error));
+		else if (!strncmp(path, s_drive.game, strlen(s_drive.game)) && ((name[0] & ~0x20) == 'D' || (name[0] & ~0x20) == 'A'))
+			say_not_opened(name, path, error);
+		errno = error;
+		SetLastError(disposition == CREATE_NEW && error == EEXIST ? ERROR_FILE_EXISTS : error_now());
 		return INVALID_HANDLE_VALUE;
 	}
 	SetLastError(there && (disposition == CREATE_ALWAYS || disposition == OPEN_ALWAYS) ? ERROR_ALREADY_EXISTS : ERROR_SUCCESS);

@@ -32,6 +32,8 @@ FileCheck, which take the other scratch register for their first value.
 #include "../Event/ActSequence.hpp"
 #ifdef JSRF_PORT
 #include "port_play.h"   // port: the time the game was held
+#include "port_textures.h"   // port: the file last opened
+extern "C" void port_log(const char *fmt, ...);
 #endif
 
 void freeCurrentFile();
@@ -75,6 +77,13 @@ void FileManager::Exec0Default() {
 			if (perfCount.u.HighPart <= 0 && perfCount.u.LowPart < 15000000) {
 				return;
 			}
+#ifdef JSRF_PORT
+			// port: which file it waits for
+			{ static UINT saidType = eFILETYPE_NUM, saidId; if (saidType != (UINT)this->currentFileType || saidId != this->currentFileId) {
+				saidType = this->currentFileType; saidId = this->currentFileId;
+				port_log("file type %u, id %x not read in 15 s: %s, attempts %u, open %d, copied %d\n", saidType, saidId,
+					port_last_file(), this->readAttempts, this->pathFilePending, this->tempFileExists); } }
+#endif
 			ShowProblemWithDisc();
 			return;
 		}
@@ -459,9 +468,15 @@ opened:
 					QueryPerformanceCounter(&this->pathFilePerfCount);
 					return TRUE;
 				}
+#ifdef JSRF_PORT
+				{ static int said; if (said++ < 8) port_log("file not read: %s, %u bytes (error %lu)\n", filePath, readSize, lastError); }
+#endif
 				virtualFree(*this->pathFileBuf);
 				*this->pathFileBuf = NULL;
 			}
+#ifdef JSRF_PORT
+			else { static int said; if (said++ < 8) port_log("file not read: %s, no memory for %u bytes\n", filePath, readSize); }
+#endif
 			CloseHandle(this->file);
 		}
 		this->readAttempts++;

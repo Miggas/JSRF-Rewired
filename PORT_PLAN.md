@@ -2261,6 +2261,13 @@ a time, each checked against the old output:
   "still bugged on Linux" was an old jsrf_port.exe started by the Steam shortcut: the game's own loader, run
   on his file in the Linux program, puts the ear right.
 
+- (2026-12-27) p281, for finding a fault: the first run on the Deck (p280) starts, with Vulkan, sound and the
+  shaders right, then stays black: after the logo's textures one of the twelve files loaded behind the logos
+  isn't read within 15 s ("disc problem"). The same folder loads with the Windows build. Not seen here with a
+  disc of empty files of the real names and sizes, which gets to the first mission's. The log now
+  tells the file type and name waited for, a disc file that doesn't open (with how far its path was found and
+  what is in that folder, on Linux), and a read or its memory failing.
+
 ## Native Linux: the plan (2026-12-27)
 
 One 32-bit program for Linux (the Deck first), from the same sources, without Wine. Measured first:
