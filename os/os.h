@@ -30,16 +30,6 @@ int  os_arena_map(int watch);
    came back. -1 when the record can't be read */
 int  os_arena_written(uint32_t *pages, int most);
 
-/* The controllers, as XInput has them */
-typedef struct {
-	uint16_t buttons;                 /* XInput's bits: d-pad 1 2 4 8, start 10, back 20, sticks 40 80, LB 100, RB 200, A 1000, B 2000, X 4000, Y 8000 */
-	uint8_t  lt, rt;
-	int16_t  lx, ly, rx, ry;          /* up and right positive */
-} OsPad;
-int  os_pad_read(unsigned port, OsPad *pad);      /* 0: nothing on that port */
-void os_pad_rumble(unsigned port, unsigned low, unsigned high);   /* 0 to 65535 */
-const char *os_pad_kind(void);                    /* for the log */
-
 /* The program's threads, for the report of what each costs (host/thread_load.cpp) */
 typedef void (*OsThread)(void *context, uint32_t id, unsigned long long spent);   /* its processor time so far, in 100 ns */
 void os_threads(OsThread each, void *context);

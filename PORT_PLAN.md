@@ -2323,6 +2323,15 @@ a time, each checked against the old output:
   GitHub's light theme), and jsrf_rewired.exe and its window have the icon (`art/jsrf_rewired.rc`, the smaller
   sizes scaled from the 256 one). A Linux program has no icon of its own: Steam's entry takes a picture.
 
+- (2026-12-27) p288, controllers. Asked: DualSense, and more of them. Windows had read XInput alone,
+  Linux SDL; the SDL in the Windows build knows them all, so both now share `host/pads.c` (os/win/pad.c
+  and os/linux/pad.c are gone, os.h's part too). SDL's drivers for Sony (rumble over Bluetooth too, the
+  touchpad's press as Back) and Nintendo, XInput for Xbox ones (SDL's raw input and WGI off), DirectInput
+  for the rest, `gamecontrollerdb.txt` beside the program. Buttons by place, not by name. The state is
+  brought up to date at each of the game's reads, not at the window's events: no later than XInput was.
+  Each controller's name, id and rumble are in the log as it comes and goes. `tools/pads_test` checks it
+  with SDL's made-up controllers (26 checks). Not tried with a real DualSense yet.
+
 ## Native Linux: the plan (2026-12-27)
 
 One 32-bit program for Linux (the Deck first), from the same sources, without Wine. Measured first:

@@ -1,5 +1,5 @@
 /* port/host/xbox_xapi.cpp -- the Xbox runtime the game calls beside Win32: the console's settings,
-   controllers (os/os.h's, XInput on Windows; the keyboard is on port 1 too, with a controller there or not), saves
+   controllers (pads.c; the keyboard is on port 1 too, with a controller there or not), saves
    (XCreateSaveGame and XDeleteSaveGame with XAPI's folder names and SaveMeta.xbx, so saves are the
    recomp's) and save signatures (HMAC-SHA1 with the console keys the recomp uses: zeros). */
 #include <xtl.h>
@@ -10,7 +10,7 @@
 #include "port_log.h"
 #include "host.h"
 #include "pad.h"
-#include "../os/os.h"
+#include "pads.h"
 
 extern "C" {
 
@@ -27,16 +27,9 @@ DWORD WINAPI XGetDiskSectorSize(LPCSTR root) { (void)root; return 512; }
 static DWORD s_reported[2];   // devices reported to XGetDeviceChanges: gamepads, memory units
 static int s_baselineSet[2];
 
-static void SayPads() {
-	static int said;
-	if (said) return;
-	said = 1;
-	port_log("controllers: %s\n", os_pad_kind() ? os_pad_kind() : "no XInput (the keyboard only)");
-}
-static int PadConnected(DWORD port) { OsPad pad; return os_pad_read(port, &pad); }
+static int PadConnected(DWORD port) { Pad pad; return pads_read(port, &pad); }
 
 static DWORD Gamepads() {
-	SayPads();
 	DWORD mask = 0;
 	for (DWORD i = 0; i < 4; i++) if (PadConnected(i)) mask |= 1u << i;
 	return mask | 1;   // port 1 is always there: a controller or the keyboard
@@ -65,7 +58,7 @@ BOOL WINAPI XGetDeviceChanges(PXPP_DEVICE_TYPE type, PDWORD insertions, PDWORD r
 	return (*insertions | *removals) != 0;
 }
 
-VOID WINAPI XInitDevices(DWORD count, PXDEVICE_PREALLOC_TYPE types) { (void)count; (void)types; SayPads(); }
+VOID WINAPI XInitDevices(DWORD count, PXDEVICE_PREALLOC_TYPE types) { (void)count; (void)types; }
 
 HANDLE WINAPI XInputOpen(PXPP_DEVICE_TYPE type, DWORD port, DWORD slot, PXINPUT_POLLING_PARAMETERS params) {
 	(void)slot; (void)params;
@@ -128,10 +121,10 @@ static void AddKeyboard(XINPUT_GAMEPAD *g) {
 		if (Key(kButtons[i].vk)) g->bAnalogButtons[kButtons[i].button] = 0xFF;
 }
 
-// A controller port's state now (XInput, and the keyboard on port 1), whoever asks
+// A controller port's state now (pads.c, and the keyboard on port 1), whoever asks
 DWORD host_pad_read(DWORD port, PXINPUT_STATE state) {
-	OsPad pc;
-	const int pad = os_pad_read(port, &pc);
+	Pad pc;
+	const int pad = pads_read(port, &pc);
 	memset(state, 0, sizeof *state);
 	if (!pad && port != 0) return ERROR_DEVICE_NOT_CONNECTED;
 	if (pad) {
@@ -197,7 +190,7 @@ DWORD WINAPI XInputGetState(HANDLE h, PXINPUT_STATE state) {
 
 DWORD WINAPI XInputSetState(HANDLE h, PXINPUT_FEEDBACK feedback) {
 	DWORD port = (DWORD)(size_t)h - 1;
-	os_pad_rumble(port, feedback->Rumble.wLeftMotorSpeed, feedback->Rumble.wRightMotorSpeed);
+	pads_rumble(port, feedback->Rumble.wLeftMotorSpeed, feedback->Rumble.wRightMotorSpeed);
 	feedback->Header.dwStatus = 0;   // done at once
 	return ERROR_IO_PENDING;
 }

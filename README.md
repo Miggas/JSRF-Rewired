@@ -109,20 +109,31 @@ Follow the Linux steps in Desktop Mode, then:
 
 ## Controls
 
-Any controller works on Windows if it supports XInput, and on Linux if SDL or Steam Input knows it. The
-keyboard always works as the first controller.
+These work over USB or Bluetooth, with rumble where they have it:
+- **Xbox:** 360, One, Series, and anything else that works as one
+- **PlayStation:** DualSense (and Edge), DualShock 4
+- **Nintendo:** Switch Pro Controller, Joy-Cons
+- Most others, and anything set up through Steam Input. For one that isn't recognised, put a
+  [`gamecontrollerdb.txt`](https://github.com/mdqinc/SDL_GameControllerDB) beside the program.
 
-| Action on the controller | Keyboard |
-|---|---|
-| Left stick | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or the arrows |
-| Right stick (camera) | <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> |
-| A / B / X / Y | <kbd>Space</kbd> / <kbd>Shift</kbd> / <kbd>X</kbd> / <kbd>C</kbd> |
-| Left / right trigger | <kbd>Z</kbd> / <kbd>V</kbd> |
-| LB / RB (White / Black on the Xbox) | <kbd>Q</kbd> / <kbd>E</kbd> |
-| Left / right stick click | <kbd>F</kbd> / <kbd>G</kbd> |
-| Start | <kbd>Enter</kbd> |
-| Back: **the port's pause menu** | <kbd>Esc</kbd> or <kbd>Backspace</kbd> |
-| Full screen on / off | <kbd>F11</kbd> or <kbd>Alt</kbd> + <kbd>Enter</kbd> |
+Up to four at once. The keyboard always works as the first controller.
+
+| Xbox | PlayStation | Keyboard |
+|---|---|---|
+| Left stick | Left stick | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or the arrows |
+| Right stick (camera) | Right stick | <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> |
+| A / B / X / Y | Cross / Circle / Square / Triangle | <kbd>Space</kbd> / <kbd>Shift</kbd> / <kbd>X</kbd> / <kbd>C</kbd> |
+| Left / right trigger | L2 / R2 | <kbd>Z</kbd> / <kbd>V</kbd> |
+| LB / RB (White / Black on the original) | L1 / R1 | <kbd>Q</kbd> / <kbd>E</kbd> |
+| Left / right stick click | L3 / R3 | <kbd>F</kbd> / <kbd>G</kbd> |
+| Start | Options | <kbd>Enter</kbd> |
+| Back: **the port's pause menu** | Create, Share or a press of the touchpad | <kbd>Esc</kbd> or <kbd>Backspace</kbd> |
+| | | <kbd>F11</kbd> or <kbd>Alt</kbd> + <kbd>Enter</kbd>: full screen on / off |
+
+On a Nintendo controller the buttons go by their place: the lower one (B) is A.
+
+> [!NOTE]
+> With DS4Windows running, turn on its option to hide the real controller, or close it: the game would see two.
 
 **Mission select:** press **LB + RB** at the title screen, pick a mission, then choose *New Game*.
 
