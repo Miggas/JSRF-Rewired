@@ -51,7 +51,7 @@ struct PortExactDepth {
 
 // The menus JSRF-Recomp laid out for a wide screen part by part (v209-v235: the map, the GG notebook,
 // the start menu's character select and the start menu in battles). Each part of such a menu, for
-// the rest of the scope: moved to the left (-1) or right (+1) edge as the HUD's pieces; stretched
+// the rest of the scope: moved to the left (-1) or right (+1) edge as the HUD's pieces (not at the HUD's size); stretched
 // across the whole width (2: the background grid and the bars); or moved with the left edge of a
 // column whose rows are stretched across (4: the notebook's headings, the column's 4:3 left edge
 // at `col`). Not in split screen. The menu reports its sides as its own (port_screen_row_fill(0)).
@@ -66,6 +66,7 @@ struct PortMenuPart {
 			return;
 		}
 		if (where == PORT_MENU_LEFT || where == PORT_MENU_RIGHT) {
+			port_hud_scaled(0);   // a menu's: the HUD Scale isn't for it
 			port_hud_anchor(where);
 		} else if (where == PORT_MENU_ACROSS) {
 			float m[16];
@@ -81,7 +82,7 @@ struct PortMenuPart {
 		}
 	}
 	~PortMenuPart() {
-		if (where == PORT_MENU_LEFT || where == PORT_MENU_RIGHT) port_hud_anchor(0);
+		if (where == PORT_MENU_LEFT || where == PORT_MENU_RIGHT) { port_hud_anchor(0); port_hud_scaled(1); }
 		else if (where == PORT_MENU_ACROSS) PopMatrix();
 		else if (where == PORT_MENU_COLUMN) port_hud_shift(0.0f);
 	}

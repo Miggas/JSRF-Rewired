@@ -2338,6 +2338,11 @@ a time, each checked against the old output:
     the brush's limits: 16:10 and 16:9 covered to the edges, but for a sliver (at most 1020 of 854x480's pixels)
     at the far right of the largest size, zoomed out; 21:9 has a gap there too, larger. 4:3 has gaps of its
     own in that size. The game was not run for this: the measure is the models' shapes, not its picture.
+- (2026-12-27) p290, the HUD Scale left the start menu alone (reported: its items grew, and a button shrank).
+  The menus laid out part by part (`PortMenuPart`: the map, the notebook, character select, the start menu in
+  battles) move theirs to the edges with the HUD's anchor (`port_hud_anchor`), which scales what it moves:
+  those grew about the screen's corners, one lying across the middle of the height was squeezed (each vertex goes
+  by its own half), and the rest stayed. A menu's part says it isn't scaled now (`port_hud_scaled(0)`).
 
 ## Native Linux: the plan (2026-12-27)
 
