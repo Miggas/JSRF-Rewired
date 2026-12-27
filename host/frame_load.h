@@ -1,5 +1,5 @@
 /* host/frame_load.h -- what the main thread's frames cost (d3d_present.c counts them; thread_load.cpp
-   logs them and reads the clock; info_view.cpp shows both). Counted up from the start; the readers
+   logs them and reads the clock). Counted up from the start; the readers
    keep what they last saw. */
 #ifndef HOST_FRAME_LOAD_H
 #define HOST_FRAME_LOAD_H

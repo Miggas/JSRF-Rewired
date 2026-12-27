@@ -2192,3 +2192,5 @@ a time, each checked against the old output:
 - (2026-12-27) p270: one wait ended more than 20 ms late gave the high-resolution timer up for good
   (`host/wait.c`); on the Deck that came in the second minute, and from then on the vertical blank's
   thread took 11% of a core and each frame's wait yielded 2 ms. Now it takes three in a row.
+- (2026-12-27) p271: the information box as in p259, without the work a frame and the clock (p263). The
+  log's `frames:` line has both.
