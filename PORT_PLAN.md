@@ -2126,3 +2126,15 @@ a time, each checked against the old output:
     window's pictures: whether the stretch in p265's log was the GPU.
   - Checked: the renderer's checks as before; the profile's own code with stand-ins for Windows' calls,
     on a program whose shares are known (75 and 25%: read as 75.5 and 24.5). Not tried under Wine.
+  p266's run (99th Street, 2,390 draws a frame, 4,128 frames, no `profile: off`: the file is whole all
+  the same). Of 11.8 ms a frame:
+  - **2.1 ms are clock reads**, for the `draw time:` line: 5 `QueryPerformanceCounter` a draw
+    (`d3dn_ticks`, 139 ns each under Proton: 1.7 ms) and the renderer's `TM_NOW` (0.35). In the slow
+    start (2 GHz) 3.3 of 18.4 ms: without them it fits a frame.
+  - 2.2 ms copy, compare or clear memory; whose they are isn't known, see below. 1.35 of it copies.
+  - Our Direct3D's draws 2.1, its calls 0.7, the renderer 1.8, the Vulkan backend 1.0; the game with
+    MUSASHI 1.7.
+  - The GPU takes 5.7 ms: it isn't the limit. The wait for a picture is 0.1 ms, but 9.5 in one stretch
+    of 10 s with the GPU at 4.1: the compositor held the pictures. It counts as work and so sets off the
+    busy wait for nothing.
+  - No callers: Ebp isn't in what Proton gives for CONTEXT_CONTROL. To mend for the next profile.
