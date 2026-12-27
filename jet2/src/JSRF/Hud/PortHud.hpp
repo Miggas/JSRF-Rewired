@@ -27,7 +27,7 @@ struct PortHudAnchor {
 struct Progress;
 struct Motion;
 // (with: another sprite of the menu, whose largest part the background layers are told by)
-void PortDrawFilled(Progress * sprite, Motion * anim, float frame, const char * what, Progress * with = NULL, Motion * withAnim = NULL);
+void PortDrawFilled(Progress * sprite, Motion * anim, float frame, const char * what, Progress * with = NULL);
 void PortDrawCut(Progress * sprite, Motion * anim, float frame);
 
 // For the rest of the scope: moved down by dy pixels of the 480 layout (not in split screen)

@@ -2310,6 +2310,14 @@ a time, each checked against the old output:
     wide as the screen already, with the fill of CGraffitiMenu, their parent, over its sides. They say the
     sides are their own, as graffiti select does (`port_screen_row_fill(0)`). Create's painting pages, laid out
     for 4:3, keep the fill.
+- (2026-12-27) p286, black corners in the garage's menus at times, gone when the menu was opened again. The
+  background layers `PortDrawFilled` finds were kept by the address of the menu's meshes; its file is freed as
+  it closes, and another menu's could come to the same address and be drawn with the wrong layers (its yellow
+  one kept off the fill's columns: black sides). There since p154, likely only now that p285 gave two more
+  menus to keep. Nothing is kept any more: the layers are told from the sprite at each draw.
+  - What isn't background is kept 2 pixels of the 640 layout further in, in every such menu (the grey corner
+    piece shows in them too, a thin line at the edge), and 4 in the graffiti menu: p285's 8 cut into the black
+    bars under its icons.
 
 ## Native Linux: the plan (2026-12-27)
 

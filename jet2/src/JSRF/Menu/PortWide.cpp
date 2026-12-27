@@ -20,83 +20,62 @@ extern "C" void port_log(const char * fmt, ...);
 // a part is a background layer from this share of the largest part's bounding radius
 #define PORT_WIDE_SHARE 0.5f
 
-struct PortWideSet {
-	ProgressMesh * of;           // the animation's meshes the parts were found in
-	ProgressMesh * parts[96];    // the background layers
-	int count;
-};
-static PortWideSet g_sets[16];
-static int g_setNext;
-static PortWideSet * g_cur;
+// The layers are told at every draw, from the sprite that is drawn: a menu's file is freed as it closes
+// and another's can take its address, so nothing found in one may be kept by address.
+static float g_layerFrom;   // the smallest radius of a background layer of the sprite being drawn
 
-static ProgressMesh * g_found[256];
-static float g_foundRadius[256];
-static int g_foundCount;
+// (the drawn parts are the leaves of the sprite's tree)
+static inline BOOL IsPart(const ProgressMesh * mesh) { return mesh->entry != NULL && mesh->child == NULL; }
 
-static void Collect(ProgressMesh * mesh, void *) {
-	if (mesh->entry != NULL && mesh->child == NULL && g_foundCount < 256) {
-		g_found[g_foundCount] = mesh;
-		g_foundRadius[g_foundCount++] = mesh->sphere.w;
-	}
-}
-
-static void MarkPart(ProgressMesh * mesh) {
-	int layer = 0;
-	for (int i = 0; i < g_cur->count; i++)
-		if (g_cur->parts[i] == mesh)
-			layer = 1;
-	port_screen_fill_cut(!layer);
-}
-
-// Finds a sprite's parts (g_found); the radius of the largest
-static float FindParts(Progress * sprite, Motion * anim) {
+static float LargestPart(const Progress * sprite) {
 	float largest = 0.0f;
-	g_foundCount = 0;
-	if (anim != NULL) {
-		PortVisitAnimated(sprite->meshes, anim, 0.0f, Collect, NULL);
-	} else {
-		for (UINT i = 0; i < sprite->matrixCount; i++)
-			Collect(&sprite->meshes[i], NULL);
-	}
-	for (int i = 0; i < g_foundCount; i++)
-		if (g_foundRadius[i] > largest) largest = g_foundRadius[i];
+	for (UINT i = 0; i < sprite->matrixCount; i++)
+		if (IsPart(&sprite->meshes[i]) && sprite->meshes[i].sphere.w > largest)
+			largest = sprite->meshes[i].sphere.w;
 	return largest;
 }
 
-void PortDrawFilled(Progress * sprite, Motion * anim, float frame, const char * what, Progress * with, Motion * withAnim) {
-	PortWideSet * set = NULL;
+static void MarkPart(ProgressMesh * mesh) {
+	port_screen_fill_cut(!(IsPart(mesh) && mesh->sphere.w >= g_layerFrom));
+}
+
+// A menu's parts in the log, the first time it is drawn (what: a literal, one a menu)
+static void LogParts(const Progress * sprite, const char * what) {
+	static const char * said[24];
+	char radii[512];
+	int i, n = 0, parts = 0, layers = 0;
+	for (i = 0; i < 24 && said[i] != NULL; i++)
+		if (said[i] == what)
+			return;
+	if (i == 24)
+		return;
+	said[i] = what;
+	radii[0] = 0;
+	for (UINT k = 0; k < sprite->matrixCount; k++) {
+		const ProgressMesh * mesh = &sprite->meshes[k];
+		if (!IsPart(mesh))
+			continue;
+		int big = mesh->sphere.w >= g_layerFrom;
+		parts++;
+		layers += big;
+		if (n < (int)sizeof radii - 16)
+			n += snprintf(radii + n, sizeof radii - n, " %.1f%s", mesh->sphere.w, big ? "*" : "");
+	}
+	port_log("wide menu: %s, %d of %d parts are its background (*), radius:%s\n", what, layers, parts, radii);
+}
+
+void PortDrawFilled(Progress * sprite, Motion * anim, float frame, const char * what, Progress * with) {
 	if (sprite == NULL)
 		return;
 	if (port_screen_width() == 640u || sprite->meshes == NULL) {
 		sprite->Draw(anim, frame);
 		return;
 	}
-	for (int i = 0; i < 16; i++)
-		if (g_sets[i].of == sprite->meshes)
-			set = &g_sets[i];
-	if (set == NULL) {
-		// (found again whenever the menu's file is loaded again, at other addresses)
-		float largest = with != NULL && with->meshes != NULL ? FindParts(with, withAnim) : 0.0f, own;
-		char radii[512];
-		int n = 0;
-		set = &g_sets[g_setNext];
-		g_setNext = (g_setNext + 1) % 16;
-		set->of = sprite->meshes;
-		set->count = 0;
-		own = FindParts(sprite, anim);
-		if (own > largest) largest = own;
-		radii[0] = 0;
-		for (int i = 0; i < g_foundCount; i++) {
-			int big = g_foundRadius[i] >= PORT_WIDE_SHARE * largest;
-			if (big && set->count < 96)
-				set->parts[set->count++] = g_found[i];
-			if (n < (int)sizeof radii - 16)
-				n += snprintf(radii + n, sizeof radii - n, " %.1f%s", g_foundRadius[i], big ? "*" : "");
-		}
-		port_log("wide menu: %s, %d of %d parts are its background (*), radius:%s\n",
-		         what, set->count, g_foundCount, radii);
-	}
-	g_cur = set;
+	float largest = LargestPart(sprite);
+	if (with != NULL && with->meshes != NULL && LargestPart(with) > largest)
+		largest = LargestPart(with);
+	g_layerFrom = PORT_WIDE_SHARE * largest;
+	LogParts(sprite, what);
 	const int was = port_screen_fill_cut(1);
 	g_portMeshAdjust = MarkPart;
 	sprite->Draw(anim, frame);
