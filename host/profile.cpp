@@ -146,7 +146,7 @@ DWORD Look() {
 	CONTEXT c;
 	unsigned n = 0;
 	memset(&c, 0, sizeof c);
-	c.ContextFlags = CONTEXT_CONTROL;
+	c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;   // (with the first alone Proton gives no Ebp)
 	const DWORD from = Us();
 	if (SuspendThread(s_main) == (DWORD)-1) return 0;
 	const BOOL got = GetThreadContext(s_main, &c);

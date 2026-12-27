@@ -2138,3 +2138,11 @@ a time, each checked against the old output:
     of 10 s with the GPU at 4.1: the compositor held the pictures. It counts as work and so sets off the
     busy wait for nothing.
   - No callers: Ebp isn't in what Proton gives for CONTEXT_CONTROL. To mend for the next profile.
+- (2026-12-27) p267, from that profile:
+  - The draws of one frame in 61 are timed, not of each (`d3dn_timed`); `draw time:` says how many, and
+    a `slow frame:` line has its drawing only when that frame was timed. The renderer's own timers are
+    gone: nothing read them. Expected on the Deck: 9.4 ms a frame at 3.46 GHz, 15.1 at 2.
+  - The wait for a picture isn't work any more (`count_work`), and `LIGHT` is 7.5.
+  - The profile asks for CONTEXT_INTEGER too, as the freeze watchdog does, whose callers are right on
+    the Deck.
+  - Checked: the renderer's checks, 600 pictures the same byte for byte as before.

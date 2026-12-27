@@ -13,6 +13,7 @@
 #include "wait.h"
 #include "frame_load.h"
 #include "profile.h"
+#include "../render/spent.h"
 #include "../include/port_info.h"
 
 void window_Set(uint32_t fb_va, uint32_t pitch);
@@ -24,15 +25,19 @@ void render_prebuild_hold(void);
 HostWait g_frame_wait;                 /* how its waits go, for the log (thread_load.cpp) */
 FrameLoad g_frame_load;
 
-/* The frame's work ends (pace() starts to wait), its slot at `slot` */
+/* The frame's work ends (pace() starts to wait), its slot at `slot`. What it waited for one of the
+   window's pictures isn't work: the compositor may hold them for most of a frame */
 static LARGE_INTEGER s_work_from;
 static void choose_wait(double ms);
 static void count_work(LONGLONG now, LONGLONG slot, LONGLONG freq)
 {
-    const double ms = (double)(now - s_work_from.QuadPart) * 1000.0 / (double)freq;
+    static double waited;
+    const double all = (double)(now - s_work_from.QuadPart) * 1000.0 / (double)freq;
+    const double ms = all - (g_render_spent.picture - waited);
+    waited = g_render_spent.picture;
     if (g_profile_on)
-        host_profile_frame(ms, now > slot);
-    if (!s_work_from.QuadPart || ms > 250.0)   /* the first, a load or the held game */
+        host_profile_frame(all, now > slot);
+    if (!s_work_from.QuadPart || all > 250.0)   /* the first, a load or the held game */
         return;
     g_frame_load.frames++;
     g_frame_load.late += now > slot;
@@ -48,7 +53,7 @@ static void count_work(LONGLONG now, LONGLONG slot, LONGLONG freq)
    and its clock up; light ones sleep, for the battery. The two limits are apart because the work
    itself gets shorter once the clock is up: with one limit it would go back and forth. */
 #define HEAVY 13.0                          /* ms a frame, smoothed over about half a second */
-#define LIGHT 9.5
+#define LIGHT 7.5                           /* at the full clock: at 2 GHz, where it may fall, it is 13 */
 enum { WAIT_AUTO, WAIT_ASLEEP, WAIT_BUSY, WAIT_KINDS };
 static int s_wait_kind;                     /* the Debug page's Frame Wait, not kept */
 static void choose_wait(double ms)

@@ -51,7 +51,6 @@ static uint32_t s_white2d, s_whitecube, s_white_samp;   /* what a stage without 
 static uint64_t s_n_draws, s_n_tris, s_n_uploads, s_n_readbacks, s_n_texup;
 static uint64_t s_n_gpucopy, s_n_present_reads, s_n_cpu_taken;
 static uint32_t s_frame = 1;
-static uint64_t s_tm[4];               /* see render_times */
 #include "timing.h"               /* TM_NOW */
 
 /* v312u: the see-through fix (before render_draw_raw) */
@@ -2156,11 +2155,9 @@ static void surf_readback(GlSurf *s, int why)
     px = scratch((size_t)s->w * s->h);
     if (!px)
         return;
-    uint64_t t0 = TM_NOW();
     rb_target_read(s->target, (int)s->w, (int)s->h, px);
     surf_store(s, px);
     s_n_readbacks++;
-    s_tm[1] += TM_NOW() - t0;
 }
 
 /* GL rows (bottom-up, A8R8G8B8) into the surface's guest memory. */
@@ -2356,11 +2353,9 @@ static void present_collect(void)
 {
     GlSurf *s = s_pend.surf;
     const uint32_t *px;
-    uint64_t t0;
     if (!s)
         return;
     s_pend.surf = NULL;
-    t0 = TM_NOW();
     px = rb_read_map();
     /* Not if it was read back synchronously after more drawing: guest
      * memory is newer than this. */
@@ -2373,7 +2368,6 @@ static void present_collect(void)
     }
     rb_read_done();
     s_n_present_reads++;
-    s_tm[1] += TM_NOW() - t0;
 }
 
 static void present_finish_if(GlSurf *s)
@@ -3691,10 +3685,8 @@ static void bind_texture(int stage, const RdTexture *t)
     int watched = !gpu_now && e->wm.ok && (!t->palette || e->wmp.ok);
     int need;
     if (watched) {
-        uint64_t t0 = TM_NOW();
         need = !(xbox_gw_clean(t->offset, t->bytes, &e->wm)
                  && (!t->palette || xbox_gw_clean(t->palette, 1024, &e->wmp)));
-        s_tm[2] += TM_NOW() - t0;
         if (!need) {
             s_n_wskip++;
         } else {
@@ -3726,20 +3718,17 @@ static void bind_texture(int stage, const RdTexture *t)
         need = !gpu_now && (e->checked_frame != s_frame
             || (t->bytes <= 256u * 1024u && e->rewritten) || probe);
         if (need && !e->rewritten && e->hash && t->bytes >= 16384u && tex_sparse_on()) {
-            uint64_t t0 = TM_NOW();
             uint64_t sh = tex_sparse(t, mem);
             if (sh == e->shash && (uint32_t)(s_frame - e->full_frame) < 16u) {
                 need = 0;
                 e->checked_frame = s_frame;
                 s_n_sparse++;
             }
-            s_tm[2] += TM_NOW() - t0;
         }
     }
     if (!e->id)
         need = 1;                      /* nothing uploaded yet */
     if (need) {
-        uint64_t t0 = TM_NOW();
         uint64_t h;
         int same_frame = e->checked_frame == s_frame;
         if ((int32_t)(e->w_ban - s_frame) <= 0) {
@@ -3755,7 +3744,6 @@ static void bind_texture(int stage, const RdTexture *t)
         e->full_frame = s_frame;
         if (t->bytes >= 16384u && tex_sparse_on())
             e->shash = tex_sparse(t, mem);
-        s_tm[2] += TM_NOW() - t0;
         if (h != e->hash && same_frame && e->hash)
             e->rewritten = 1;
         if (h != e->hash) {
@@ -3802,7 +3790,6 @@ static void bind_texture(int stage, const RdTexture *t)
             e->from_gpu = 0;
             s_n_texup++;
             s_n_texcomp += e->comp;
-            s_tm[3] += TM_NOW() - t0;
         }
     }
     /* Mip-mapped minification when the title asks for it. The Xbox GPU would
@@ -4411,15 +4398,6 @@ static void upload_vs(const RdVsState *vs)
     }
 }
 
-/* v142: where render_draw_raw's time goes (RECOMP_PROFILE): program,
- * surface, state, vertices, constants, the draw itself */
-static uint64_t s_td[6], s_td_t;
-static int s_td_on = -1;
-#define TD_MARK(k) do { \
-        if (s_td_on < 0) s_td_on = getenv("RECOMP_PROFILE") != NULL; \
-        if (s_td_on) { uint64_t _n = TM_NOW(); if ((k) >= 0) s_td[(k)] += _n - s_td_t; s_td_t = _n; } \
-    } while (0)
-
 /* ── v312u: the see-through fix (the way of it follows
  * JSRF-PC's see-through fix, spriteice/JSRF-PC, written for this renderer) ──
  * The game draws glass blended, with depth writes and the alpha test, as it
@@ -5009,7 +4987,6 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
     size_t ib = (size_t)n_idx * 4;
     const uint32_t k = s_raw_k;
     uint32_t i;
-    uint64_t t0 = TM_NOW();
     RdState solid;
     int see;
 
@@ -5033,7 +5010,6 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
     s_raw_mapped = 0;
     if (n_idx < 3 || ib > RD_IB_BYTES)
         return;
-    TD_MARK(-1);
     {
         GlProg *pr;
         if (vs->mode == RD_VS_PROGRAM) {
@@ -5051,11 +5027,9 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
             return;
         P = pick_prog(pr, st);           /* bound with the state, as one pipeline (apply_state) */
     }
-    TD_MARK(0);
     s = bind_surface(st);
     if (!s)
         return;
-    TD_MARK(1);
     {
         RbLayoutDesc ld;
         memset(&ld, 0, sizeof ld);
@@ -5083,7 +5057,6 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
         s_draw_layout_desc = ld;
     }
     apply_state(st, s);
-    TD_MARK(2);
     /* step 6.5: the streams for the draw's layout (described before apply_state, which binds it
      * into the pipeline), where render_map_native put them: one stream at 0, the base vertex
      * reaching it */
@@ -5093,9 +5066,7 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
             offs[i] = s_nat_ns == 1 ? 0 : (intptr_t)s_nat_at[i];
         rb_bind_vertex(s_draw_layout, s_rv.buf, offs, s_ri.buf, (const float (*)[4])s_nat_cval);
     }
-    TD_MARK(3);
     upload_vs(vs);
-    TD_MARK(4);
     {
         size_t ioff = ring_alloc(&s_ri, ib, 4);
         const uint32_t first = (uint32_t)(ioff / 4);
@@ -5109,12 +5080,10 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
             see_second(st, s, n_idx, first, s_nat_base);
         tq_end(tq); fx_end(fx);
     }
-    TD_MARK(5);
     s->dirty = 1;
     s->draws++;
     s_n_draws++;
     rb_gpu_frame_mark();
-    s_tm[0] += TM_NOW() - t0;
     s_n_tris += n_idx / 3;
 }
 
