@@ -2255,6 +2255,12 @@ a time, each checked against the old output:
     threads, the window, the shaders made at the start, then the game's own loop at 50 frames a second and
     more, until it asks for `Progress.dat`, which isn't here. Not yet run with the disc's files.
 
+- (2026-12-27) p280, Linux: SDL shipped beside the program. On the Deck p279 didn't start: SteamOS has no 32-bit
+  libSDL2-2.0.so.0. The one shipped (2.32.10, from PyPI's pysdl2-dll, zlib licence) needs the C library alone and
+  loads X11, sound and Vulkan as it finds them; the program looks in its own folder ($ORIGIN). Clutch's ear
+  "still bugged on Linux" was an old jsrf_port.exe started by the Steam shortcut: the game's own loader, run
+  on his file in the Linux program, puts the ear right.
+
 ## Native Linux: the plan (2026-12-27)
 
 One 32-bit program for Linux (the Deck first), from the same sources, without Wine. Measured first:

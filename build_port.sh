@@ -6,7 +6,8 @@
 # Zig 0.13.0, as the mod tool downloads it (pip install ziglang==0.13.0): the builds sent were made
 # with it (0.17's clang refuses the renderer's GLintptr/intptr_t mix; after another version, CLEAN=1).
 # SDL2 2.30.9's MinGW build in SDL_I686 (its headers for Linux too, which links SDL_I386: a 32-bit
-# libSDL2-2.0.so.0, 2.0.18 or newer, not shipped but the system's or Steam's).
+# libSDL2-2.0.so.0 that needs nothing but the C library, shipped beside the program, as SteamOS has none:
+# the one in PyPI's pysdl2-dll 2.32.10 for manylinux2014_i686 is).
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 ZIG=${1:-$HERE/../deps/zig/ziglang/zig}
@@ -122,9 +123,11 @@ PY
 	# this one does, and is of no other use (by its name the program asks for librt, a part of glibc, instead)
 	echo '.globl _IO_stdin_used; .data; .long _IO_stdin_used; .section .note.GNU-stack,"",@progbits' | tr ';' '\n' > "$B/mentions.s"
 	"$ZIG" cc -target x86-linux-gnu.2.31 -shared -nostdlib -Wl,-soname,librt.so.1 -o "$B/libmentions.so" "$B/mentions.s"
+	# $ORIGIN: the library is found in the program's folder (Steam's own, where it sets a path to one, is taken
+	# before it, and does as well)
 	# glibc 2.31: what Steam's runtime and any system since 2020 have
-	"$ZIG" c++ -target x86-linux-gnu.2.31 -no-pie $OPT -g -o "$B/jsrf_port" $(cat "$B/objects.txt") "$B/folded.o" \
-		"${SDL_I386:-/tmp/sdl32/usr/lib/i386-linux-gnu/libSDL2-2.0.so.0}" "$B/libmentions.so" -lm -lpthread -ldl 2> "$B/link.txt" || { echo "link failed:"; head -60 "$B/link.txt"; exit 1; }
+	"$ZIG" c++ -target x86-linux-gnu.2.31 -no-pie -Wl,-rpath,'$ORIGIN' $OPT -g -o "$B/jsrf_port" $(cat "$B/objects.txt") "$B/folded.o" \
+		"${SDL_I386:-/tmp/sdl32own/libSDL2-2.0.so.0}" "$B/libmentions.so" -lm -lpthread -ldl 2> "$B/link.txt" || { echo "link failed:"; head -60 "$B/link.txt"; exit 1; }
 	if readelf -r "$B/jsrf_port" 2> /dev/null | grep -q R_386_COPY; then
 		echo "a library's variable is copied into the program (os/linux/include/stdio.h):"; readelf -r "$B/jsrf_port" | grep R_386_COPY; exit 1
 	fi
