@@ -2289,6 +2289,12 @@ a time, each checked against the old output:
     they are taken there too (`port_halted`), so the window closes.
   - tools/os_test: 97 checks.
 
+- (2026-12-27) p283 on the Deck: the first full run of the native Linux program, four minutes: a save loaded, five
+  areas, the pause menu, left by its quit window; no error in the log, written pages tracked, 60 frames a
+  second. Against p269 through Proton (2x, the same stages, not the same route): the game thread's work a
+  frame is about the same (stage 9: 3.9 to 10.2 ms against 3.2 to 8.9; stages 4 to 6: 2.2 to 3.1 against
+  1.7 to 2.9). Wine's own threads are gone. Not told by the log: saving, spraying, Clutch's ear.
+
 ## Native Linux: the plan (2026-12-27)
 
 One 32-bit program for Linux (the Deck first), from the same sources, without Wine. Measured first:
