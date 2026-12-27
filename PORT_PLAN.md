@@ -2350,6 +2350,11 @@ a time, each checked against the old output:
   own, so at a steady 60 frames a second an Xbox would do the same; its slower moments there would hide it
   (likely, not measured). A line now stays up until its voice ends (`RadioVoiceSpeaks`, CMission.cpp), as
   Professor K's do in the original, 10 seconds more at most.
+- (2026-12-27) p292, Professor K turned French in the terror drone's mission (0514; reported, the recomp had it
+  too). A fault in the game's data: the English line has no end (`$r` and a zero; it stops at "...on it.$a$r "),
+  the only one so among the 311 missions' texts (six more have a space after theirs, which shows nothing), and
+  the text box read on into the next string, the same line in French. `setShowText` gives a text without an end the one the others have
+  (`EndedText`, MessageWindowCalls.cpp). The files stay as they are.
 
 ## Native Linux: the plan (2026-12-27)
 

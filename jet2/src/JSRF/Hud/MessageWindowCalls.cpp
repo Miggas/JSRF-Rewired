@@ -7,11 +7,41 @@ method of it.
 
 #include "MessageWindowCalls.hpp"
 
+#ifdef JSRF_PORT
+// port: a text ends with "$r" and a zero; every reader goes on until it finds the two (printableStrLen).
+// One of the missions' texts has no such end (mssn0514, Professor K on the terror drone, in English: its last
+// page is "...on it.$a$r "), and what lies behind it, the same line in French, was read on into. Such a text
+// is given the end the others have, "$r$e$r", in `out` (six more have it with a space behind: that goes);
+// any other is returned as it is. Not one with an
+// answer's codes ($s, $j): the line numbers behind those are plain bytes, which may be zero.
+static char * EndedText(char * str, char * out, UINT size) {
+	if (str == NULL) return str;
+	UINT n = 0;
+	for (; str[n] != 0; n++) {
+		if (str[n] == '$' && (str[n + 1] == 's' || str[n + 1] == 'j')) return str;
+	}
+	if (n >= 2 && str[n - 2] == '$' && str[n - 1] == 'r') return str;
+	while (n > 0 && str[n - 1] == ' ') n--;
+	if (n + 7 > size) return str;
+	memcpy(out, str, n);
+	out[n] = 0;
+	if (n >= 4 && memcmp(str + n - 4, "$e$r", 4) == 0) return out;
+	if (n >= 2 && str[n - 2] == '$' && str[n - 1] == 'r') n -= 2;   // the last page's own end...
+	if (n >= 2 && str[n - 2] == '$' && str[n - 1] == 'a') n -= 2;   // ...and its going on to a next one
+	memcpy(out + n, "$r$e$r", 7);
+	return out;
+}
+#endif
+
 // Address: 0x000FEA80
 // Status: matching
 void setShowText(int kind, int iconCharacter, UINT charDelay, char * str, int canSkip) {
 	CMessageWindowManager * manager = (CMessageWindowManager *)g_lpActMan->GetAction(eACTID_MISSIONMANAGERCHILD_0x1165);
 	if (manager != NULL) {
+#ifdef JSRF_PORT
+		char ended[1024];   // the window copies its text
+		str = EndedText(str, ended, sizeof(ended));
+#endif
 		manager->ShowKindMessage(kind, iconCharacter, charDelay, str, canSkip, NULL);
 	}
 }
