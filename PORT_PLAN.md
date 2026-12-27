@@ -2171,3 +2171,17 @@ a time, each checked against the old output:
     notice taken out, so the test sees such faults). The renderer's 600 pictures drawn from kept
     vertices, Vulkan and OpenGL: the same.
   - Not known until it runs: how much it saves. The copies and lists were some 1.8 of the 10 ms.
+  p268's run on the Deck (99th Street, then other stages; nothing seen out of place): 97 to 99% of the
+  draws made from what is kept, no write missed, 18 to 25 MB. In the heavy spot 11.0 ms a frame at
+  2.07 GHz with the wait asleep and nothing dropped (p265: 15 to 16, more than half late); with the
+  profile on 12.7 there and 8.2 at the full clock (p267: 9.7). What is left is spread: the largest single
+  things are memcmp (0.9 at the mean of 2.6 GHz), memmove and memset (0.4 each).
+- (2026-12-27) p269, two of the frame's waits (`host/d3d_present.c`):
+  - The busy wait only where it is needed: `HEAVY` 14.5 and `LIGHT` 8.5 (13 and 7.5), so that 99th Street
+    sleeps at 2 GHz and goes back to it.
+  - A full line of pictures runs out again (`line_full`). For 40 to 70 s at a time in the logs of p266
+    and p268 every frame waited for a picture, work and wait 16.7 ms together, until a load or the pause
+    menu: a stall of the screen's side fills the line and nothing empties it. (A simulation gives the
+    log's 11.0 and 5.7 ms after a stall of 80 ms, and not after a hitch of the game's own.) Two frames
+    are left out when frames keep waiting, more rarely each time where it doesn't help; not with v-sync.
+    `frames:` counts them. What fills it on the Deck is inferred, not seen.

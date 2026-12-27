@@ -208,6 +208,9 @@ void WatchClock(Clock * c) {
 void ReportFrames(const Clock & c) {
 	static unsigned s_frames, s_late;
 	static double s_work;
+	static unsigned s_leftOut;
+	unsigned leftOut = g_frame_load.left_out - s_leftOut;
+	s_leftOut += leftOut;
 	unsigned frames = g_frame_load.frames - s_frames, late = g_frame_load.late - s_late;
 	double work = g_frame_load.work - s_work;
 	static RenderSpent s_spent;
@@ -221,6 +224,7 @@ void ReportFrames(const Clock & c) {
 		port_log("frames: %u, %.1f ms of work each, %.1f at most, %u late; waiting %s", frames, work / frames,
 		         g_frame_load.most, late, g_frame_wait.busy ? "busy" : "asleep");
 		if (gpu > 0.0) port_log("; the GPU %.1f ms each, %.1f waiting for a picture to show it in", gpu / frames, picture / frames);
+		if (leftOut) port_log(", %u left out for the screen to catch up", leftOut);
 		if (c.n) {
 			char governor[32];
 			if (!ReadClockFile(g_frame_load.core, "scaling_governor", governor, sizeof governor)) strcpy(governor, "?");

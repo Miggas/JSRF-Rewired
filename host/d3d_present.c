@@ -14,6 +14,7 @@
 #include "frame_load.h"
 #include "profile.h"
 #include "../render/spent.h"
+#include "../render/present_options.h"
 #include "../include/port_info.h"
 
 void window_Set(uint32_t fb_va, uint32_t pitch);
@@ -28,12 +29,13 @@ FrameLoad g_frame_load;
 /* The frame's work ends (pace() starts to wait), its slot at `slot`. What it waited for one of the
    window's pictures isn't work: the compositor may hold them for most of a frame */
 static LARGE_INTEGER s_work_from;
+static double s_held;                       /* ms of it that frame waited for a picture */
 static void choose_wait(double ms);
 static void count_work(LONGLONG now, LONGLONG slot, LONGLONG freq)
 {
     static double waited;
     const double all = (double)(now - s_work_from.QuadPart) * 1000.0 / (double)freq;
-    const double ms = all - (g_render_spent.picture - waited);
+    const double ms = all - (s_held = g_render_spent.picture - waited);
     waited = g_render_spent.picture;
     if (g_profile_on)
         host_profile_frame(all, now > slot);
@@ -52,8 +54,8 @@ static void count_work(LONGLONG now, LONGLONG slot, LONGLONG freq)
    frames were late. So while the frames are heavy the wait is yielded, which keeps the processor busy
    and its clock up; light ones sleep, for the battery. The two limits are apart because the work
    itself gets shorter once the clock is up: with one limit it would go back and forth. */
-#define HEAVY 13.0                          /* ms a frame, smoothed over about half a second */
-#define LIGHT 7.5                           /* at the full clock: at 2 GHz, where it may fall, it is 13 */
+#define HEAVY 14.5                          /* ms a frame, smoothed over about half a second */
+#define LIGHT 8.5                           /* at the full clock: at 2 GHz, where it may fall, some 14 */
 enum { WAIT_AUTO, WAIT_ASLEEP, WAIT_BUSY, WAIT_KINDS };
 static int s_wait_kind;                     /* the Debug page's Frame Wait, not kept */
 static void choose_wait(double ms)
@@ -74,6 +76,39 @@ const char *host_frame_wait_label(void)
 {
     static const char *const kinds[WAIT_KINDS] = { "Auto", "Asleep", "Busy" };
     return kinds[s_wait_kind];
+}
+
+/* The window's pictures in line for the screen should be one or none. When the screen stalls for a
+   moment while frames keep coming, all of them end up in line, and as both go at the same rate they
+   stay there: every frame then waits for a picture to come free and is seen two frames late (on the
+   Steam Deck for minutes, until a load or the pause menu let the line run out). So when frames keep
+   waiting two of them are left out. Where a wait is how frames are shown at all that changes nothing:
+   it is tried twice as rarely each time. 1: leave this one out. */
+static int line_full(void)
+{
+    static unsigned run, clear, since, gap = 60, owed;
+    if (present_vsync())
+        return 0;
+    since++;
+    if (s_held > 2.0) {
+        run++;
+        clear = 0;
+    } else {
+        run = 0;
+        if (++clear > 1200)
+            gap = 60;
+    }
+    if (!owed && run >= 10 && since >= gap) {
+        owed = 2;
+        gap = gap < 7200 ? gap * 2 : gap;
+        since = 30;
+    }
+    if (!owed || since < 30)
+        return 0;
+    owed--;
+    since = 0;
+    g_frame_load.left_out++;
+    return 1;
 }
 
 /* Held until the frame's slot */
@@ -101,6 +136,8 @@ static void pace(void)
         s_work_from = now;
         return;
     }
+    if (line_full())
+        next.QuadPart = now.QuadPart + period;
     g_profile_waits = 1;
     host_wait_until(&g_frame_wait, next.QuadPart);
     g_profile_waits = 0;

@@ -7,6 +7,7 @@
 extern "C" {
 #endif
 typedef struct {
+    volatile unsigned left_out;         /* for the line of pictures to run out (line_full) */
     volatile unsigned frames, late;     /* late: its work ended after its slot */
     volatile double   work, most;       /* ms from one frame's wait to the next, but for the wait for a picture; the longest since the last report */
     volatile unsigned draws;            /* the last one's */
