@@ -1,4 +1,4 @@
-/* os/linux/port_log.c -- the port's log on Linux: jsrf_port.log beside the program, with what the renderer and
+/* os/linux/port_log.c -- the port's log on Linux: jsrf_rewired.log beside the program, with what the renderer and
    the libraries write to stderr and stdout, so everything is in one file in order. Started from a terminal,
    it shows there instead when JSRF_PORT_TERMINAL is set. Named logs: as os/win/port_log.cpp. */
 #include <limits.h>
@@ -20,7 +20,7 @@ static void start(void)
 {
 	s_start = time(NULL);
 	if (getenv("JSRF_PORT_TERMINAL") == NULL) {
-		snprintf(s_path, sizeof s_path, "%.4000sjsrf_port.log", os_program_dir());
+		snprintf(s_path, sizeof s_path, "%.4000sjsrf_rewired.log", os_program_dir());
 		if (freopen(s_path, "w", stderr) != NULL)
 			dup2(fileno(stderr), fileno(stdout));
 		else
@@ -38,7 +38,7 @@ void port_log_named(void)
 	if (s_named || !s_path[0])
 		return;
 	strftime(stamp, sizeof stamp, "%Y-%m-%d_%H-%M-%S", localtime(&s_start));
-	snprintf(path, sizeof path, "%.4000sjsrf_port_%s_%s.log", os_program_dir(), r && r[0] == 'v' ? "vk" : "gl", stamp);
+	snprintf(path, sizeof path, "%.4000sjsrf_rewired_%s_%s.log", os_program_dir(), r && r[0] == 'v' ? "vk" : "gl", stamp);
 	if (rename(s_path, path) == 0)
 		s_named = 1;
 	else

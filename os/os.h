@@ -16,7 +16,7 @@ void        os_setenv(const char *name, const char *value);
 unsigned    os_processor(void);                   /* the one this thread runs on */
 void        os_exact_sleep(void);                 /* sleeps end near the millisecond asked for, from now on */
 
-/* jsrf_port.ini, beside the program (win/ini.c, linux/ini.c). A key's text as it is written after the "=",
+/* jsrf_rewired.ini, beside the program (win/ini.c, linux/ini.c). A key's text as it is written after the "=",
    comment and all; set keeps every other line */
 void os_ini_start(const char *defaults, int size);          /* made with these when it isn't there */
 int  os_ini_ready(void);

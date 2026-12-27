@@ -82,7 +82,7 @@ void host_paths_init(void) {
 	MakeDirs(g_udataDir);
 	MakeDirs(g_tdataDir);
 	port_log("game folder: %s (%s, title id %08lx)\n", g_gameDir, Exists(xbe) ? xbe : "no XBE found", (unsigned long)g_titleId);
-	if (!Exists(xbe)) port_log("  the game's files are not here: put jsrf_port.exe in the game folder or set JSRF_GAME_DIR\n");
+	if (!Exists(xbe)) port_log("  the game's files are not here: put jsrf_rewired.exe in the game folder or set JSRF_GAME_DIR\n");
 }
 
 // Whether the game's files are there: nothing can run without them, so the player is told
@@ -114,7 +114,7 @@ int host_game_found(void) {
 	}
 	wcscpy(text, L"The game's files are not in this folder:\n");
 	wcscat(text, dir);
-	wcscat(text, L"\\\n\nPut jsrf_port.exe in the folder with default.xbe and Media.");
+	wcscat(text, L"\\\n\nPut jsrf_rewired.exe in the folder with default.xbe and Media.");
 	MessageBoxW(NULL, text, L"JSRF Rewired", MB_OK | MB_ICONERROR);
 	return 0;
 }

@@ -63,26 +63,26 @@ Everything added to the original look and controls can be turned off.
 ### Windows
 
 1. Copy `default.xbe` and `Media` from your disc into a folder.
-2. Put `jsrf_port.exe` in the same folder.
+2. Put `jsrf_rewired.exe` in the same folder.
 3. Run it.
 
 ### Linux
 
 1. Copy `default.xbe` and `Media` from your disc into a folder.
-2. Extract the Linux package into the same folder. `jsrf_port` and `libSDL2-2.0.so.0` must stay together.
+2. Extract the Linux package into the same folder. `jsrf_rewired` and `libSDL2-2.0.so.0` must stay together.
 3. Run it:
 
    ```sh
-   ./jsrf_port
+   ./jsrf_rewired
    ```
 
-If it says *permission denied*, run `chmod +x jsrf_port` once.
+If it says *permission denied*, run `chmod +x jsrf_rewired` once.
 
 ### Steam Deck
 
 Follow the Linux steps in Desktop Mode, then:
 
-1. In Steam, choose **Games → Add a Non-Steam Game → Browse** and pick `jsrf_port`. You may need to show
+1. In Steam, choose **Games → Add a Non-Steam Game → Browse** and pick `jsrf_rewired`. You may need to show
    all file types.
 2. Open its **Properties** and check that **Start In** is the game's folder.
 3. Under **Compatibility**, leave *Force the use of a specific Steam Play compatibility tool* **off**.
@@ -95,8 +95,8 @@ Follow the Linux steps in Desktop Mode, then:
 > JSRF/
 > ├── default.xbe
 > ├── Media/
-> └── jsrf_port.exe          (Windows)
->     jsrf_port              (Linux, with libSDL2-2.0.so.0)
+> └── jsrf_rewired.exe       (Windows)
+>     jsrf_rewired           (Linux, with libSDL2-2.0.so.0)
 > ```
 > Windows and Linux can share one folder, along with its saves and settings. Saves are in `UDATA`.
 
@@ -143,7 +143,7 @@ Open it from the pause menu.
 Press **Back** while playing and open **Settings**. Changes are saved straight away. A `*` marks one that
 takes effect the next time you start the game.
 
-They are kept in `jsrf_port.ini`, next to the program, where you can also edit them. Delete the file to get
+They are kept in `jsrf_rewired.ini`, next to the program, where you can also edit them. Delete the file to get
 the defaults back.
 
 <details>
@@ -218,11 +218,11 @@ The Debug page has:
 |---|---|
 | *The game's files are not in this folder* | The program must be next to `default.xbe` and `Media` |
 | Linux: it doesn't start | Run it from a terminal to see the error. A missing library or graphics driver must be the **32-bit** one |
-| Steam Deck: an old version still starts | Remove it from Steam and add `jsrf_port` again |
+| Steam Deck: an old version still starts | Remove it from Steam and add `jsrf_rewired` again |
 | Wrong or missing graphics | Set `renderer=opengl` and see whether it's still there |
-| Anything else | Look in `jsrf_port.log`, next to the program |
+| Anything else | Look in `jsrf_rewired.log`, next to the program |
 
-When you report a problem, attach `jsrf_port.log` and say where in the game it happened.
+When you report a problem, attach `jsrf_rewired.log` and say where in the game it happened.
 
 ## Building
 
@@ -235,10 +235,10 @@ package. The Linux version also needs a 32-bit `libSDL2-2.0.so.0`; the one in Py
 ```sh
 export SDL_I686=/path/to/SDL2-2.30.9/i686-w64-mingw32
 
-# Windows: build/win/jsrf_port.exe
+# Windows: build/win/jsrf_rewired.exe
 ./build_port.sh /path/to/zig build/win
 
-# Linux: build/linux/jsrf_port
+# Linux: build/linux/jsrf_rewired
 TARGET=linux SDL_I386=/path/to/libSDL2-2.0.so.0 ./build_port.sh /path/to/zig build/linux
 ```
 

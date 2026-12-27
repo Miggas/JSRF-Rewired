@@ -1,4 +1,4 @@
-/* port/host/port_log.h -- the port's log (stderr and jsrf_port.log beside the program). */
+/* port/host/port_log.h -- the port's log (stderr and jsrf_rewired.log beside the program). */
 #ifndef PORT_LOG_H
 #define PORT_LOG_H
 #ifdef __cplusplus

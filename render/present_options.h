@@ -1,4 +1,4 @@
-/* present_options.h: how frames are shown, as the settings (jsrf_port.ini, then our menu) have it
+/* present_options.h: how frames are shown, as the settings (jsrf_rewired.ini, then our menu) have it
  * now; read by whichever backend shows them, at each frame. */
 #ifndef RENDER_PRESENT_OPTIONS_H
 #define RENDER_PRESENT_OPTIONS_H

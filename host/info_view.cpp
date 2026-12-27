@@ -4,7 +4,7 @@
    surface or rail, and zones. The game's part comes each frame from JSRF/Player/PortInfo.cpp; while
    none does (menus, scripted cutscenes) only the rest shows. Not in photos.
 
-   [debug] info=1 in jsrf_port.ini, or the Debug page's row, which keeps it there (settings.cpp). */
+   [debug] info=1 in jsrf_rewired.ini, or the Debug page's row, which keeps it there (settings.cpp). */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <math.h>

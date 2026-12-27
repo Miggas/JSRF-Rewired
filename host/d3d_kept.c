@@ -11,7 +11,7 @@
        twice in a frame is drawn as filled each time.
    As with the textures one kept range a frame is read again and any write missed is logged.
 
-   Only draws with one stream of vertices from the game's buffers. RECOMP_KEEP_VERTICES=0 (jsrf_port.ini
+   Only draws with one stream of vertices from the game's buffers. RECOMP_KEEP_VERTICES=0 (jsrf_rewired.ini
    keep_vertices) copies every draw's, to compare. */
 #include <stdlib.h>
 #include <string.h>

@@ -1,4 +1,4 @@
-/* host/profile.cpp -- a profile of the main thread, taken with [debug] profile=1 in jsrf_port.ini
+/* host/profile.cpp -- a profile of the main thread, taken with [debug] profile=1 in jsrf_rewired.ini
    (RECOMP_PROFILE) from the pause menu's Resume until it is opened again: about 450 times a second a thread of its own stops the main one for a moment and notes where it is and
    who called it, frame by frame, with what each frame cost. All of it goes to a file next to the log,
    jsrf_profile_<when>.bin, which tools/profile.py reads with the build's .pdb.

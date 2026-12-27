@@ -1,5 +1,5 @@
 /* port/host/crash.cpp -- a crash is logged with where it happened: the exception, the address as an
-   offset in jsrf_port.exe (the build's symbols turn it into a function: llvm-nm -n), the registers
+   offset in jsrf_rewired.exe (the build's symbols turn it into a function: llvm-nm -n), the registers
    and the return addresses up the frame chain (the build keeps frame pointers). */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>

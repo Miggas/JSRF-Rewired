@@ -220,7 +220,7 @@ void host_paths_init(void)
 	s_titleId = title_id(xbe);
 	port_log("game folder: %s (%s, title id %08lx)\n", s_drive.game, s_titleId ? xbe : "no XBE found", s_titleId);
 	if (!s_titleId) {
-		port_log("  the game's files are not here: put jsrf_port in the game folder or set JSRF_GAME_DIR\n");
+		port_log("  the game's files are not here: put jsrf_rewired in the game folder or set JSRF_GAME_DIR\n");
 		return;
 	}
 	if (cache != NULL && *cache)
@@ -257,7 +257,7 @@ int host_game_found(void)
 		port_log("    %d in all\n", n);
 	}
 	snprintf(text, sizeof text, "The game's files are not in this folder:\n%s\n\n"
-	         "Put jsrf_port in the folder with default.xbe and Media.", s_drive.game);
+	         "Put jsrf_rewired in the folder with default.xbe and Media.", s_drive.game);
 	os_tell("JSRF Rewired", text);
 	return 0;
 }

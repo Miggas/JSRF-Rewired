@@ -8,7 +8,7 @@
    lay its trails the renderer runs a radial blur over the picture, clear around the player, with
    speed lines (render_boost_fx, render/render.c), fading in over 8 frames and out over 14.
      RECOMP_BOOST_EFFECT   new (the default), smooth (no effect: the plain picture at 60 fps),
-                           original (the game's trails)    [game] boost_effect in jsrf_port.ini
+                           original (the game's trails)    [game] boost_effect in jsrf_rewired.ini
      RECOMP_BOOST_STRENGTH 0.1-1, default 0.55              [game] boost_strength */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """tools/profile.py -- reads a profile of the main thread (host/profile.cpp: [debug] profile=1).
 
-usage: tools/profile.py jsrf_profile_<when>.bin jsrf_port.exe [options]     (the .pdb beside the .exe)
+usage: tools/profile.py jsrf_profile_<when>.bin jsrf_rewired.exe [options]     (the .pdb beside the .exe)
   --late               only the frames that were late        --heavy MS    only those with more work than this
   --from S --to S      only this part, in seconds            --ghz A-B     only at these clocks
   --top N              rows a table (40)
@@ -50,7 +50,7 @@ class Symbols:
     def __init__(self, p, exe):
         self.p, self.exe, self.known = p, exe, {}
         self.base, self.size = next((b, s) for b, s, n in p['modules'] if n.lower() == os.path.basename(exe).lower()
-                                    or n.lower().startswith('jsrf_port'))
+                                    or n.lower().startswith('jsrf_rewired'))
 
     def inside(self, a):
         return 0 <= a - self.base < self.size

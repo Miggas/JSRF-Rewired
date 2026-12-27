@@ -2296,6 +2296,10 @@ a time, each checked against the old output:
   1.7 to 2.9). Wine's own threads are gone. Saving, graffiti and Clutch's ear are right there too.
 - (2026-12-27) The README written again: the port as it is now, on Windows, Linux and the Deck, how to add it to
   Steam, the controls and every setting. NOTICE has SDL2.
+- (2026-12-27) p284, the name: the program is `jsrf_rewired` (`jsrf_rewired.exe` and `.pdb`, `jsrf_rewired` on
+  Linux), its files `jsrf_rewired.ini` and `jsrf_rewired.log`, the named logs `jsrf_rewired_vk_<when>.log`. Where
+  there is no `jsrf_rewired.ini`, a `jsrf_port.ini` is renamed to it, so the settings stay (tools/os_test: 101
+  checks). The entries before this one have the old name, `jsrf_port`.
 
 ## Native Linux: the plan (2026-12-27)
 
@@ -2322,7 +2326,7 @@ our own (`os/win`, `os/linux`), not `#ifdef`s through the code; no Wine code.
 3. Done (p279): the window and keys (render/window.c had an SDL one), pads and sound through SDL.
 4. As far as it goes here: done. Next on the Deck: menus, a stage, sound, saves, photo mode, the pause menu,
    compared with the Windows build.
-5. Done: the package (`jsrf_port`, `libSDL2-2.0.so.0`, SDL's note), how to add it to Steam and the README. Still to
+5. Done: the package (`jsrf_rewired`, `libSDL2-2.0.so.0`, SDL's note), how to add it to Steam and the README. Still to
    play natively: missions, cutscenes and photo mode.
 
 What was learnt on the way:

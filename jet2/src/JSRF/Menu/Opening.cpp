@@ -56,7 +56,7 @@ Opening::~Opening() {
 }
 
 #ifdef JSRF_PORT
-// port: skip_intro (jsrf_port.ini): the logo cards and the graffiti warning go by at once, through the
+// port: skip_intro (jsrf_rewired.ini): the logo cards and the graffiti warning go by at once, through the
 // task's own skip path (as if A or START were pressed every frame); the warning takes a skip only after
 // 420 frames, so its counter is moved past that; the task ends only once it has started the cache
 // builder, as the full sequence always does first; and every fade started meanwhile goes straight to

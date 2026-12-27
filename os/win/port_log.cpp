@@ -1,10 +1,10 @@
-/* port/host/port_log.cpp -- the port's log, jsrf_port.log in the working directory. The renderer (the
+/* port/host/port_log.cpp -- the port's log, jsrf_rewired.log in the working directory. The renderer (the
    recomp's C code) writes to stderr and stdout, so both are sent to the same file: one log with
    everything in order.
 
-   Named logs ([debug] named_logs in jsrf_port.ini): the log's name says which
-   renderer drew and when the game started, as the recomp's does (jsrf_port_vk_2026-12-25_12-18-00.log),
-   so no run replaces another's. The log starts as jsrf_port.log, before the settings are read, and is
+   Named logs ([debug] named_logs in jsrf_rewired.ini): the log's name says which
+   renderer drew and when the game started, as the recomp's does (jsrf_rewired_vk_2026-12-25_12-18-00.log),
+   so no run replaces another's. The log starts as jsrf_rewired.log, before the settings are read, and is
    moved to its name with what it holds. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -16,7 +16,7 @@
 #include <time.h>
 #include "../../host/port_log.h"
 
-static const char kPlain[] = "jsrf_port.log";
+static const char kPlain[] = "jsrf_rewired.log";
 static int g_logOpen, g_logNamed;
 static time_t g_logStart;
 
@@ -43,17 +43,17 @@ extern "C" void port_log_named(void) {
 	const char *r = getenv("RECOMP_RENDERER");
 	if (!g_logOpen || g_logNamed) return;
 	strftime(stamp, sizeof stamp, "%Y-%m-%d_%H-%M-%S", localtime(&g_logStart));
-	snprintf(name, sizeof name, "jsrf_port_%s_%s.log",
+	snprintf(name, sizeof name, "jsrf_rewired_%s_%s.log",
 	         r && r[0] == 'v' ? "vk" : r && r[0] == 's' ? "sw" : "gl", stamp);
 	mbstowcs(wide, name, 64);
 	// (the game's A file functions take Xbox paths)
-	if (!CopyFileW(L"jsrf_port.log", wide, FALSE)) {
+	if (!CopyFileW(L"jsrf_rewired.log", wide, FALSE)) {
 		port_log("named logs: %s can't be made (error %lu)\n", name, GetLastError());
 		return;
 	}
 	g_logNamed = 1;
 	port_log_to(name, "a");
-	DeleteFileW(L"jsrf_port.log");
+	DeleteFileW(L"jsrf_rewired.log");
 }
 
 extern "C" void port_log(const char *fmt, ...) {

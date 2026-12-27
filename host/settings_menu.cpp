@@ -1,4 +1,4 @@
-/* host/settings_menu.cpp -- the pause menu's Settings: jsrf_port.ini's options changed in game, in
+/* host/settings_menu.cpp -- the pause menu's Settings: jsrf_rewired.ini's options changed in game, in
    three tabs (Gameplay, Video, Sound). Each change is saved to the ini at once and, where the part
    it belongs to can take it while the game runs, applied at once:
      the right stick's camera and its options      port_camera_set (JSRF/Event/PortCamera.cpp)

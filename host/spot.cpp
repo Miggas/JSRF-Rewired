@@ -1,5 +1,5 @@
 /* host/spot.cpp -- the Debug page's Save Spot and Jump Back: a place kept for each stage, in
-   jsrf_port.ini ([spots], the stage's number), and the player put back there. The game's side,
+   jsrf_rewired.ini ([spots], the stage's number), and the player put back there. The game's side,
    which tells where the player is and puts it there, is JSRF/Player/PortSpot.cpp.
 
    The menu is open while the game is held, so what is saved is the player's place in the frame

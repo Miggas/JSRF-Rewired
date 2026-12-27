@@ -1,4 +1,4 @@
-/* port/host/settings.cpp -- jsrf_port.ini, next to the program: the player's settings, turned into
+/* port/host/settings.cpp -- jsrf_rewired.ini, next to the program: the player's settings, turned into
    the renderer's and the mixer's switches before either starts. Written with its defaults when it
    is missing. A switch already set in the environment wins over the file.
      [video] renderer    vulkan or opengl (RECOMP_RENDERER)
@@ -118,7 +118,7 @@ static const char g_default[] =
 	"menu=0\r\n"
 	"; 1: the information box, top left: frame rate, stage, mission, place, state and surface\r\n"
 	"info=0\r\n"
-	"; 1: each run's log is kept, named by the renderer and when it started (0: jsrf_port.log, replaced\r\n"
+	"; 1: each run's log is kept, named by the renderer and when it started (0: jsrf_rewired.log, replaced\r\n"
 	"; by each run)\r\n"
 	"named_logs=0\r\n";
 
@@ -277,7 +277,7 @@ void host_settings_init(void) {
 	host_settings_load();   // the settings menu's values (settings_menu.cpp)
 
 	port_log("settings: renderer %s, scale %s (%dx%d), full screen %s, widescreen %s, aa %s, msaa %s, anisotropic %s, vsync %s, volume %s, "
-	         "skip intro %s, pause menu %s (jsrf_port.ini)\n", getenv("RECOMP_RENDERER") ? getenv("RECOMP_RENDERER") : "opengl", getenv("RECOMP_GL_SCALE"),
+	         "skip intro %s, pause menu %s (jsrf_rewired.ini)\n", getenv("RECOMP_RENDERER") ? getenv("RECOMP_RENDERER") : "opengl", getenv("RECOMP_GL_SCALE"),
 	         640 * atoi(getenv("RECOMP_GL_SCALE")), 480 * atoi(getenv("RECOMP_GL_SCALE")),
 	         getenv("RECOMP_FULLSCREEN") ? "on" : "off",
 	         wide,

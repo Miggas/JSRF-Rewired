@@ -4,6 +4,7 @@
 #include <xmmintrin.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -225,6 +226,17 @@ static void ini(const char *dir)
 	static const char kText[] = "; first\r\n[video]\r\nscale=auto ; the largest\r\n; aa=x\r\naa=off\r\n\r\n[game]\r\nhud=1";
 	char v[64], path[600], text[1000];
 	FILE *f;
+	/* the file under its old name is taken over, but never over one with the new name */
+	for (int both = 0; both < 2; both++) {
+		snprintf(path, sizeof path, "%sjsrf_port.ini", dir);
+		f = fopen(path, "wb"); fputs(both ? "[video]\r\naa=older\r\n" : "[video]\r\naa=mine\r\n", f); fclose(f);
+		os_ini_start(kText, sizeof kText - 1);
+		os_ini_get("video", "aa", "?", v, sizeof v); CHECK(!strcmp(v, "mine"));
+		CHECK((access(path, F_OK) == 0) == both);
+	}
+	remove(path);
+	snprintf(path, sizeof path, "%sjsrf_rewired.ini", dir);
+	remove(path);
 	os_ini_start(kText, sizeof kText - 1);
 	CHECK(os_ini_ready());
 	os_ini_get("VIDEO", "Scale", "?", v, sizeof v); CHECK(!strcmp(v, "auto ; the largest"));
@@ -232,7 +244,7 @@ static void ini(const char *dir)
 	os_ini_get("game", "aa", "none", v, sizeof v); CHECK(!strcmp(v, "none"));
 	os_ini_get("video", "aa", "?", v, 3); CHECK(!strcmp(v, "of"));
 	CHECK(os_ini_set("video", "aa", "fxaa") && os_ini_set("video", "msaa", "4") && os_ini_set("game", "x", "2") && os_ini_set("spots", "9", "1.5 2 3"));
-	snprintf(path, sizeof path, "%sjsrf_port.ini", dir);
+	snprintf(path, sizeof path, "%sjsrf_rewired.ini", dir);
 	f = fopen(path, "rb"); text[f ? fread(text, 1, sizeof text - 1, f) : 0] = 0; if (f) fclose(f);
 	CHECK(!strcmp(text, "; first\r\n[video]\r\nscale=auto ; the largest\r\n; aa=x\r\naa=fxaa\r\nmsaa=4\r\n\r\n[game]\r\nhud=1\r\nx=2\r\n[spots]\r\n9=1.5 2 3\r\n"));
 	if (s_bad) printf("%s\n", text);

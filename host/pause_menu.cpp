@@ -11,7 +11,7 @@
    (the keyboard's Q / E) the tab, up / down the row, left / right (or A) the choice, repeated while
    held; Y (the keyboard's C) shows or hides the help; B or Back goes back to the list.
 
-   With [debug] menu=1 in jsrf_port.ini (RECOMP_DEBUG_MENU=1) the list has Debug too, a page of what
+   With [debug] menu=1 in jsrf_rewired.ini (RECOMP_DEBUG_MENU=1) the list has Debug too, a page of what
    helps to mod the game: the information box (info_view.cpp), the collision view, the rails and the
    trigger zones (collision_view.c); A turns the picked one on or off (the zones: to the next choice).
    Save Spot keeps the player's place in the stage and Jump Back goes there (spot.cpp). B or Back goes
@@ -35,7 +35,7 @@
    GAME, B goes back a page. The game isn't held meanwhile: the menu reads the controllers from the
    game's own reads (host_pause_filter), the game seeing them at rest.
 
-   [game] pause_menu=0 in jsrf_port.ini (RECOMP_PAUSE_MENU=0) turns it off: Back goes to the game. */
+   [game] pause_menu=0 in jsrf_rewired.ini (RECOMP_PAUSE_MENU=0) turns it off: Back goes to the game. */
 #define WIN32_LEAN_AND_MEAN
 #include "pad.h"
 #include <stdio.h>
@@ -122,7 +122,7 @@ static int MissionStep(int row, int d, int chapter) {
 
 static int MissionPage() { return s_page == PAGE_MISSIONS || s_page == PAGE_CANS; }
 
-// the Debug item is there: [debug] menu=1 in jsrf_port.ini
+// the Debug item is there: [debug] menu=1 in jsrf_rewired.ini
 static int DebugMenu() {
 	static int on = -1;
 	if (on < 0) {

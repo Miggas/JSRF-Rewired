@@ -1,4 +1,4 @@
-/* os/linux/ini.c -- jsrf_port.ini on Linux: read once and kept, written whole at each change (to a file
+/* os/linux/ini.c -- jsrf_rewired.ini on Linux: read once and kept, written whole at each change (to a file
    beside it that then takes its place). Sections and keys whatever their case, as on Windows. */
 #include <limits.h>
 #include <pthread.h>
@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <unistd.h>
 #include "../os.h"
 
 static char s_path[PATH_MAX], *s_text;
@@ -42,7 +43,12 @@ static int save(const char *text, size_t size)
 
 void os_ini_start(const char *defaults, int size)
 {
-	snprintf(s_path, sizeof s_path, "%.4000sjsrf_port.ini", os_program_dir());
+	char old[PATH_MAX];
+	snprintf(s_path, sizeof s_path, "%.4000sjsrf_rewired.ini", os_program_dir());
+	/* its name up to p283: the player's settings, taken over */
+	snprintf(old, sizeof old, "%.4000sjsrf_port.ini", os_program_dir());
+	if (access(s_path, F_OK) != 0)
+		rename(old, s_path);
 	s_text = load();
 	if (s_text == NULL) {
 		s_text = malloc((size_t)size + 1);

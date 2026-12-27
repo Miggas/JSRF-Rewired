@@ -116,7 +116,7 @@ static void RcamOnRead() {
 		s_rcam.invY = iy && iy[0] == '1';
 		s_rcam.sens = se ? (float)atof(se) : 1.0f;
 		if (!(s_rcam.sens > 0.0f && s_rcam.sens < 20.0f)) s_rcam.sens = 1.0f;
-		port_log("camera on the right stick: %s (jsrf_port.ini camera)\n", s_rcam.on ? "on" : "off");
+		port_log("camera on the right stick: %s (jsrf_rewired.ini camera)\n", s_rcam.on ? "on" : "off");
 	}
 }
 
@@ -527,7 +527,7 @@ static int CwApply(PlayerCamera * cam, int ownLine) {
 	if (g_cwOn < 0) {
 		const char * e = getenv("RECOMP_CAM_WALLS");
 		g_cwOn = !(e && e[0] == '0');
-		port_log("camera kept out of walls: %s (jsrf_port.ini camera_walls)\n", g_cwOn ? "on" : "off");
+		port_log("camera kept out of walls: %s (jsrf_rewired.ini camera_walls)\n", g_cwOn ? "on" : "off");
 	}
 	if (!g_cwOn)
 		return 0;

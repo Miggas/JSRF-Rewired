@@ -56,7 +56,7 @@ void os_thread_name(uint32_t id, char *out, int size)
 	if (!line(path, out, size))
 		snprintf(out, (size_t)size, "?");
 	/* threads the program started and nobody named have its own name */
-	if (!strncmp(out, "jsrf_port", 9))
+	if (!strncmp(out, "jsrf_rewired", 12))
 		snprintf(out, (size_t)size, "thread %u", id);
 }
 
@@ -90,7 +90,7 @@ void os_place_name(uint32_t at, char *out, int size)
 {
 	extern char __executable_start[], etext[];
 	if (at >= (uint32_t)(uintptr_t)__executable_start && at < (uint32_t)(uintptr_t)etext)
-		snprintf(out, (size_t)size, "jsrf_port:%08x", at);
+		snprintf(out, (size_t)size, "jsrf_rewired:%08x", at);
 	else
 		snprintf(out, (size_t)size, "a library:%08x", at);
 }

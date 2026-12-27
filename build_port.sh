@@ -1,6 +1,6 @@
 #!/bin/bash
-# port/build_port.sh -- builds the native port: jsrf_port.exe (Windows, x86) or, with TARGET=linux,
-# jsrf_port (Linux, x86 32-bit), from the decompilation's game, MUSASHI and CRI sources (jet2/src), our
+# port/build_port.sh -- builds the native port: jsrf_rewired.exe (Windows, x86) or, with TARGET=linux,
+# jsrf_rewired (Linux, x86 32-bit), from the decompilation's game, MUSASHI and CRI sources (jet2/src), our
 # replacements (src), the host (host) and its side of the system (os/win, os/linux).
 # usage: port/build_port.sh [zig] [build dir]      (CLEAN=1 rebuilds everything; OPT=-O0 for debugging)
 # Zig 0.13.0, as the mod tool downloads it (pip install ziglang==0.13.0): the builds sent were made
@@ -126,17 +126,17 @@ PY
 	# $ORIGIN: the library is found in the program's folder (Steam's own, where it sets a path to one, is taken
 	# before it, and does as well)
 	# glibc 2.31: what Steam's runtime and any system since 2020 have
-	"$ZIG" c++ -target x86-linux-gnu.2.31 -no-pie -Wl,-rpath,'$ORIGIN' $OPT -g -o "$B/jsrf_port" $(cat "$B/objects.txt") "$B/folded.o" \
+	"$ZIG" c++ -target x86-linux-gnu.2.31 -no-pie -Wl,-rpath,'$ORIGIN' $OPT -g -o "$B/jsrf_rewired" $(cat "$B/objects.txt") "$B/folded.o" \
 		"${SDL_I386:-/tmp/sdl32own/libSDL2-2.0.so.0}" "$B/libmentions.so" -lm -lpthread -ldl 2> "$B/link.txt" || { echo "link failed:"; head -60 "$B/link.txt"; exit 1; }
-	if readelf -r "$B/jsrf_port" 2> /dev/null | grep -q R_386_COPY; then
-		echo "a library's variable is copied into the program (os/linux/include/stdio.h):"; readelf -r "$B/jsrf_port" | grep R_386_COPY; exit 1
+	if readelf -r "$B/jsrf_rewired" 2> /dev/null | grep -q R_386_COPY; then
+		echo "a library's variable is copied into the program (os/linux/include/stdio.h):"; readelf -r "$B/jsrf_rewired" | grep R_386_COPY; exit 1
 	fi
-	echo "built $B/jsrf_port"
+	echo "built $B/jsrf_rewired"
 	exit 0
 fi
 
 # Large-address-aware: the Xbox's RAM is mapped at 0x80000000 and the GPU's registers at 0xFD000000
-"$ZIG" c++ -target x86-windows-gnu $OPT -o "$B/jsrf_port.exe" $(cat "$B/objects.txt") \
+"$ZIG" c++ -target x86-windows-gnu $OPT -o "$B/jsrf_rewired.exe" $(cat "$B/objects.txt") \
 	"$SDL/lib/libSDL2.a" -lopengl32 -limm32 -lsetupapi -lversion -lole32 -loleaut32 -lshell32 -luuid -ladvapi32 \
 	-lkernel32 -luser32 -lgdi32 -lwinmm -ldwmapi 2> "$B/link.txt" || { echo "link failed:"; head -60 "$B/link.txt"; exit 1; }
 # lld quietly binds a __stdcall reference (_f@8) to a cdecl definition (_f): the stack would be
@@ -146,12 +146,12 @@ if grep -q "Resolving _.*@[0-9]* by linking to" "$B/link.txt"; then
 fi
 # set IMAGE_FILE_LARGE_ADDRESS_AWARE (0x20) in the PE header (zig's linker has no switch for it),
 # and make it a Windows program (subsystem 2, no console window): it still starts at main, and its
-# output goes to jsrf_port.log
-python3 - "$B/jsrf_port.exe" <<'PY'
+# output goes to jsrf_rewired.log
+python3 - "$B/jsrf_rewired.exe" <<'PY'
 import struct, sys
 f = open(sys.argv[1], 'r+b'); d = f.read(0x400)
 pe = struct.unpack_from('<I', d, 0x3c)[0]; c = struct.unpack_from('<H', d, pe + 22)[0] | 0x20
 f.seek(pe + 22); f.write(struct.pack('<H', c))
 f.seek(pe + 24 + 68); f.write(struct.pack('<H', 2)); f.close()
 PY
-echo "built $B/jsrf_port.exe"
+echo "built $B/jsrf_rewired.exe"
