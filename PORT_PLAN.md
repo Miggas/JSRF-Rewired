@@ -445,7 +445,7 @@ Changes inside `port/jet2/` (all marked `// port:`):
 - (2026-12-07) p101-p105 were lost with a workspace (committed, not pushed) and recovered from
   this plan and the session's edits: each rebuilt build has the same code and data, section by
   section, as the one tested (Zig 0.13.0).
-- (2026-12-07) Open: a crash in Professor K's cut scene after the tutorial, reported once (p105,
+- (2026-12-07; closed 2026-12-27: fixed) A crash in Professor K's cut scene after the tutorial, reported once (p105,
   another user): `CPlayer::DrawPlayer` (PlayerHelpers.cpp:1080) wrote through a model pointer
   that held a float (0x445d26ec), though the same lookup had worked earlier in the call. Cause
   not found; not reproduced. Next time: log the player's model index and table in event scenes.
@@ -872,7 +872,7 @@ Changes inside `port/jet2/` (all marked `// port:`):
   hides them); the game makes no exception for an invisible player, so the console most likely
   cuts them at the ghost too.
 - (2026-12-13) p151: p150 reverted; an invisible player is drawn as the game draws it.
-- (2026-12-14) **Known, left as the game draws it:** in versus an invisible player (a faded ghost)
+- (2026-12-14; closed 2026-12-27: fixed) Known, left as the game draws it: in versus an invisible player (a faded ghost)
   still hides the sun's light rays behind it, as a solid one does (it writes depth; the lens flare
   is depth-tested). Most likely the same on the console, not checked there. If it is to change:
   draw an invisible player after the lens flare (keeps its outline right; p150's no-depth way made
@@ -1026,7 +1026,7 @@ Changes inside `port/jet2/` (all marked `// port:`):
   alone (put back each frame); the scene is drawn from the published copies (`cameraPosition` /
   `cameraTarget`), which the turn and the wall test change. Equal in the original. p163: the flare
   takes the drawn pair (`DrawListDefault`'s LookAt and `DrawPointSprites`' fixed sun).
-  Also on the game's pair, to look at: the graffiti lock-on's search direction
+  Also on the game's pair (closed 2026-12-27: fixed): the graffiti lock-on's search direction
   (`PlayerMethodsTwo.cpp`, `lockOnQuery`) goes by the game's camera, not the turned view.
 - (2026-12-15) Tested: p161-p163, the camera on the right stick, the walls and the sun right.
 - (2026-12-15) Seen: choosing NEW GAME, LOAD GAME or VS MODE at the title, the bars flashed at their
@@ -2208,3 +2208,6 @@ a time, each checked against the old output:
   - Checked: the host's side on its own (save, read back, jump, wait, another stage, the title). In the
     game not yet.
 - (2026-12-27) p274, 572 setups in the list (538 before): 5 from the PC's setups.bin, 29 from the Deck's.
+- (2026-12-27) Closed, tested as fixed: the graffiti lock-on with the camera turned, the crash in
+  Professor K's cut scene, the lens flare and the invisible player. Still open: people behind glass,
+  OpenGL's late frames, a native Linux version, the README.
