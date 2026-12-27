@@ -48,7 +48,22 @@ static void MarkPart(ProgressMesh * mesh) {
 	port_screen_fill_cut(!layer);
 }
 
-void PortDrawFilled(Progress * sprite, Motion * anim, float frame, const char * what) {
+// Finds a sprite's parts (g_found); the radius of the largest
+static float FindParts(Progress * sprite, Motion * anim) {
+	float largest = 0.0f;
+	g_foundCount = 0;
+	if (anim != NULL) {
+		PortVisitAnimated(sprite->meshes, anim, 0.0f, Collect, NULL);
+	} else {
+		for (UINT i = 0; i < sprite->matrixCount; i++)
+			Collect(&sprite->meshes[i], NULL);
+	}
+	for (int i = 0; i < g_foundCount; i++)
+		if (g_foundRadius[i] > largest) largest = g_foundRadius[i];
+	return largest;
+}
+
+void PortDrawFilled(Progress * sprite, Motion * anim, float frame, const char * what, Progress * with, Motion * withAnim) {
 	PortWideSet * set = NULL;
 	if (sprite == NULL)
 		return;
@@ -61,17 +76,15 @@ void PortDrawFilled(Progress * sprite, Motion * anim, float frame, const char * 
 			set = &g_sets[i];
 	if (set == NULL) {
 		// (found again whenever the menu's file is loaded again, at other addresses)
-		float largest = 0.0f;
+		float largest = with != NULL && with->meshes != NULL ? FindParts(with, withAnim) : 0.0f, own;
 		char radii[512];
 		int n = 0;
 		set = &g_sets[g_setNext];
 		g_setNext = (g_setNext + 1) % 16;
 		set->of = sprite->meshes;
 		set->count = 0;
-		g_foundCount = 0;
-		PortVisitAnimated(sprite->meshes, anim, 0.0f, Collect, NULL);
-		for (int i = 0; i < g_foundCount; i++)
-			if (g_foundRadius[i] > largest) largest = g_foundRadius[i];
+		own = FindParts(sprite, anim);
+		if (own > largest) largest = own;
 		radii[0] = 0;
 		for (int i = 0; i < g_foundCount; i++) {
 			int big = g_foundRadius[i] >= PORT_WIDE_SHARE * largest;
@@ -84,10 +97,11 @@ void PortDrawFilled(Progress * sprite, Motion * anim, float frame, const char * 
 		         what, set->count, g_foundCount, radii);
 	}
 	g_cur = set;
+	const int was = port_screen_fill_cut(1);
 	g_portMeshAdjust = MarkPart;
 	sprite->Draw(anim, frame);
 	g_portMeshAdjust = NULL;
-	port_screen_fill_cut(0);
+	port_screen_fill_cut(was);
 }
 
 void PortDrawCut(Progress * sprite, Motion * anim, float frame) {

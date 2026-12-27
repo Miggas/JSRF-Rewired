@@ -8,6 +8,9 @@ The classes are spelled out in GraffitiMenuTypes.hpp, shared with ColourPicker.c
 and GraffitiMenuPages.cpp.
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include "GraffitiMenuTypes.hpp"
 #include "../Core/CTextureSlots.hpp"
 #include "../Files/Language.hpp"
@@ -1025,6 +1028,9 @@ void CGraffitiTagSelect::DrawListDefault(unsigned phase) {
 			switch (this->state) {
 			case 1:
 			case 5:
+#ifdef JSRF_PORT
+				port_screen_row_fill(0);   // port: this page's 3D scene is wide, as graffiti select's
+#endif
 				if (menu->phase == 6) {
 					menu->listShown[0x79] = 1;
 				}

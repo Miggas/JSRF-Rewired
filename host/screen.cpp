@@ -153,9 +153,13 @@ extern "C" void __cdecl port_screen_row_fill(int fill) {
 // carried out to the screen's edge (the recomp's v217c: the stripes along the top flashed the whole
 // corner as they crossed the 4:3 edge). The renderer clips such a draw to the 4:3 middle (ws_cut).
 static volatile int s_fillCut;
-extern "C" void __cdecl port_screen_fill_cut(int on) { s_fillCut = on; }
+static float s_fillInset;
+extern "C" int __cdecl port_screen_fill_cut(int on) { int was = s_fillCut; s_fillCut = on; return was; }
+// ...and off this many more pixels of the 640 layout at each side (the graffiti menu has a piece in the
+// corner that a television's edge hid)
+extern "C" void __cdecl port_screen_fill_inset(float x) { s_fillInset = x; }
 extern "C" float __cdecl port_screen_fill_cut_k(void) {
-	return s_fillCut && s_width > 640u ? 640.0f / (float)s_width : 0.0f;
+	return s_fillCut && s_width > 640u ? (640.0f - 2.0f * s_fillInset) / (float)s_width : 0.0f;
 }
 extern "C" double ws_fill_latch(void) {
 	double k = s_rowFill && !s_rowNoFill && s_width > 640u ? 640.0 / (double)s_width : 0.0;

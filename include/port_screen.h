@@ -25,8 +25,9 @@ void __cdecl port_screen_copy_next(void);  /* the next viewport set on a texture
 void __cdecl port_screen_row_fill(int fill); /* a screen made for 4:3 shown this frame: 1 its sides
                                                 filled row by row from the 4:3 edge; 0 not filled,
                                                 something wide is drawn there (wins) */
-void __cdecl port_screen_fill_cut(int on);  /* 1: what is drawn now is kept off the columns the
-                                                sides are filled from (not a background layer) */
+int  __cdecl port_screen_fill_cut(int on);  /* 1: what is drawn now is kept off the columns the
+                                                sides are filled from (not a background layer); what it was */
+void __cdecl port_screen_fill_inset(float x); /* ...and off so many pixels of the 640 layout more, each side */
 float __cdecl port_screen_fill_cut_k(void);  /* the renderer's cut for a draw now, or 0 */
 void port_hud_scale_state(float *hud);      /* the renderer's HUD scale for a draw now (corner x, y, scale) */
 void __cdecl port_screen_stretch(int on);   /* 1: projections set now keep the 4:3 view, stretched

@@ -2300,6 +2300,16 @@ a time, each checked against the old output:
   Linux), its files `jsrf_rewired.ini` and `jsrf_rewired.log`, the named logs `jsrf_rewired_vk_<when>.log`. Where
   there is no `jsrf_rewired.ini`, a `jsrf_port.ini` is renamed to it, so the settings stay (tools/os_test: 101
   checks). The entries before this one have the old name, `jsrf_port`.
+- (2026-12-27) p285, three graffiti menus on a wide screen.
+  - The garage's graffiti menu (`CGraffitiMenu`): its corners blinked, the stripes sweeping along the top being
+    carried out by the fill, as in the save menu before p154. Drawn with `PortDrawFilled` now (wall 7 the frame,
+    wall 8 still, told by the frame's largest part), all else kept off the fill's columns, 8 pixels of the 640
+    layout further in: a grey piece 6 wide sits in the top left corner, where a television hid it
+    (`port_screen_fill_inset`).
+  - Create (`CGraffitiTagSelect`, its tag size page) and edit (`CGraffitiTagBoard`): their 3D scene was drawn as
+    wide as the screen already, with the fill of CGraffitiMenu, their parent, over its sides. They say the
+    sides are their own, as graffiti select does (`port_screen_row_fill(0)`). Create's painting pages, laid out
+    for 4:3, keep the fill.
 
 ## Native Linux: the plan (2026-12-27)
 

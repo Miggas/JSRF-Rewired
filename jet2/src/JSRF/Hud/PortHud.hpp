@@ -26,7 +26,8 @@ struct PortHudAnchor {
 // whole (the save menu's scanning stripes) (JSRF/Menu/PortWide.cpp)
 struct Progress;
 struct Motion;
-void PortDrawFilled(Progress * sprite, Motion * anim, float frame, const char * what);
+// (with: another sprite of the menu, whose largest part the background layers are told by)
+void PortDrawFilled(Progress * sprite, Motion * anim, float frame, const char * what, Progress * with = NULL, Motion * withAnim = NULL);
 void PortDrawCut(Progress * sprite, Motion * anim, float frame);
 
 // For the rest of the scope: moved down by dy pixels of the 480 layout (not in split screen)

@@ -2,6 +2,9 @@
 CGraffitiTagBoard, 0x00121980-0x00121F10.
 */
 
+#ifdef JSRF_PORT
+#include "port_screen.h"
+#endif
 #include "GraffitiMenuPictures.hpp"
 #include "../Core/KeyframeAnimation.hpp"
 #include "../Files/Language.hpp"
@@ -191,6 +194,9 @@ void CGraffitiTagBoard::DrawListDefault(unsigned phase) {
 	if (phase != 9) {
 		return;
 	}
+#ifdef JSRF_PORT
+	port_screen_row_fill(0);   // port: its 3D scene is wide, as graffiti select's: the sides not filled
+#endif
 	CGraffitiMenu * menu = (CGraffitiMenu *)g_lpActMan->GetAction(eACTID_GRAFFITIMENU);
 	CGraffitiEditor * editor = (CGraffitiEditor *)g_lpActMan->GetAction(eACTID_GRAFFITIEDITOR);
 	D3DCOLOR colour;

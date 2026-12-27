@@ -10,6 +10,7 @@ page, 6 and 7 wait for it to finish.
 
 #ifdef JSRF_PORT
 #include "port_screen.h"
+#include "../Hud/PortHud.hpp"
 #endif
 #include "GraffitiMenu.hpp"
 #include "../Event/CFadeManager.hpp"
@@ -369,6 +370,12 @@ void CGraffitiMenu::DrawListDefault(unsigned phase) {
 		return;
 	case 4:
 	case 8:
+#ifdef JSRF_PORT
+		// port: only the frame's background colours the sides (walls 7 and 8, below); the rest, its
+		// stripes along the top and a piece in the corner that a television's edge hid, stays off them
+		port_screen_fill_cut(1);
+		port_screen_fill_inset(8.0f);
+#endif
 		for (i = 0; i < 12; i++) {
 			if (!this->wallShown[i]) {
 				continue;
@@ -420,13 +427,27 @@ void CGraffitiMenu::DrawListDefault(unsigned phase) {
 					}
 				}
 				SetTranslateTransformed(-32.0f, 24.0f, 950.0f);
+#ifdef JSRF_PORT
+				if (this->motionDat[3] != NULL)
+					PortDrawFilled(this->wallProgress[7], this->motionDat[3], g_wallMotionFrame, "the graffiti menu");
+				else
+#endif
 				this->wallProgress[7]->Draw(this->motionDat[3], g_wallMotionFrame);
 			} else {
 				SetTranslateTransformed(-32.0f, 24.0f, 950.0f);
+#ifdef JSRF_PORT
+				if (i == 8 && this->motionDat[3] != NULL)
+					PortDrawFilled(this->wallProgress[8], NULL, 0, "the graffiti menu's still parts", this->wallProgress[7], this->motionDat[3]);
+				else
+#endif
 				this->wallProgress[i]->Draw(0, 0);
 			}
 			PopMatrix();
 		}
+#ifdef JSRF_PORT
+		port_screen_fill_cut(0);
+		port_screen_fill_inset(0.0f);
+#endif
 		if (this->padState == 0) {
 			drawTextEx(100.0f, 290.0f, 1.0f, 0xFFFFFFFF, 0.8f, 0.8f, graffitiMenuStrings[g_Language.Get()][this->cursor]);
 		}
