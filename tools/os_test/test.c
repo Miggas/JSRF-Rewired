@@ -273,6 +273,21 @@ static void pages(void)
 	fclose(f);
 }
 
+static void text(void)
+{
+	char path[260], small[8], longest[2000], out[2000];
+	/* the stage loader's: what is written is among what is read */
+	wsprintfA(path, "D:\\Media\\Stage\\Stg%1d%1d_%s", 1, 0, "");
+	CHECK(wsprintfA(path, "%s%02d.dat", path, 0) == 27 && !strcmp(path, "D:\\Media\\Stage\\Stg10_00.dat"));
+	memset(longest, 'x', sizeof longest - 1); longest[sizeof longest - 1] = 0;
+	CHECK(wsprintfA(out, "%s", longest) == 1023 && strlen(out) == 1023);
+	CHECK(_snprintf(path, sizeof path, "%s.bin", "a") == 5 && !strcmp(path, "a.bin"));
+	CHECK(_snprintf(path, sizeof path, "%s+%s", path, path) == 11 && !strcmp(path, "a.bin+a.bin"));
+	small[3] = '#';
+	CHECK(_snprintf(small, 3, "%s", "abc") == 3 && small[3] == '#' && !memcmp(small, "abc", 3));
+	CHECK(_snprintf(small, 3, "%s", "abcd") == -1 && small[3] == '#');
+}
+
 int main(int argc, char **argv)
 {
 	(void)argc;
@@ -281,6 +296,7 @@ int main(int argc, char **argv)
 	files();
 	ini(os_program_dir());
 	pages();
+	text();
 	printf("%d checks, %d failed\n", s_checks, s_bad);
 	(void)argv;
 	return s_bad != 0;

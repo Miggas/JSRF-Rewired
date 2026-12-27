@@ -861,6 +861,8 @@ void window_Start(void)
  * pumped once a presented frame (window_Pump). The same
  * shape and widescreen logic as the Windows window above. */
 #include <SDL.h>
+#undef SDL_VIDEO_DRIVER_WINDOWS      /* (the headers are SDL's for Windows) */
+#include <SDL_syswm.h>
 #include <SDL_vulkan.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -1136,6 +1138,30 @@ void window_Attach(void *sdl_window)
 static uint64_t s_lx_mouse_ms;               /* v262: the pointer's last move */
 static int s_lx_cursor_hidden;
 
+/* On X11 the Vulkan driver reads the same connection as SDL, and the window's events that it reads wait in
+ * the library below Xlib, where SDL doesn't look (it asks for what Xlib has, then whether the socket has
+ * more): a key or the close button did nothing. Asking Xlib to read takes them from there. */
+static void events_from_driver(void)
+{
+    enum { AFTER_READING = 1 };                  /* Xlib's QueuedAfterReading */
+    static int (*queued)(void *display, int mode);
+    static void *display;
+    static int looked;
+    if (!looked) {
+        SDL_SysWMinfo info;
+        looked = 1;
+        SDL_VERSION(&info.version);
+        if (SDL_GetWindowWMInfo(s_sw, &info) && info.subsystem == SDL_SYSWM_X11) {
+            void *lib = SDL_LoadObject("libX11.so.6");
+            memcpy(&display, &info.info, sizeof display);      /* info.x11.display, its first member */
+            if (lib)
+                *(void **)&queued = SDL_LoadFunction(lib, "XEventsQueued");
+        }
+    }
+    if (queued && display)
+        queued(display, AFTER_READING);
+}
+
 /* the window's events, once a presented frame (executor thread) */
 void window_Pump(void)
 {
@@ -1144,6 +1170,7 @@ void window_Pump(void)
     static long f0;
     if (!s_sw)
         return;
+    events_from_driver();
     while (SDL_PollEvent(&e)) {
         switch (e.type) {
         case SDL_QUIT:

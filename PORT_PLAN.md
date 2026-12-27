@@ -2268,6 +2268,17 @@ a time, each checked against the old output:
   tells the file type and name waited for, a disc file that doesn't open (with how far its path was found and
   what is in that folder, on Linux), and a read or its memory failing.
 
+- (2026-12-27) p282, Linux: the black screen on the Deck, and the close button.
+  - p281's log: the first stage's models were asked for as "00.dat". The stage loader adds the number with
+    `wsprintf(path, "%s%02d.dat", path, n)`; the C library's vsnprintf empties the buffer before it reads it,
+    Win32's doesn't. wvsprintfA makes the text apart and copies it, and returns what it wrote (1023 at most).
+    No other call in the game has its output among its arguments; memcpy was already ours (host/memory.c).
+    The text functions are in `os/linux/text.c`, and tools/os_test checks them (81 checks).
+  - The window didn't close, and could miss keys: the Vulkan driver reads the X11 connection it shares with
+    SDL, and events it had read stayed below Xlib, where SDL doesn't look. window_Pump has Xlib take them
+    first. (The abort at the end of p281's log came from outside the program: likely the desktop ending a
+    window that didn't answer.)
+
 ## Native Linux: the plan (2026-12-27)
 
 One 32-bit program for Linux (the Deck first), from the same sources, without Wine. Measured first:
