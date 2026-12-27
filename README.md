@@ -87,7 +87,7 @@ version, with the recomp's renderer and its higher resolutions on top.
 **Working:**
 - Boots to the title screen, menus, stage loading and play.
 - 3D graphics with Vulkan (the default) or OpenGL, at up to 8× resolution.
-- Controllers (XInput).
+- Controllers (XInput) and the keyboard.
 - Sound effects, voices and music, with the sewer stages' echo.
 - Window, full screen, scale and volume settings.
 
@@ -128,6 +128,22 @@ everything; `OPT=-O0` builds without optimisation.
 1. Put `jsrf_port.exe` in a folder together with the game's files: `default.xbe` and the
    `Media` folder from your disc. You can also set `JSRF_GAME_DIR` to the game's folder.
 2. Run `jsrf_port.exe`.
+
+The keyboard works as the first controller, with a controller connected or not:
+
+| Key | Controller |
+| --- | --- |
+| WASD or arrows | Left stick |
+| I J K L | Right stick (camera) |
+| Space | A |
+| Shift | B |
+| X | X |
+| C | Y |
+| Q / E | White / Black (LB / RB) |
+| Z / V | Left / right trigger |
+| F / G | Left / right stick click |
+| Enter | Start |
+| Esc or Backspace | Back (pause menu) |
 
 Everything the port does is written to `jsrf_port.log` next to the program. If something goes
 wrong, that file is what's needed to find out why.

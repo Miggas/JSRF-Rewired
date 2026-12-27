@@ -4,7 +4,7 @@
 #define PORT_PAD_H
 #include <xtl.h>
 extern "C" {
-DWORD host_pad_read(DWORD port, PXINPUT_STATE state);   /* XInput, or the keyboard on port 1 */
+DWORD host_pad_read(DWORD port, PXINPUT_STATE state);   /* XInput, and the keyboard on port 1 */
 int   host_pad_connected(DWORD port);
 void  host_quit_filter(DWORD port, PXINPUT_STATE state); /* the game's read, through the window */
 void  host_pause_filter(DWORD port, PXINPUT_STATE state); /* and through the pause menu (pause_menu.cpp) */

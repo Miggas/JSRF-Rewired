@@ -1,5 +1,5 @@
 /* port/host/xbox_xapi.cpp -- the Xbox runtime the game calls beside Win32: the console's settings,
-   controllers (XInput on the PC, or the keyboard on port 1 when no controller is there), saves
+   controllers (XInput on the PC; the keyboard is on port 1 too, with a controller there or not), saves
    (XCreateSaveGame and XDeleteSaveGame with XAPI's folder names and SaveMeta.xbx, so saves are the
    recomp's) and save signatures (HMAC-SHA1 with the console keys the recomp uses: zeros). */
 #include <xtl.h>
@@ -32,7 +32,6 @@ static PcSetState s_pcSetState;
 static int s_inputLoaded;
 static DWORD s_reported[2];   // devices reported to XGetDeviceChanges: gamepads, memory units
 static int s_baselineSet[2];
-static DWORD s_keyboardPacket;
 
 static void LoadXInput() {
 	if (s_inputLoaded) return;
@@ -44,22 +43,22 @@ static void LoadXInput() {
 		s_pcGetState = (PcGetState)GetProcAddress(m, "XInputGetState");
 		s_pcSetState = (PcSetState)GetProcAddress(m, "XInputSetState");
 	}
-	port_log("controllers: %s\n", s_pcGetState ? "XInput" : "no XInput (keyboard on port 1)");
+	port_log("controllers: %s\n", s_pcGetState ? "XInput" : "no XInput (the keyboard only)");
 }
 
 // XInputGetState on an empty port is slow (and has been seen to block in the driver), so a port
 // with nothing on it is asked again only once a second
-static int PadConnected(DWORD port) {
+static int PadState(DWORD port, PcState *st) {
 	static DWORD s_nextTry[4];
 	static int s_present[4];
 	if (!s_pcGetState || port >= 4) return 0;
 	DWORD now = GetTickCount();
 	if (!s_present[port] && (int)(now - s_nextTry[port]) < 0) return 0;
-	PcState st;
-	s_present[port] = s_pcGetState(port, &st) == 0;
+	s_present[port] = s_pcGetState(port, st) == 0;
 	if (!s_present[port]) s_nextTry[port] = now + 1000;
 	return s_present[port];
 }
+static int PadConnected(DWORD port) { PcState st; return PadState(port, &st); }
 
 static DWORD Gamepads() {
 	LoadXInput();
@@ -114,42 +113,53 @@ DWORD WINAPI XInputGetCapabilities(HANDLE h, PXINPUT_CAPABILITIES caps) {
 	return 0;
 }
 
-static int Key(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
+// a key as the game's window has seen it (render/window.c), none while another window has the focus.
+// Not GetActiveWindow: the window is another thread's, and for this one that is always NULL
+int window_KeyDown(int vk);
+static int Key(int vk) { return window_KeyDown(vk); }
 
 // The keyboard as a controller: arrows or WASD the left stick, IJKL the right stick, Enter Start,
 // Backspace Back, Space A, Shift B, X X, C Y, Q White, E Black, Z left trigger, V right trigger,
 // F and G the left and right stick's click.
-static void KeyboardState(XINPUT_GAMEPAD *g) {
-	if (GetForegroundWindow() != GetActiveWindow()) return;
-	SHORT lx = 0, ly = 0, rx = 0, ry = 0;
-	if (Key(VK_LEFT) || Key('A')) lx -= 32767;
-	if (Key(VK_RIGHT) || Key('D')) lx += 32767;
-	if (Key(VK_UP) || Key('W')) ly += 32767;
-	if (Key(VK_DOWN) || Key('S')) ly -= 32767;
-	if (Key('J')) rx -= 32767;
-	if (Key('L')) rx += 32767;
-	if (Key('I')) ry += 32767;
-	if (Key('K')) ry -= 32767;
-	g->sThumbLX = lx; g->sThumbLY = ly; g->sThumbRX = rx; g->sThumbRY = ry;
+static void AddKeyboard(XINPUT_GAMEPAD *g) {
+	int lx = 0, ly = 0, rx = 0, ry = 0;
+	if (Key(VK_LEFT) || Key('A')) lx--;
+	if (Key(VK_RIGHT) || Key('D')) lx++;
+	if (Key(VK_UP) || Key('W')) ly++;
+	if (Key(VK_DOWN) || Key('S')) ly--;
+	if (Key('J')) rx--;
+	if (Key('L')) rx++;
+	if (Key('I')) ry++;
+	if (Key('K')) ry--;
+	// a stick the keys push is theirs; two keys push it no further than one, as a stick's rim
+	if (lx || ly) {
+		const int full = lx && ly ? 23170 : 32767;
+		g->sThumbLX = (SHORT)(lx * full); g->sThumbLY = (SHORT)(ly * full);
+	}
+	if (rx || ry) {
+		const int full = rx && ry ? 23170 : 32767;
+		g->sThumbRX = (SHORT)(rx * full); g->sThumbRY = (SHORT)(ry * full);
+	}
 	if (Key(VK_RETURN)) g->wButtons |= XINPUT_GAMEPAD_START;
 	if (Key(VK_BACK) || Key(VK_ESCAPE)) g->wButtons |= XINPUT_GAMEPAD_BACK;
 	if (Key('F')) g->wButtons |= XINPUT_GAMEPAD_LEFT_THUMB;
 	if (Key('G')) g->wButtons |= XINPUT_GAMEPAD_RIGHT_THUMB;
-	g->bAnalogButtons[XINPUT_GAMEPAD_A] = Key(VK_SPACE) ? 0xFF : 0;
-	g->bAnalogButtons[XINPUT_GAMEPAD_B] = Key(VK_SHIFT) ? 0xFF : 0;
-	g->bAnalogButtons[XINPUT_GAMEPAD_X] = Key('X') ? 0xFF : 0;
-	g->bAnalogButtons[XINPUT_GAMEPAD_Y] = Key('C') ? 0xFF : 0;
-	g->bAnalogButtons[XINPUT_GAMEPAD_WHITE] = Key('Q') ? 0xFF : 0;
-	g->bAnalogButtons[XINPUT_GAMEPAD_BLACK] = Key('E') ? 0xFF : 0;
-	g->bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER] = Key('Z') ? 0xFF : 0;
-	g->bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER] = Key('V') ? 0xFF : 0;
+	static const struct { int vk, button; } kButtons[] = {
+		{ VK_SPACE, XINPUT_GAMEPAD_A }, { VK_SHIFT, XINPUT_GAMEPAD_B }, { 'X', XINPUT_GAMEPAD_X }, { 'C', XINPUT_GAMEPAD_Y },
+		{ 'Q', XINPUT_GAMEPAD_WHITE }, { 'E', XINPUT_GAMEPAD_BLACK },
+		{ 'Z', XINPUT_GAMEPAD_LEFT_TRIGGER }, { 'V', XINPUT_GAMEPAD_RIGHT_TRIGGER },
+	};
+	for (int i = 0; i < (int)(sizeof kButtons / sizeof kButtons[0]); i++)
+		if (Key(kButtons[i].vk)) g->bAnalogButtons[kButtons[i].button] = 0xFF;
 }
 
-// A controller port's state now (XInput, or the keyboard on port 1), whoever asks
+// A controller port's state now (XInput, and the keyboard on port 1), whoever asks
 DWORD host_pad_read(DWORD port, PXINPUT_STATE state) {
 	PcState pc;
+	const int pad = PadState(port, &pc);
 	memset(state, 0, sizeof *state);
-	if (s_pcGetState && s_pcGetState(port, &pc) == 0) {
+	if (!pad && port != 0) return ERROR_DEVICE_NOT_CONNECTED;
+	if (pad) {
 		XINPUT_GAMEPAD *g = &state->Gamepad;
 		const WORD b = pc.Gamepad.wButtons;
 		state->dwPacketNumber = pc.dwPacketNumber;
@@ -164,14 +174,9 @@ DWORD host_pad_read(DWORD port, PXINPUT_STATE state) {
 		g->bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER] = pc.Gamepad.bRightTrigger;
 		g->sThumbLX = pc.Gamepad.sThumbLX; g->sThumbLY = pc.Gamepad.sThumbLY;
 		g->sThumbRX = pc.Gamepad.sThumbRX; g->sThumbRY = pc.Gamepad.sThumbRY;
-		return 0;
 	}
-	if (port == 0) {
-		KeyboardState(&state->Gamepad);
-		state->dwPacketNumber = ++s_keyboardPacket;
-		return 0;
-	}
-	return ERROR_DEVICE_NOT_CONNECTED;
+	if (port == 0) AddKeyboard(&state->Gamepad);
+	return 0;
 }
 
 int host_pad_connected(DWORD port) { return port == 0 || PadConnected(port); }

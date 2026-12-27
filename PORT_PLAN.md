@@ -2237,7 +2237,14 @@ a time, each checked against the old output:
   face's material (0x14C400) in the blinking faces 2 and 3: the resting face's is an exporter's default, a
   slip in Clutch.dat. Put right as the file is read (`Files/PortModelFixes.cpp`), the file left alone; a
   modded file is touched only if it has the same slip. Run on the real file for all 24 characters: one word
-  changes, Clutch's model 1.
+  changes, Clutch's model 1. Seen in the game: right.
+
+- (2026-12-27) p278, the keyboard works: it never had. Its read asked whether GetForegroundWindow() is
+  GetActiveWindow(), which knows only the calling thread's windows, and the window is another thread's: always
+  NULL. Now the keys are the ones the window itself has seen (`window_KeyDown`, none without the focus). The
+  keyboard is on port 1 with a controller there too (it was left out then): buttons together, a stick the keys
+  push is theirs; two directions at once push no further than one. An empty port asks XInput once a second for
+  every read. The read checked on its own, with and without a pad; in the game not yet. The keys: README.
 
 ## Native Linux: the plan (2026-12-27)
 
