@@ -5,7 +5,7 @@
    no such timer it is Sleep(1) and 2 ms, as before. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include "wait.h"
+#include "../../host/wait.h"
 
 #ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
 #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 2

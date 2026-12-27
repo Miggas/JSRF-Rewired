@@ -41,6 +41,7 @@
 #include <string.h>
 #include "port_log.h"
 #include "host.h"
+#include "../os/os.h"
 
 static const char g_default[] =
 	"; JSRF native port settings. Delete this file to get the defaults back.\r\n"
@@ -121,11 +122,8 @@ static const char g_default[] =
 	"; by each run)\r\n"
 	"named_logs=0\r\n";
 
-// The game's A file functions take Xbox paths (host_paths.cpp): only W ones here
-static void Get(const WCHAR *ini, const WCHAR *sec, const WCHAR *key, const WCHAR *def, char *out, int n) {
-	WCHAR w[64];
-	GetPrivateProfileStringW(sec, key, def, w, 64, ini);
-	WideCharToMultiByte(CP_ACP, 0, w, -1, out, n, NULL, NULL);
+static void Get(const char *sec, const char *key, const char *def, char *out, int n) {
+	os_ini_get(sec, key, def, out, n);
 	char *e = out + strlen(out);   // trailing blanks and comments
 	char *c = strchr(out, ';');
 	if (c) e = c;
@@ -134,15 +132,13 @@ static void Get(const WCHAR *ini, const WCHAR *sec, const WCHAR *key, const WCHA
 }
 
 // A key an older file doesn't have: added with its default, so the option shows
-static void AddMissing(const WCHAR *ini, const WCHAR *sec, const WCHAR *key, const WCHAR *def) {
-	WCHAR w[8];
-	GetPrivateProfileStringW(sec, key, L"\x1", w, 8, ini);
-	if (w[0] == 1 && w[1] == 0) WritePrivateProfileStringW(sec, key, def, ini);
+static void AddMissing(const char *sec, const char *key, const char *def) {
+	char v[8];
+	os_ini_get(sec, key, "\x1", v, sizeof v);
+	if (v[0] == 1 && v[1] == 0) os_ini_set(sec, key, def);
 }
 
-static WCHAR g_ini[MAX_PATH];
-extern "C" void host_settings_load(void);   // settings_menu.cpp   // jsrf_port.ini's path, for the settings menu's changes
-extern "C" const WCHAR *host_ini_path(void) { return g_ini[0] ? g_ini : NULL; }
+extern "C" void host_settings_load(void);   // settings_menu.cpp
 
 // [debug] named_logs (port_log.cpp)
 static int g_namedLogs;
@@ -152,7 +148,7 @@ static int g_info;
 extern "C" int host_info(void) { return g_info; }
 extern "C" void host_info_toggle(void) {
 	g_info = !g_info;
-	if (g_ini[0]) WritePrivateProfileStringW(L"debug", L"info", g_info ? L"1" : L"0", g_ini);
+	os_ini_set("debug", "info", g_info ? "1" : "0");
 }
 
 static int g_skipIntro;
@@ -161,140 +157,122 @@ extern "C" int g_port_intro_skipping;
 int g_port_intro_skipping;
 
 static void Set(const char *name, const char *value) {
-	if (getenv(name)) return;
-	char s[128];
-	_snprintf(s, sizeof s, "%s=%s", name, value);
-	s[sizeof s - 1] = 0;
-	_putenv(s);
+	if (!getenv(name)) os_setenv(name, value);
 }
 
 void host_settings_init(void) {
-	// window sizes in real pixels: with display scaling Windows would otherwise stretch the window
-	// (blurred) and report a smaller screen
-	SetProcessDPIAware();
-
-	WCHAR *ini = g_ini;
-	DWORD n = GetModuleFileNameW(NULL, ini, MAX_PATH);
-	WCHAR *slash = n ? wcsrchr(ini, L'\\') : NULL;
-	if (!slash) return;
-	wcscpy(slash + 1, L"jsrf_port.ini");
-	if (GetFileAttributesW(ini) == INVALID_FILE_ATTRIBUTES) {
-		HANDLE h = CreateFileW(ini, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
-		if (h != INVALID_HANDLE_VALUE) {
-			DWORD done;
-			WriteFile(h, g_default, sizeof g_default - 1, &done, NULL);
-			CloseHandle(h);
-		}
-	}
+	os_start();
+	os_ini_start(g_default, sizeof g_default - 1);
+	if (!os_ini_ready()) return;
 
 	char v[64];
 	int scale;
-	AddMissing(ini, L"video", L"renderer", L"vulkan");
-	Get(ini, L"video", L"renderer", L"vulkan", v, sizeof v);
+	AddMissing("video", "renderer", "vulkan");
+	Get("video", "renderer", "vulkan", v, sizeof v);
 	Set("RECOMP_RENDERER", !_stricmp(v, "opengl") ? "opengl" : "vulkan");
-	Get(ini, L"video", L"scale", L"auto", v, sizeof v);
+	Get("video", "scale", "auto", v, sizeof v);
 	scale = atoi(v);
 	if (scale < 1) {   // auto
-		int sh = GetSystemMetrics(SM_CYSCREEN);
-		scale = sh >= 480 ? sh / 480 : 1;
+		int sw, sh;
+		scale = os_screen_size(&sw, &sh) && sh >= 480 ? sh / 480 : 1;
 	}
 	if (scale > 8) scale = 8;
 	char s[16];
 	_snprintf(s, sizeof s, "%d", scale);
 	Set("RECOMP_GL_SCALE", s);
 
-	Get(ini, L"video", L"fullscreen", L"0", v, sizeof v);
+	Get("video", "fullscreen", "0", v, sizeof v);
 	if (v[0] == '1') Set("RECOMP_FULLSCREEN", "1");
 
-	AddMissing(ini, L"video", L"widescreen", L"auto");
-	Get(ini, L"video", L"widescreen", L"auto", v, sizeof v);
+	AddMissing("video", "widescreen", "auto");
+	Get("video", "widescreen", "auto", v, sizeof v);
 	char wide[32];
 	strncpy(wide, v, sizeof wide - 1);
 	wide[sizeof wide - 1] = 0;
 	host_screen_init(_stricmp(v, "off") && _stricmp(v, "0") ? v : NULL);
 
-	AddMissing(ini, L"video", L"aa", L"off");
-	Get(ini, L"video", L"aa", L"off", v, sizeof v);
+	AddMissing("video", "aa", "off");
+	Get("video", "aa", "off", v, sizeof v);
 	if (v[0] && _stricmp(v, "off") && _stricmp(v, "0")) Set("RECOMP_GL_AA", v);
-	AddMissing(ini, L"video", L"msaa", L"1");
-	Get(ini, L"video", L"msaa", L"1", v, sizeof v);
+	AddMissing("video", "msaa", "1");
+	Get("video", "msaa", "1", v, sizeof v);
 	if (atoi(v) > 1) Set("RECOMP_GL_MSAA", v);
-	AddMissing(ini, L"video", L"anisotropic", L"16");
-	Get(ini, L"video", L"anisotropic", L"16", v, sizeof v);
+	AddMissing("video", "anisotropic", "16");
+	Get("video", "anisotropic", "16", v, sizeof v);
 	if (atoi(v) > 1) Set("RECOMP_GL_ANISO", v);
-	AddMissing(ini, L"video", L"vsync", L"0");
-	Get(ini, L"video", L"vsync", L"0", v, sizeof v);
+	AddMissing("video", "vsync", "0");
+	Get("video", "vsync", "0", v, sizeof v);
 	if (v[0] == '1') Set("RECOMP_GL_VSYNC", "1");
-	AddMissing(ini, L"video", L"render_thread", L"1");
-	Get(ini, L"video", L"render_thread", L"1", v, sizeof v);
+	AddMissing("video", "render_thread", "1");
+	Get("video", "render_thread", "1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_VK_THREAD", "0");
-	AddMissing(ini, L"video", L"keep_vertices", L"1");
-	Get(ini, L"video", L"keep_vertices", L"1", v, sizeof v);
+	AddMissing("video", "keep_vertices", "1");
+	Get("video", "keep_vertices", "1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_KEEP_VERTICES", "0");
 
-	Get(ini, L"sound", L"volume", L"0.5", v, sizeof v);
+	Get("sound", "volume", "0.5", v, sizeof v);
 	if (v[0]) Set("RECOMP_APU_GAIN", v);
 
-	AddMissing(ini, L"game", L"skip_intro", L"0");
-	Get(ini, L"game", L"skip_intro", L"0", v, sizeof v);
+	AddMissing("game", "skip_intro", "0");
+	Get("game", "skip_intro", "0", v, sizeof v);
 	{
 		const char *e = getenv("RECOMP_SKIP_INTRO");   // as in the recomp
 		g_skipIntro = e ? e[0] == '1' : v[0] == '1';
 	}
-	AddMissing(ini, L"game", L"pause_menu", L"1");
-	Get(ini, L"game", L"pause_menu", L"1", v, sizeof v);
+	AddMissing("game", "pause_menu", "1");
+	Get("game", "pause_menu", "1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_PAUSE_MENU", "0");
-	AddMissing(ini, L"game", L"boost_effect", L"new");
-	Get(ini, L"game", L"boost_effect", L"new", v, sizeof v);
+	AddMissing("game", "boost_effect", "new");
+	Get("game", "boost_effect", "new", v, sizeof v);
 	if (v[0]) Set("RECOMP_BOOST_EFFECT", v);
-	AddMissing(ini, L"game", L"boost_strength", L"0.55");
-	Get(ini, L"game", L"boost_strength", L"0.55", v, sizeof v);
+	AddMissing("game", "boost_strength", "0.55");
+	Get("game", "boost_strength", "0.55", v, sizeof v);
 	if (v[0]) Set("RECOMP_BOOST_STRENGTH", v);
-	AddMissing(ini, L"game", L"camera", L"1");
-	Get(ini, L"game", L"camera", L"1", v, sizeof v);
+	AddMissing("game", "camera", "1");
+	Get("game", "camera", "1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_CAM_ORBIT", "0");
-	AddMissing(ini, L"game", L"camera_invert_x", L"0");
-	Get(ini, L"game", L"camera_invert_x", L"0", v, sizeof v);
+	AddMissing("game", "camera_invert_x", "0");
+	Get("game", "camera_invert_x", "0", v, sizeof v);
 	if (v[0] == '1') Set("RECOMP_CAM_INVERT_X", "1");
-	AddMissing(ini, L"game", L"camera_invert_y", L"0");
-	Get(ini, L"game", L"camera_invert_y", L"0", v, sizeof v);
+	AddMissing("game", "camera_invert_y", "0");
+	Get("game", "camera_invert_y", "0", v, sizeof v);
 	if (v[0] == '1') Set("RECOMP_CAM_INVERT_Y", "1");
-	AddMissing(ini, L"game", L"camera_speed", L"1");
-	Get(ini, L"game", L"camera_speed", L"1", v, sizeof v);
+	AddMissing("game", "camera_speed", "1");
+	Get("game", "camera_speed", "1", v, sizeof v);
 	if (v[0]) Set("RECOMP_CAM_SENS", v);
-	AddMissing(ini, L"game", L"camera_walls", L"1");
-	Get(ini, L"game", L"camera_walls", L"1", v, sizeof v);
+	AddMissing("game", "camera_walls", "1");
+	Get("game", "camera_walls", "1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_CAM_WALLS", "0");
-	AddMissing(ini, L"draw distance", L"objects", L"2");
-	Get(ini, L"draw distance", L"objects", L"2", v, sizeof v);
+	AddMissing("draw distance", "objects", "2");
+	Get("draw distance", "objects", "2", v, sizeof v);
 	if (v[0]) Set("RECOMP_OBJ_DRAW_DIST", v);
-	AddMissing(ini, L"draw distance", L"stage", L"1");
-	Get(ini, L"draw distance", L"stage", L"1", v, sizeof v);
+	AddMissing("draw distance", "stage", "1");
+	Get("draw distance", "stage", "1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_DRAW_AREAS", "game");
-	AddMissing(ini, L"game", L"menu_transparency", L"0.05");
-	AddMissing(ini, L"game", L"hires_graffiti", L"1");
-	Get(ini, L"game", L"hires_graffiti", L"1", v, sizeof v);
+	AddMissing("game", "menu_transparency", "0.05");
+	AddMissing("game", "hires_graffiti", "1");
+	Get("game", "hires_graffiti", "1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_HIRES_GRAFFITI", "0");
-	AddMissing(ini, L"game", L"early_testruns", L"off");
-	Get(ini, L"game", L"early_testruns", L"off", v, sizeof v);
+	AddMissing("game", "early_testruns", "off");
+	Get("game", "early_testruns", "off", v, sizeof v);
 	if (v[0] && _stricmp(v, "off") && strcmp(v, "0")) Set("RECOMP_EARLY_TESTRUNS", v);
-	AddMissing(ini, L"game", L"letterbox", L"1");
-	Get(ini, L"game", L"letterbox", L"1", v, sizeof v);
+	AddMissing("game", "letterbox", "1");
+	Get("game", "letterbox", "1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_LETTERBOX", "0");
-	AddMissing(ini, L"game", L"hud_scale", L"1");
-	Get(ini, L"game", L"hud_scale", L"1", v, sizeof v);
+	AddMissing("game", "hud_scale", "1");
+	Get("game", "hud_scale", "1", v, sizeof v);
 	if (v[0]) Set("RECOMP_HUD_SCALE", v);
-	AddMissing(ini, L"debug", L"menu", L"0");
-	Get(ini, L"debug", L"menu", L"0", v, sizeof v);
+	AddMissing("debug", "menu", "0");
+	Get("debug", "menu", "0", v, sizeof v);
 	if (v[0] == '1') Set("RECOMP_DEBUG_MENU", "1");
-	AddMissing(ini, L"debug", L"info", L"0");
-	Get(ini, L"debug", L"info", L"0", v, sizeof v);
+	AddMissing("debug", "info", "0");
+	Get("debug", "info", "0", v, sizeof v);
 	g_info = v[0] == '1';
-	AddMissing(ini, L"debug", L"named_logs", L"0");
-	Get(ini, L"debug", L"named_logs", L"0", v, sizeof v);
+	AddMissing("debug", "named_logs", "0");
+	Get("debug", "named_logs", "0", v, sizeof v);
 	g_namedLogs = v[0] == '1';
 	if (g_namedLogs) port_log_named();
-	Get(ini, L"debug", L"profile", L"0", v, sizeof v);   // (not added to the file: for work on the port)
+	Get("debug", "profile", "0", v, sizeof v);   // (not added to the file: for work on the port)
 	if (v[0] == '1') Set("RECOMP_PROFILE", "1");
 	host_settings_load();   // the settings menu's values (settings_menu.cpp)
 

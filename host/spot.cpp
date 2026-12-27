@@ -14,7 +14,7 @@
 
 extern "C" int host_stage_index(void);          // draw_distance.cpp
 extern "C" int host_title_running(void);        // mission_select.cpp
-extern "C" const WCHAR *host_ini_path(void);    // settings.cpp
+#include "../os/os.h"
 
 static const int kWait = 300;    // frames a jump is waited for
 static PortSpot s_here;
@@ -29,12 +29,11 @@ static bool s_saved;             // saved since the menu opened
 static int Stage() { return s_age <= 2 && !host_title_running() ? host_stage_index() : -1; }
 
 static bool Read(int stage, PortSpot *s) {
-	const WCHAR *ini = host_ini_path();
-	WCHAR key[8], value[128];
-	if (stage < 0 || !ini) return false;
-	_snwprintf(key, 8, L"%d", stage);
-	GetPrivateProfileStringW(L"spots", key, L"", value, 128, ini);
-	return swscanf(value, L"%f %f %f %d %u %d", &s->x, &s->y, &s->z, &s->heading, &s->mission, &s->section) == 6;
+	char key[16], value[128];
+	if (stage < 0 || !os_ini_ready()) return false;
+	snprintf(key, sizeof key, "%d", stage);
+	os_ini_get("spots", key, "", value, sizeof value);
+	return sscanf(value, "%f %f %f %d %u %d", &s->x, &s->y, &s->z, &s->heading, &s->mission, &s->section) == 6;
 }
 
 extern "C" {
@@ -69,13 +68,12 @@ const char *host_spot_jump_label(void) {
 }
 
 void host_spot_save(void) {
-	const WCHAR *ini = host_ini_path();
-	WCHAR key[8], value[128];
+	char key[16], value[128];
 	int stage = Stage();
-	if (stage < 0 || !ini) return;
-	_snwprintf(key, 8, L"%d", stage);
-	_snwprintf(value, 128, L"%.3f %.3f %.3f %d %u %d", s_here.x, s_here.y, s_here.z, s_here.heading, s_here.mission, s_here.section);
-	s_saved = WritePrivateProfileStringW(L"spots", key, value, ini) != 0;
+	if (stage < 0 || !os_ini_ready()) return;
+	snprintf(key, sizeof key, "%d", stage);
+	snprintf(value, sizeof value, "%.3f %.3f %.3f %d %u %d", s_here.x, s_here.y, s_here.z, s_here.heading, s_here.mission, s_here.section);
+	s_saved = os_ini_set("spots", key, value) != 0;
 	s_spot = s_here;
 	s_have = true;                // (for this run even if it can't be written)
 	port_log("spot: stage %d, %.1f, %.1f, %.1f facing %.0f %s\n", stage, s_here.x, s_here.y, s_here.z,

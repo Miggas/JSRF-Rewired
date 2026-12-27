@@ -26,9 +26,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "port_log.h"
+#include "../os/os.h"
 
 extern "C" {
-const WCHAR *host_ini_path(void);                                    // settings.cpp
 void __cdecl port_camera_set(int on, int invertX, int invertY, float speed);   // PortCamera.cpp
 void __cdecl port_boost_set(int mode, float strength);              // boost.cpp
 void port_sound_set_gain(float gain);                                // sound_out.c
@@ -57,7 +57,7 @@ struct Option { const char *label, *ini; };
 
 // a choice from a list, or a number from min to max by step
 struct Setting {
-	const WCHAR *section, *key;
+	const char *section, *key;
 	const char *name;
 	const Option *options;
 	int count;              // options; 0: a number
@@ -87,27 +87,27 @@ const Option kTestRuns[] = { { "Off", "off" }, { "Story", "story" }, { "Souls", 
 
 #define LIST(o) o, (int)(sizeof o / sizeof *o), 0, 0, 0, NULL, 0
 Setting g_set[COUNT] = {
-	{ L"game", L"camera", "Rewired Camera", LIST(kOffOn), 1 },
-	{ L"game", L"camera_invert_x", "Camera Invert X", LIST(kOffOn), 1 },
-	{ L"game", L"camera_invert_y", "Camera Invert Y", LIST(kOffOn), 1 },
-	{ L"game", L"camera_speed", "Camera Sensitivity", NULL, 0, 0.1f, 3.0f, 0.1f, "%.1f", 1.0f, 1 },
-	{ L"game", L"boost_effect", "Rewired Boost Effect", LIST(kBoost), 1 },
-	{ L"game", L"boost_strength", "Effect Intensity", NULL, 0, 0.1f, 1.0f, 0.05f, "%.0f%%", 100.0f, 1 },
-	{ L"draw distance", L"objects", "Object Draw Distance", NULL, 0, 1.0f, 8.0f, 1.0f, "%.0fx", 1.0f, 1 },
-	{ L"draw distance", L"stage", "Pop-in Fix", LIST(kOffOn), 1 },
-	{ L"game", L"hud_scale", "HUD Scale", NULL, 0, 0.5f, 1.5f, 0.05f, "%.0f%%", 100.0f, 1 },
-	{ L"game", L"menu_transparency", "Menu Transparency", NULL, 0, 0.0f, 0.9f, 0.05f, "%.0f%%", 100.0f, 1 },
-	{ L"game", L"letterbox", "Black Bars", LIST(kOffOn), 1 },
-	{ L"game", L"early_testruns", "Early Test Runs", LIST(kTestRuns), 1 },
-	{ L"video", L"renderer", "Renderer", LIST(kRenderer), 0 },
-	{ L"video", L"scale", "Scale", LIST(kScale), 0 },
-	{ L"video", L"fullscreen", "Window Mode", LIST(kWindow), 1 },
-	{ L"video", L"aa", "Anti-Aliasing", LIST(kAA), 1 },
-	{ L"video", L"msaa", "MSAA", LIST(kMSAA), 0 },
-	{ L"video", L"anisotropic", "Anisotropic Filtering", LIST(kAniso), 1 },
-	{ L"video", L"vsync", "V-Sync", LIST(kOffOn), 1 },
-	{ L"video", L"widescreen", "Widescreen", LIST(kWide), 0 },
-	{ L"sound", L"volume", "Volume", NULL, 0, 0.0f, 4.0f, 0.05f, "%.0f%%", 100.0f, 1 },
+	{ "game", "camera", "Rewired Camera", LIST(kOffOn), 1 },
+	{ "game", "camera_invert_x", "Camera Invert X", LIST(kOffOn), 1 },
+	{ "game", "camera_invert_y", "Camera Invert Y", LIST(kOffOn), 1 },
+	{ "game", "camera_speed", "Camera Sensitivity", NULL, 0, 0.1f, 3.0f, 0.1f, "%.1f", 1.0f, 1 },
+	{ "game", "boost_effect", "Rewired Boost Effect", LIST(kBoost), 1 },
+	{ "game", "boost_strength", "Effect Intensity", NULL, 0, 0.1f, 1.0f, 0.05f, "%.0f%%", 100.0f, 1 },
+	{ "draw distance", "objects", "Object Draw Distance", NULL, 0, 1.0f, 8.0f, 1.0f, "%.0fx", 1.0f, 1 },
+	{ "draw distance", "stage", "Pop-in Fix", LIST(kOffOn), 1 },
+	{ "game", "hud_scale", "HUD Scale", NULL, 0, 0.5f, 1.5f, 0.05f, "%.0f%%", 100.0f, 1 },
+	{ "game", "menu_transparency", "Menu Transparency", NULL, 0, 0.0f, 0.9f, 0.05f, "%.0f%%", 100.0f, 1 },
+	{ "game", "letterbox", "Black Bars", LIST(kOffOn), 1 },
+	{ "game", "early_testruns", "Early Test Runs", LIST(kTestRuns), 1 },
+	{ "video", "renderer", "Renderer", LIST(kRenderer), 0 },
+	{ "video", "scale", "Scale", LIST(kScale), 0 },
+	{ "video", "fullscreen", "Window Mode", LIST(kWindow), 1 },
+	{ "video", "aa", "Anti-Aliasing", LIST(kAA), 1 },
+	{ "video", "msaa", "MSAA", LIST(kMSAA), 0 },
+	{ "video", "anisotropic", "Anisotropic Filtering", LIST(kAniso), 1 },
+	{ "video", "vsync", "V-Sync", LIST(kOffOn), 1 },
+	{ "video", "widescreen", "Widescreen", LIST(kWide), 0 },
+	{ "sound", "volume", "Volume", NULL, 0, 0.0f, 4.0f, 0.05f, "%.0f%%", 100.0f, 1 },
 };
 
 // what each setting does, for the help box (Y)
@@ -155,25 +155,14 @@ int g_loaded, g_tab, g_sel;
 
 // the file's value: trailing blanks and a comment taken off
 void Read(const Setting &s, char *out, int n) {
-	WCHAR w[64];
-	const WCHAR *ini = host_ini_path();
-	out[0] = 0;
-	if (!ini) return;
-	GetPrivateProfileStringW(s.section, s.key, L"", w, 64, ini);
-	WideCharToMultiByte(CP_ACP, 0, w, -1, out, n, NULL, NULL);
+	os_ini_get(s.section, s.key, "", out, n);
 	char *e = strchr(out, ';');
 	if (!e) e = out + strlen(out);
 	while (e > out && (e[-1] == ' ' || e[-1] == '\t')) e--;
 	*e = 0;
 }
 
-void Write(const Setting &s, const char *value) {
-	WCHAR w[32];
-	const WCHAR *ini = host_ini_path();
-	if (!ini) return;
-	MultiByteToWideChar(CP_ACP, 0, value, -1, w, 32);
-	WritePrivateProfileStringW(s.section, s.key, w, ini);
-}
+void Write(const Setting &s, const char *value) { os_ini_set(s.section, s.key, value); }
 
 void Load() {
 	char v[64];

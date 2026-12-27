@@ -11,6 +11,7 @@
 #include "d3d_native.h"
 #include "host.h"
 #include "wait.h"
+#include "../os/os.h"
 #include "frame_load.h"
 #include "profile.h"
 #include "../include/port_spot.h"
@@ -46,7 +47,7 @@ static void count_work(LONGLONG now, LONGLONG slot, LONGLONG freq)
     g_frame_load.late += now > slot;
     g_frame_load.work += ms;
     if (ms > g_frame_load.most) g_frame_load.most = ms;
-    g_frame_load.core = GetCurrentProcessorNumber();
+    g_frame_load.core = os_processor();
     choose_wait(ms);
 }
 
@@ -111,7 +112,7 @@ static void pace(void)
         const char *e = getenv("RECOMP_FPS_CAP");
         cap = e ? atoi(e) : 60;
         QueryPerformanceFrequency(&freq);
-        timeBeginPeriod(1);
+        os_exact_sleep();
         if (cap > 0)
             fprintf(stderr, "[GPU] frame rate capped at %d (RECOMP_FPS_CAP)\n", cap);
     }

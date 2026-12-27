@@ -3,8 +3,8 @@
    uploaded is not hashed again: the renderer used to hash every texture it bound to find the ones
    the game had changed, as a GPU emulator must, never seeing the game's writes.
 
-   Windows keeps the record itself: the arena is mapped with MEM_WRITE_WATCH (xbox_kernel.cpp) and
-   GetWriteWatch hands over the pages written since the last call, whoever wrote them (the game, a
+   The system keeps the record itself (os/win/arena.cpp, os/linux/arena.c) and
+   os_arena_written hands over the pages written since the last call, whoever wrote them (the game, a
    file read, the renderer). Each call is a generation: a page's generation is the last one it was
    seen written in. A mark keeps the generation it was made at; its range is clean while none of its
    pages has a later one. The record is asked for at each frame's first check and whenever a write
@@ -15,6 +15,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <windows.h>
+#include "../os/os.h"
 
 #define ARENA_BASE  0x80000000u
 #define ARENA_SIZE  0x04000000u
@@ -28,39 +29,37 @@ void host_write_watch_wrote(uint32_t va, uint32_t bytes);     /* write_watch.h *
 
 static uint32_t s_page_gen[PAGES];      /* the generation each page was last seen written in */
 static uint32_t s_gen = 1;               /* the current generation */
-static void *s_addrs[PAGES];
+static uint32_t s_pages[PAGES];
 static volatile LONG s_hint, s_hint_seen;
 static CRITICAL_SECTION s_lock;
 static int s_on;
 static uint64_t s_polls, s_written, s_marks;
 
-/* xbox_kernel.cpp, once the arena is mapped with MEM_WRITE_WATCH */
+/* xbox_kernel.cpp, once the arena is mapped with its record */
 void host_write_watch_on(void)
 {
     InitializeCriticalSection(&s_lock);
-    ResetWriteWatch((void *)(size_t)ARENA_BASE, ARENA_SIZE);
     s_on = 1;
     port_log("memory: written pages tracked (textures not hashed again while unchanged)\n");
 }
 
 static void poll(void)
 {
-    ULONG_PTR n;
-    DWORD gran;
+    int n;
     EnterCriticalSection(&s_lock);
     s_hint_seen = s_hint;
     for (;;) {
-        n = PAGES;
-        if (GetWriteWatch(WRITE_WATCH_FLAG_RESET, (void *)(size_t)ARENA_BASE, ARENA_SIZE, s_addrs, &n, &gran) != 0)
+        n = os_arena_written(s_pages, PAGES);
+        if (n < 0)
             break;
         if (n) {
-            ULONG_PTR i;
+            int i;
             s_gen++;
             for (i = 0; i < n; i++)
-                s_page_gen[((uint32_t)(size_t)s_addrs[i] - ARENA_BASE) / PAGE] = s_gen;
-            s_written += n;
+                s_page_gen[s_pages[i]] = s_gen;
+            s_written += (uint32_t)n;
         }
-        if (n < PAGES)
+        if (n < (int)PAGES)
             break;
     }
     s_polls++;

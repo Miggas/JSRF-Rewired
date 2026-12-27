@@ -12,15 +12,15 @@
 #define SIZE  0x04000000u
 #define USED  (8u << 20)                     /* the part of it the test uses */
 static uint8_t *s_shadow;
-unsigned ResetWriteWatch(void *b, size_t n) { (void)b; (void)n; memcpy(s_shadow, ARENA, USED); return 0; }
-unsigned GetWriteWatch(uint32_t f, void *b, size_t size, void **pages, uintptr_t *n, uint32_t *g)
+static void watch_from_now(void) { memcpy(s_shadow, ARENA, USED); }
+int os_arena_written(uint32_t *pages, int most)      /* os/os.h */
 {
-    uint32_t p, k = 0;
-    (void)f; (void)b; (void)size;
+    uint32_t p;
+    int k = 0;
+    (void)most;
     for (p = 0; p < USED; p += 4096)
-        if (memcmp(ARENA + p, s_shadow + p, 4096)) { memcpy(s_shadow + p, ARENA + p, 4096); pages[k++] = ARENA + p; }
-    *n = k; *g = 4096;
-    return 0;
+        if (memcmp(ARENA + p, s_shadow + p, 4096)) { memcpy(s_shadow + p, ARENA + p, 4096); pages[k++] = p / 4096; }
+    return k;
 }
 static uint32_t rnd(void) { static uint64_t s = 5; s = s * 6364136223846793005ull + 1442695040888963407ull; return (uint32_t)(s >> 33); }
 
@@ -121,7 +121,7 @@ int main(int argc, char **argv)
     if (mmap(ARENA, SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) != ARENA) { printf("no memory at 80000000\n"); return 1; }
     if (argc > 1) s_room = (uint32_t)atoi(argv[1]) << 10;     /* little room: given up and begun again */
     s_shadow = malloc(USED);
-    host_write_watch_on();
+    watch_from_now(); host_write_watch_on();
     for (i = 0; i < BUFS; i++) {
         room[i] = i % 7 ? 1600 + rnd() % 4000 : 40000; s_b[i].kind = (int)(rnd() % 40);
         make(&s_b[i], at, room[i]);

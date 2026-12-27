@@ -1,14 +1,16 @@
 /* port/host/xbox_xapi.cpp -- the Xbox runtime the game calls beside Win32: the console's settings,
-   controllers (XInput on the PC; the keyboard is on port 1 too, with a controller there or not), saves
+   controllers (os/os.h's, XInput on Windows; the keyboard is on port 1 too, with a controller there or not), saves
    (XCreateSaveGame and XDeleteSaveGame with XAPI's folder names and SaveMeta.xbx, so saves are the
    recomp's) and save signatures (HMAC-SHA1 with the console keys the recomp uses: zeros). */
 #include <xtl.h>
 #include <stdio.h>
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include "port_log.h"
 #include "host.h"
 #include "pad.h"
+#include "../os/os.h"
 
 extern "C" {
 
@@ -22,46 +24,19 @@ DWORD WINAPI XGetGameRegion(void) { return 1; }   // North America
 DWORD WINAPI XGetDiskSectorSize(LPCSTR root) { (void)root; return 512; }
 
 /* ---- controllers ---- */
-struct PcGamepad { WORD wButtons; BYTE bLeftTrigger, bRightTrigger; SHORT sThumbLX, sThumbLY, sThumbRX, sThumbRY; };
-struct PcState { DWORD dwPacketNumber; PcGamepad Gamepad; };
-struct PcVibration { WORD wLeftMotorSpeed, wRightMotorSpeed; };
-typedef DWORD (WINAPI *PcGetState)(DWORD, PcState *);
-typedef DWORD (WINAPI *PcSetState)(DWORD, PcVibration *);
-static PcGetState s_pcGetState;
-static PcSetState s_pcSetState;
-static int s_inputLoaded;
 static DWORD s_reported[2];   // devices reported to XGetDeviceChanges: gamepads, memory units
 static int s_baselineSet[2];
 
-static void LoadXInput() {
-	if (s_inputLoaded) return;
-	s_inputLoaded = 1;
-	HMODULE m = LoadLibraryA("xinput1_4.dll");
-	if (!m) m = LoadLibraryA("xinput1_3.dll");
-	if (!m) m = LoadLibraryA("xinput9_1_0.dll");
-	if (m) {
-		s_pcGetState = (PcGetState)GetProcAddress(m, "XInputGetState");
-		s_pcSetState = (PcSetState)GetProcAddress(m, "XInputSetState");
-	}
-	port_log("controllers: %s\n", s_pcGetState ? "XInput" : "no XInput (the keyboard only)");
+static void SayPads() {
+	static int said;
+	if (said) return;
+	said = 1;
+	port_log("controllers: %s\n", os_pad_kind() ? os_pad_kind() : "no XInput (the keyboard only)");
 }
-
-// XInputGetState on an empty port is slow (and has been seen to block in the driver), so a port
-// with nothing on it is asked again only once a second
-static int PadState(DWORD port, PcState *st) {
-	static DWORD s_nextTry[4];
-	static int s_present[4];
-	if (!s_pcGetState || port >= 4) return 0;
-	DWORD now = GetTickCount();
-	if (!s_present[port] && (int)(now - s_nextTry[port]) < 0) return 0;
-	s_present[port] = s_pcGetState(port, st) == 0;
-	if (!s_present[port]) s_nextTry[port] = now + 1000;
-	return s_present[port];
-}
-static int PadConnected(DWORD port) { PcState st; return PadState(port, &st); }
+static int PadConnected(DWORD port) { OsPad pad; return os_pad_read(port, &pad); }
 
 static DWORD Gamepads() {
-	LoadXInput();
+	SayPads();
 	DWORD mask = 0;
 	for (DWORD i = 0; i < 4; i++) if (PadConnected(i)) mask |= 1u << i;
 	return mask | 1;   // port 1 is always there: a controller or the keyboard
@@ -90,7 +65,7 @@ BOOL WINAPI XGetDeviceChanges(PXPP_DEVICE_TYPE type, PDWORD insertions, PDWORD r
 	return (*insertions | *removals) != 0;
 }
 
-VOID WINAPI XInitDevices(DWORD count, PXDEVICE_PREALLOC_TYPE types) { (void)count; (void)types; LoadXInput(); }
+VOID WINAPI XInitDevices(DWORD count, PXDEVICE_PREALLOC_TYPE types) { (void)count; (void)types; SayPads(); }
 
 HANDLE WINAPI XInputOpen(PXPP_DEVICE_TYPE type, DWORD port, DWORD slot, PXINPUT_POLLING_PARAMETERS params) {
 	(void)slot; (void)params;
@@ -155,14 +130,13 @@ static void AddKeyboard(XINPUT_GAMEPAD *g) {
 
 // A controller port's state now (XInput, and the keyboard on port 1), whoever asks
 DWORD host_pad_read(DWORD port, PXINPUT_STATE state) {
-	PcState pc;
-	const int pad = PadState(port, &pc);
+	OsPad pc;
+	const int pad = os_pad_read(port, &pc);
 	memset(state, 0, sizeof *state);
 	if (!pad && port != 0) return ERROR_DEVICE_NOT_CONNECTED;
 	if (pad) {
 		XINPUT_GAMEPAD *g = &state->Gamepad;
-		const WORD b = pc.Gamepad.wButtons;
-		state->dwPacketNumber = pc.dwPacketNumber;
+		const WORD b = pc.buttons;
 		g->wButtons = b & 0xFF;   // d-pad, Start, Back and the stick clicks: the same bits
 		g->bAnalogButtons[XINPUT_GAMEPAD_A] = (b & 0x1000) ? 0xFF : 0;
 		g->bAnalogButtons[XINPUT_GAMEPAD_B] = (b & 0x2000) ? 0xFF : 0;
@@ -170,10 +144,10 @@ DWORD host_pad_read(DWORD port, PXINPUT_STATE state) {
 		g->bAnalogButtons[XINPUT_GAMEPAD_Y] = (b & 0x8000) ? 0xFF : 0;
 		g->bAnalogButtons[XINPUT_GAMEPAD_WHITE] = (b & 0x0100) ? 0xFF : 0;   // left bumper
 		g->bAnalogButtons[XINPUT_GAMEPAD_BLACK] = (b & 0x0200) ? 0xFF : 0;   // right bumper
-		g->bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER] = pc.Gamepad.bLeftTrigger;
-		g->bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER] = pc.Gamepad.bRightTrigger;
-		g->sThumbLX = pc.Gamepad.sThumbLX; g->sThumbLY = pc.Gamepad.sThumbLY;
-		g->sThumbRX = pc.Gamepad.sThumbRX; g->sThumbRY = pc.Gamepad.sThumbRY;
+		g->bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER] = pc.lt;
+		g->bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER] = pc.rt;
+		g->sThumbLX = pc.lx; g->sThumbLY = pc.ly;
+		g->sThumbRX = pc.rx; g->sThumbRY = pc.ry;
 	}
 	if (port == 0) AddKeyboard(&state->Gamepad);
 	return 0;
@@ -223,10 +197,7 @@ DWORD WINAPI XInputGetState(HANDLE h, PXINPUT_STATE state) {
 
 DWORD WINAPI XInputSetState(HANDLE h, PXINPUT_FEEDBACK feedback) {
 	DWORD port = (DWORD)(size_t)h - 1;
-	if (s_pcSetState) {
-		PcVibration v = { feedback->Rumble.wLeftMotorSpeed, feedback->Rumble.wRightMotorSpeed };
-		s_pcSetState(port, &v);
-	}
+	os_pad_rumble(port, feedback->Rumble.wLeftMotorSpeed, feedback->Rumble.wRightMotorSpeed);
 	feedback->Header.dwStatus = 0;   // done at once
 	return ERROR_IO_PENDING;
 }

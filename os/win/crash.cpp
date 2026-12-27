@@ -5,7 +5,7 @@
 #include <windows.h>
 #include <string.h>
 #include <stdlib.h>
-#include "port_log.h"
+#include "../../host/port_log.h"
 
 static DWORD Rva(DWORD a) { return a - (DWORD)(size_t)GetModuleHandleA(NULL); }
 

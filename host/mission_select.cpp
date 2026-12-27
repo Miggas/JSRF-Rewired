@@ -34,6 +34,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "port_log.h"
+#include "../os/os.h"
 #include "port_mission.h"
 #include "host.h"
 
@@ -191,14 +192,7 @@ const char *const kNames[24] = {
 	"Gouji", "Roboy", "Clutch", "Jazz", "A. KU. MU", "Zero Beat" };
 
 int PbPath(char *out, size_t n, const char *name) {
-	char d[MAX_PATH];
-	DWORD k = GetModuleFileNameA(NULL, d, MAX_PATH);
-	if (!k || k >= MAX_PATH) return 0;
-	d[k] = 0;
-	char *sl = strrchr(d, '\\');
-	if (!sl) return 0;
-	sl[1] = 0;
-	_snprintf(out, n, "%s%s", d, name);
+	_snprintf(out, n, "%s%s", os_program_dir(), name);
 	out[n - 1] = 0;
 	return 1;
 }

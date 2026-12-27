@@ -26,6 +26,8 @@
    lamps' light among them, went on and off all at once: its objects are drawn from everywhere there,
    whatever the pop-in fix's setting.
      RECOMP_DRAW_AREAS  game: the game's own regions everywhere     [draw distance] stage=0 */
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #include <stdlib.h>
 #include <string.h>
 #include "port_log.h"

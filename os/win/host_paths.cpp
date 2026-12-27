@@ -12,8 +12,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
-#include "port_log.h"
-#include "host.h"
+#include "../../host/port_log.h"
+#include "../../host/host.h"
 
 static char g_gameDir[MAX_PATH];
 static char g_cacheDir[MAX_PATH];

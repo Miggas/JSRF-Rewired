@@ -295,10 +295,11 @@ static void report(void)
 }
 
 /* F9 (looked at once a frame): the next draws to the log */
+int window_KeyDown(int vk);                /* render/window.c */
 static void draw_log_key(void)
 {
     static int was, n = -1;
-    int down = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
+    int down = window_KeyDown(VK_F9);
     if (n < 0) {
         const char *e = getenv("RECOMP_GL_DRAWLOG_N");
         n = e && atoi(e) > 0 ? atoi(e) : 1500;

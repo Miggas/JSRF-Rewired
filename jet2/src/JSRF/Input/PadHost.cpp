@@ -112,14 +112,20 @@ int g_controllerReconnected_MAYBE = 0;
 // `connected` read 0: the game paused with "controller disconnected" whenever the player stood
 // still (state 0). One block with both names, as in the image.
 static_assert(sizeof(Inputs) == 0x40, "Inputs is 0x40 bytes");
+#ifdef _WIN32
+#define SYM(name) "_" #name   // a C name as the assembler has it
+#else
+#define SYM(name) #name
+#endif
 __asm__(".data\n"
         "\t.balign 16\n"
-        "\t.globl _g_inputs\n"
-        "_g_inputs:\n"
+        "\t.globl " SYM(g_inputs) "\n"
+        SYM(g_inputs) ":\n"
         "\t.space 5 * 0x40\n"
-        "\t.globl _g_activeControllerInput_MAYBE\n"
-        "\t.set _g_activeControllerInput_MAYBE, _g_inputs + 4 * 0x40\n"
+        "\t.globl " SYM(g_activeControllerInput_MAYBE) "\n"
+        "\t.set " SYM(g_activeControllerInput_MAYBE) ", " SYM(g_inputs) " + 4 * 0x40\n"
         "\t.text\n");
+#undef SYM
 #else
 // Address: 0x00251DE0
 Inputs g_inputs[4] = { 0 };

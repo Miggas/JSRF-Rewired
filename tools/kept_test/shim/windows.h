@@ -7,5 +7,3 @@ typedef uintptr_t ULONG_PTR; typedef uint32_t DWORD; typedef int32_t LONG; typed
 #define EnterCriticalSection(l) ((void)(l))
 #define LeaveCriticalSection(l) ((void)(l))
 #define InterlockedIncrement(p) (++*(p))
-unsigned GetWriteWatch(DWORD flags, void *base, size_t size, void **pages, ULONG_PTR *n, DWORD *gran);
-unsigned ResetWriteWatch(void *base, size_t size);

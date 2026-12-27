@@ -2246,6 +2246,15 @@ a time, each checked against the old output:
   push is theirs; two directions at once push no further than one. An empty port asks XInput once a second for
   every read. The read checked on its own, with and without a pad; in the game not yet. The keys: README.
 
+- (2026-12-27) p279, the first native Linux program (`TARGET=linux build_port.sh`: `jsrf_port`, 32-bit), from the
+  same tree as Windows' build.
+  - What the host asks of the system is in `os/os.h`, with one side in `os/win` and one in `os/linux`. The files
+    that are Windows' alone moved to `os/win`; the ini file, the controllers, the Xbox's RAM, the threads'
+    report and the small calls were taken out of the shared ones. Windows' build does what it did.
+  - Run here with an XBE and two fonts, on Mesa's software Vulkan: start-up, sound, the music library's
+    threads, the window, the shaders made at the start, then the game's own loop at 50 frames a second and
+    more, until it asks for `Progress.dat`, which isn't here. Not yet run with the disc's files.
+
 ## Native Linux: the plan (2026-12-27)
 
 One 32-bit program for Linux (the Deck first), from the same sources, without Wine. Measured first:
@@ -2261,14 +2270,26 @@ One 32-bit program for Linux (the Deck first), from the same sources, without Wi
 The rules: Windows stays as it is and is built from the same tree; what differs is behind small files of
 our own (`os/win`, `os/linux`), not `#ifdef`s through the code; no Wine code.
 
-1. A `windows.h` of our own for the game's code: the types and the 60 functions, no more. The game
-   compiled and linked for Linux, Windows' build with the same header or its own as before.
-2. `os/linux`: the arena and written pages, threads (suspend and resume, priorities, events), files with
-   paths found whatever their case, the ini file, the clock and the precise wait, the log, crashes.
-3. The window, keys, mouse and pads through SDL (`render/window.c` is Win32's now), sound through SDL.
-4. The start as far as it goes without the disc's files, here; then on the Deck: menus, a stage, sound,
-   saves, photo mode, the pause menu, compared with the Windows build.
-5. `build_port.sh linux`, the package, how to add it to Steam, the README.
+1. Done (p279). `os/linux/include/windows.h`: the types and the functions used, no more. All 502 files of the
+   game's side compile with it, and `tools/layouts.py` compares every structure with Windows' (139,443
+   layouts, none differs).
+2. Done (p279), and checked on its own by `tools/os_test`: threads, events, waits, suspending, reads that end
+   later, critical sections, files whatever their case, the ini file, the Xbox's RAM with the kernel's record
+   of written pages (6.7 on; without it on older ones), the exact wait, the log, crashes, the threads' report.
+   Not there: the profile ([debug] profile=1; perf does it).
+3. Done (p279): the window and keys (render/window.c had an SDL one), pads and sound through SDL.
+4. As far as it goes here: done. Next on the Deck: menus, a stage, sound, saves, photo mode, the pause menu,
+   compared with the Windows build.
+5. The package, how to add it to Steam, the README.
+
+What was learnt on the way:
+- Methods take `this` on the stack on Linux. The assembly doesn't mind (each function names its way), nor do
+  most folded names; nine of those are pairs that differ, and have bodies in `os/linux/folded.cpp`.
+- The program isn't position-independent, as that takes ebx from the assembly. It must not copy a library's
+  variable then (`os/linux/include/stdio.h`), and glibc has to see its `_IO_stdin_used` (`build_port.sh`).
+- `_FILE_OFFSET_BITS=64`: without it a 32-bit program can't stat files on large disks. 64-bit numbers in
+  structures are 8-aligned for the game (as on Windows) and 4-aligned for the renderer and the libraries:
+  a structure shared by the two has them first.
 
 To watch: the stack's alignment (16 bytes on Linux, 4 in the game's assembly: 11 files have naked
 functions), structures returned by value, `long double`, and the 32-bit Vulkan driver, which has to be

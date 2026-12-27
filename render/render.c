@@ -35,7 +35,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stddef.h>
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(PORT_LINUX)     /* (os/linux/include; tools/backend_test has its own stand-ins) */
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif

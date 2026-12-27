@@ -23,6 +23,7 @@ void window_GLOwned(void);                                   /* ...it paints no 
 void *window_Hwnd(void);
 #else
 void window_Attach(void *sdl_window);
+void window_Pump(void);
 static SDL_Window *s_sdl;
 #endif
 
@@ -311,6 +312,9 @@ int vkw_present(VkImg *img, double rowk)
         s_state = -1;
         return 0;
     }
+#if !defined(_WIN32)
+    window_Pump();                             /* its events, once a frame (on Windows it has a thread) */
+#endif
     if (s_state > 0) {                         /* how the last one went: the swapchain is ours again */
         const VkResult last = vkr_presented();
         if (last == VK_ERROR_OUT_OF_DATE_KHR || last == VK_SUBOPTIMAL_KHR)

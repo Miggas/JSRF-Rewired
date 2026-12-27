@@ -869,7 +869,6 @@ void window_Start(void)
 #include <strings.h>
 #include <time.h>
 #include <unistd.h>
-#include "win32_compat.h"
 
 static SDL_Window *s_sw;
 static volatile int s_fb_running;
@@ -1082,8 +1081,6 @@ void xbox_FreecamInput(int capture, int *dx, int *dy, int *wheel)
     *wheel = __atomic_exchange_n(&s_wheel, 0, __ATOMIC_SEQ_CST);
 }
 
-extern int (*g_w32_key_down)(int vk);
-
 void window_Attach(void *sdl_window)
 {
     int cw, ch;
@@ -1091,7 +1088,6 @@ void window_Attach(void *sdl_window)
     s_sw = (SDL_Window *)sdl_window;
     if (!s_sw)
         return;
-    g_w32_key_down = window_KeyRaw;
     {
         /* the scaled frame if it fits the desktop, else the largest of the
          * shown shape that does; the window can be resized */

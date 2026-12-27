@@ -14,7 +14,7 @@
 #include <stdarg.h>
 #include <io.h>
 #include <time.h>
-#include "port_log.h"
+#include "../../host/port_log.h"
 
 static const char kPlain[] = "jsrf_port.log";
 static int g_logOpen, g_logNamed;

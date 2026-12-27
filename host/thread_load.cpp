@@ -3,17 +3,17 @@
    where it was in 200 looks at it (addresses in steps of 64 bytes: a waiting loop is one or two of
    them, work is many). A thread goes by its name, or by where it starts.
 
-   And every ten seconds what the main thread's frames cost (frame_load.h) and, on Linux under Wine,
+   And every ten seconds what the main thread's frames cost (frame_load.h) and, on Linux and under Wine,
    the clock of the processor it runs on, read from the system's own files twice a second: a processor
    that isn't kept busy may be clocked down, and the same work then takes longer. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <tlhelp32.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "port_log.h"
 #include "wait.h"
+#include "../os/os.h"
 #include "frame_load.h"
 #include "../render/spent.h"
 
@@ -21,11 +21,6 @@ extern "C" HostWait g_frame_wait;   // d3d_present.c
 
 extern "C" {
 long host_swap_count(void);
-// the ADX library's threads (jet2/src/CRI/adx_mwin.c)
-void __stdcall adxm_safe_proc(void);
-void __stdcall AdxmVsyncProc(void);
-void __stdcall AdxmVsyncProc2_MAYBE(void);
-void __stdcall adxm_mwidle_proc(void);
 }
 
 namespace {
@@ -46,83 +41,27 @@ Load  s_load[kThreads];
 int   s_loads;
 DWORD s_mainId;
 
-// An address as module+offset
-void Where(DWORD a, char * out, size_t size) {
-	HMODULE module = NULL;
-	char path[MAX_PATH];
-	if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)a, &module) ||
-	    module == GetModuleHandleA(NULL)) {
-		snprintf(out, size, "%s+%08lx", module ? "exe" : "?", module ? a - (DWORD)module : a);
-		return;
-	}
-	GetModuleFileNameA(module, path, sizeof path);
-	const char * file = strrchr(path, '\\');
-	snprintf(out, size, "%s+%lx", file ? file + 1 : path, a - (DWORD)module);
-}
-
-void Name(HANDLE thread, DWORD id, char * out, size_t size) {
-	typedef HRESULT (WINAPI * GetDescription)(HANDLE, PWSTR *);
-	typedef LONG (NTAPI * Query)(HANDLE, int, PVOID, ULONG, PULONG);
-	if (id == s_mainId) {
-		snprintf(out, size, "main");
-		return;
-	}
-	GetDescription describe = (GetDescription)GetProcAddress(GetModuleHandleA("kernel32"), "GetThreadDescription");
-	PWSTR text = NULL;
-	if (describe && SUCCEEDED(describe(thread, &text)) && text) {
-		int n = text[0] ? WideCharToMultiByte(CP_UTF8, 0, text, -1, out, (int)size, NULL, NULL) : 0;
-		LocalFree(text);
-		if (n > 0) return;
-	}
-	DWORD start = 0;
-	Query query = (Query)GetProcAddress(GetModuleHandleA("ntdll"), "NtQueryInformationThread");
-	if (query) query(thread, 9, &start, sizeof start, NULL);   // the address it was started at
-	static const struct { void (__stdcall * proc)(void); const char * name; } kKnown[] = {
-		{ adxm_safe_proc, "adx safe" }, { AdxmVsyncProc, "adx vsync" },
-		{ AdxmVsyncProc2_MAYBE, "adx vsync 2" }, { adxm_mwidle_proc, "adx idle" },
-	};
-	for (const auto & known : kKnown) {
-		if ((DWORD)known.proc == start) {
-			snprintf(out, size, "%s", known.name);
-			return;
-		}
-	}
-	Where(start, out, size);
-}
-
 // Adds what each thread spent since the last call
-void Measure() {
-	HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-	if (all == INVALID_HANDLE_VALUE) return;
-	THREADENTRY32 entry;
-	entry.dwSize = sizeof entry;
-	for (int i = 0; i < s_loads; i++) s_load[i].seen = false;
-	for (BOOL more = Thread32First(all, &entry); more; more = Thread32Next(all, &entry)) {
-		if (entry.th32OwnerProcessID != GetCurrentProcessId()) continue;
-		HANDLE thread = OpenThread(THREAD_QUERY_INFORMATION, FALSE, entry.th32ThreadID);
-		if (!thread) continue;
-		FILETIME made, ended, kernel, user;
-		if (GetThreadTimes(thread, &made, &ended, &kernel, &user)) {
-			ULONGLONG spent = ((ULONGLONG)kernel.dwHighDateTime << 32 | kernel.dwLowDateTime) +
-			                  ((ULONGLONG)user.dwHighDateTime << 32 | user.dwLowDateTime);
-			int i = 0;
-			while (i < s_loads && s_load[i].id != entry.th32ThreadID) i++;
-			if (i == s_loads && s_loads < kThreads) {
-				memset(&s_load[i], 0, sizeof s_load[i]);
-				s_load[i].id = entry.th32ThreadID;
-				Name(thread, entry.th32ThreadID, s_load[i].name, sizeof s_load[i].name);
-				s_loads++;
-			}
-			if (i < s_loads) {
-				s_load[i].seen = true;
-				s_load[i].window = spent > s_load[i].last ? (double)(spent - s_load[i].last) / 10000.0 : 0.0;
-				s_load[i].minute += s_load[i].window;
-				s_load[i].last = spent;
-			}
-		}
-		CloseHandle(thread);
+void Add(void *, uint32_t id, unsigned long long spent) {
+	int i = 0;
+	while (i < s_loads && s_load[i].id != id) i++;
+	if (i == s_loads && s_loads < kThreads) {
+		memset(&s_load[i], 0, sizeof s_load[i]);
+		s_load[i].id = id;
+		if (id == s_mainId) strcpy(s_load[i].name, "main");
+		else os_thread_name(id, s_load[i].name, sizeof s_load[i].name);
+		s_loads++;
 	}
-	CloseHandle(all);
+	if (i < s_loads) {
+		s_load[i].seen = true;
+		s_load[i].window = spent > s_load[i].last ? (double)(spent - s_load[i].last) / 10000.0 : 0.0;
+		s_load[i].minute += s_load[i].window;
+		s_load[i].last = spent;
+	}
+}
+void Measure() {
+	for (int i = 0; i < s_loads; i++) s_load[i].seen = false;
+	os_threads(Add, NULL);
 	int kept = 0;                  // the ended ones go
 	for (int i = 0; i < s_loads; i++) {
 		if (s_load[i].seen) s_load[kept++] = s_load[i];
@@ -130,33 +69,20 @@ void Measure() {
 	s_loads = kept;
 }
 
-// Where a busy thread is: nothing is logged or allocated while it is stopped
+// Where a busy thread is
 void Look(const Load & load) {
+	static uint32_t at[kLooks];
 	static struct { DWORD at; int count; } place[kLooks];
-	int places = 0, looks = 0;
-	HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, load.id);
-	if (!thread) return;
-	for (int n = 0; n < kLooks; n++) {
-		CONTEXT c;
-		memset(&c, 0, sizeof c);
-		c.ContextFlags = CONTEXT_CONTROL;
-		if (SuspendThread(thread) == (DWORD)-1) break;
-		BOOL got = GetThreadContext(thread, &c);
-		ResumeThread(thread);
-		if (got) {
-			DWORD at = c.Eip & ~63u;
-			int i = 0;
-			while (i < places && place[i].at != at) i++;
-			if (i == places) {
-				place[places].at = at;
-				place[places++].count = 0;
-			}
-			place[i].count++;
-			looks++;
+	int places = 0, looks = os_thread_looks(load.id, at, kLooks);
+	for (int n = 0; n < looks; n++) {
+		int i = 0;
+		while (i < places && place[i].at != (at[n] & ~63u)) i++;
+		if (i == places) {
+			place[places].at = at[n] & ~63u;
+			place[places++].count = 0;
 		}
-		Sleep(2);
+		place[i].count++;
 	}
-	CloseHandle(thread);
 	port_log("  %s, in %d looks at %d places:", load.name, looks, places);
 	for (int shown = 0; shown < 10; shown++) {
 		int best = -1;
@@ -165,27 +91,11 @@ void Look(const Load & load) {
 		}
 		if (best < 0) break;
 		char where[80];
-		Where(place[best].at, where, sizeof where);
+		os_place_name(place[best].at, where, sizeof where);
 		port_log(" %s %d", where, place[best].count);
 		place[best].count = 0;
 	}
 	port_log("\n");
-}
-
-// A line of a processor's cpufreq folder; false where there is none (Windows)
-bool ReadClockFile(unsigned core, const char * file, char * out, size_t size) {
-	static int s_wine = -1;
-	if (s_wine < 0) s_wine = GetProcAddress(GetModuleHandleA("ntdll"), "wine_get_version") != NULL;
-	if (!s_wine) return false;
-	char path[96];
-	snprintf(path, sizeof path, "Z:\\sys\\devices\\system\\cpu\\cpu%u\\cpufreq\\%s", core, file);
-	FILE * f = fopen(path, "rb");
-	if (!f) return false;
-	size_t n = fread(out, 1, size - 1, f);
-	fclose(f);
-	out[n] = 0;
-	out[strcspn(out, "\r\n")] = 0;
-	return n > 0;
 }
 
 // The clock, for as long as a window lasts
@@ -195,7 +105,7 @@ void WatchClock(Clock * c) {
 	memset(c, 0, sizeof *c);
 	for (DWORD t = 0; t < kWindow; t += 500) {
 		Sleep(500);
-		double ghz = ReadClockFile(g_frame_load.core, "scaling_cur_freq", text, sizeof text) ? atof(text) / 1e6 : 0.0;
+		double ghz = os_cpu_file(g_frame_load.core, "scaling_cur_freq", text, sizeof text) ? atof(text) / 1e6 : 0.0;
 		g_frame_load.clock = ghz;
 		if (ghz <= 0.0) continue;
 		if (!c->n || ghz < c->least) c->least = ghz;
@@ -227,7 +137,7 @@ void ReportFrames(const Clock & c) {
 		if (leftOut) port_log(", %u left out for the screen to catch up", leftOut);
 		if (c.n) {
 			char governor[32];
-			if (!ReadClockFile(g_frame_load.core, "scaling_governor", governor, sizeof governor)) strcpy(governor, "?");
+			if (!os_cpu_file(g_frame_load.core, "scaling_governor", governor, sizeof governor)) strcpy(governor, "?");
 			port_log("; clock %.2f GHz (%.2f to %.2f, %s)", c.sum / c.n, c.least, c.most, governor);
 		}
 		port_log("\n");

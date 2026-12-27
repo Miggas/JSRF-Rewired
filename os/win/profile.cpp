@@ -21,11 +21,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include "port_log.h"
-#include "wait.h"
-#include "frame_load.h"
-#include "profile.h"
-#include "../render/spent.h"
+#include "../../host/port_log.h"
+#include "../../host/wait.h"
+#include "../../host/frame_load.h"
+#include "../../host/profile.h"
+#include "../../render/spent.h"
 
 extern "C" {
 volatile int g_profile_on, g_profile_waits;

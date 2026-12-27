@@ -7,29 +7,37 @@
 #pragma pack(pop)
 #include "port_log.h"
 #include "host.h"
+#include "../os/os.h"
 
-#define PORT_VERSION "p278"   // each build sent is kept with its PDB under this name
+#define PORT_VERSION "p279"   // each build sent is kept with its PDB under this name
 extern "C" const char *host_version(void) { return PORT_VERSION; }
 
 extern CActMan * g_lpActMan;
 extern "C" void host_watch(void *a, void *b, void *c, void *d);
 
+// The end, at once: the game's global objects take themselves apart through its action manager, which is
+// gone or was never made (the console's program never ends)
+static int End(int code) {
+	port_log("the process is exiting\n");
+	_Exit(code);
+}
+
 int main(int argc, char **argv) {
 	(void)argc; (void)argv;
-	port_log("JSRF native port %s starting\n", PORT_VERSION);
+	port_log("JSRF native port %s for %s starting\n", PORT_VERSION, os_name());
 	host_crash_init();
 	host_thread_load_init();   // each thread's processor time (thread_load.cpp)
-	if (!host_kernel_init()) return 1;
+	if (!host_kernel_init()) return End(1);
 	host_paths_init();
 	host_settings_init();
-	if (!host_game_found()) return 1;
+	if (!host_game_found()) return End(1);
 	// the frames shown in the recomp's window (window.c, opened at the first clear)
-	_putenv("RECOMP_FB_WINDOW=1");
+	os_setenv("RECOMP_FB_WINDOW", "1");
 	g_lpActMan = new CActMan(NULL, 0);
 	g_lpActMan->Init();
 	if (g_lpActMan->m_InitState < 0) port_log("the game's start-up failed: %08lx\n", (unsigned long)g_lpActMan->m_InitState);
 	g_lpActMan->Idle();
 	delete g_lpActMan;
 	port_log("JSRF native port: the game returned\n");
-	return 0;
+	return End(0);
 }

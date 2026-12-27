@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "port_log.h"
+#include "../os/os.h"
 
 static unsigned s_width = 640;
 static volatile LONG s_full;   // nesting of "drawn across the whole screen"
@@ -30,8 +31,8 @@ extern "C" void window_SetFrameSize(unsigned w, unsigned h);   // render/window.
 extern "C" void host_screen_init(const char *setting) {
 	double a = 4.0 / 3.0, x = 0, y = 0;
 	if (setting && !_stricmp(setting, "auto")) {
-		int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
-		if (sw > 0 && sh > 0) a = (double)sw / sh;
+		int sw, sh;
+		if (os_screen_size(&sw, &sh)) a = (double)sw / sh;
 	} else if (setting && sscanf(setting, "%lf%*[:x/]%lf", &x, &y) == 2 && x > 0 && y > 0)
 		a = x / y;
 	if (!(a > 4.0 / 3.0 + 1e-6)) a = 4.0 / 3.0;
@@ -41,8 +42,8 @@ extern "C" void host_screen_init(const char *setting) {
 	window_SetFrameSize(s_width, 480);   // the window takes frames of this size from the GPU
 	if (s_width != 640) {
 		char s[64];
-		_snprintf(s, sizeof s, "RECOMP_ASPECT=%.6f:1", a);   // the window's shape (render/window.c)
-		_putenv(s);
+		_snprintf(s, sizeof s, "%.6f:1", a);   // the window's shape (render/window.c)
+		os_setenv("RECOMP_ASPECT", s);
 	}
 	port_log("screen: %ux480 (%s)%s\n", s_width, setting ? setting : "off",
 	         s_width != 640 ? ", the 2D in its middle" : "");
