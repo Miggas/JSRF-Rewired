@@ -2331,6 +2331,13 @@ a time, each checked against the old output:
   brought up to date at each of the game's reads, not at the window's events: no later than XInput was.
   Each controller's name, id and rumble are in the log as it comes and goes. `tools/pads_test` checks it
   with SDL's made-up controllers (26 checks). Not tried with a real DualSense yet.
+- (2026-12-27) p289, the graffiti painting pages (`CGraffitiTagSelect`, states 2 to 4): their sides were
+  stretched rows, the fill p285 left on for them. Their alley is a 3D scene drawn as wide as the screen all along,
+  under the fill, so they say the sides are their own, as the tag size page does.
+  - Measured from Wall.dat's alley (walls 0 and 1), the five sizes, each zoom and the way between, the camera at
+    the brush's limits: 16:10 and 16:9 covered to the edges, but for a sliver (at most 1020 of 854x480's pixels)
+    at the far right of the largest size, zoomed out; 21:9 has a gap there too, larger. 4:3 has gaps of its
+    own in that size. The game was not run for this: the measure is the models' shapes, not its picture.
 
 ## Native Linux: the plan (2026-12-27)
 

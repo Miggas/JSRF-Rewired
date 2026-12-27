@@ -1024,13 +1024,15 @@ void CGraffitiTagSelect::DrawListDefault(unsigned phase) {
 		CGraffitiMenu * menu = (CGraffitiMenu *)g_lpActMan->GetAction(eACTID_GRAFFITIMENU);
 		this->showOkHint = 0;
 		this->showBackHint = 0;
+#ifdef JSRF_PORT
+		if (this->state >= 1 && this->state <= 5) {
+			port_screen_row_fill(0);   // port: the pages' 3D scene is wide, as graffiti select's (the tag size, the painting)
+		}
+#endif
 		if (g_pMGameGLInterface->return0() >= 0) {
 			switch (this->state) {
 			case 1:
 			case 5:
-#ifdef JSRF_PORT
-				port_screen_row_fill(0);   // port: this page's 3D scene is wide, as graffiti select's
-#endif
 				if (menu->phase == 6) {
 					menu->listShown[0x79] = 1;
 				}
