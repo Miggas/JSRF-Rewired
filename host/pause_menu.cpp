@@ -11,10 +11,10 @@
    (the keyboard's Q / E) the tab, up / down the row, left / right (or A) the choice, repeated while
    held; Y (the keyboard's C) shows or hides the help; B or Back goes back to the list.
 
-   With [debug] menu=1 in jsrf_port.ini (RECOMP_DEBUG_MENU=1) the list has Debug too, a page with
-   the information box (info_view.cpp), the collision view, the rails and the trigger zones
-   (collision_view.c), named logs (port_log.cpp) and how a frame waits for its time (wait.c): A turns the picked one on or off (the zones and the wait: to
-   the next choice), B or Back goes back to the list.
+   With [debug] menu=1 in jsrf_port.ini (RECOMP_DEBUG_MENU=1) the list has Debug too, a page of what
+   helps to mod the game: the information box (info_view.cpp), the collision view, the rails and the
+   trigger zones (collision_view.c). A turns the picked one on or off (the zones: to the next choice),
+   B or Back goes back to the list.
 
    The game says when it may open, each frame (port_pause_offer, under JSRF_PORT): CPlayerInput::
    Exec0Default when it reads a player's controller (the player has control) or a camera animation
@@ -47,7 +47,7 @@
 
 enum { PAUSE_RESUME, PAUSE_PHOTO, PAUSE_SETTINGS, PAUSE_DEBUG, PAUSE_QUIT, PAUSE_COUNT };
 static const char *const kItems[PAUSE_COUNT] = { "Resume Game", "Photo Mode", "Settings", "Debug", "Quit" };
-enum { DEBUG_INFO, DEBUG_COLLISION, DEBUG_RAILS, DEBUG_ZONES, DEBUG_LOGS, DEBUG_WAIT, DEBUG_PROFILE, DEBUG_COUNT };   // the Debug page's rows
+enum { DEBUG_INFO, DEBUG_COLLISION, DEBUG_RAILS, DEBUG_ZONES, DEBUG_COUNT };   // the Debug page's rows
 enum { PAGE_LIST, PAGE_SETTINGS, PAGE_MISSIONS, PAGE_CANS, PAGE_DEBUG };
 static const char kSkip[] = "Skip Cutscene";   // in Photo Mode's place in a scripted cutscene
 static const WORD kBack = XINPUT_GAMEPAD_BACK;
@@ -63,8 +63,6 @@ static volatile LONG s_eventFrames;   // and in which a scripted cutscene played
 static int s_inEvent;                 // the menu was opened in a scripted cutscene
 static volatile LONG s_sceneFrames;   // and in which a camera animation had a player's controls
 
-extern "C" const char *host_frame_wait_label(void);  // d3d_present.c
-extern "C" void host_frame_wait_next(void);
 extern "C" void host_cutscene_skip_request(void);   // cutscene_skip.cpp
 static int s_off = -1;
 
@@ -161,6 +159,7 @@ static void Take(int id) {
 	switch (id) {
 	case PAUSE_RESUME:
 		Close("resume");
+		host_profile_menu(0);
 		break;
 	case PAUSE_PHOTO:
 		if (s_inEvent) {
@@ -296,13 +295,10 @@ void host_pause_poll(DWORD port, const XINPUT_GAMEPAD *g) {
 			if (sel == DEBUG_COLLISION) host_collision_view_toggle();
 			else if (sel == DEBUG_RAILS) host_rails_view_toggle();
 			else if (sel == DEBUG_ZONES) host_zones_next();
-			else if (sel == DEBUG_INFO) host_info_toggle();
-			else if (sel == DEBUG_WAIT) host_frame_wait_next();
-			else if (sel == DEBUG_PROFILE) host_profile_toggle();
-			else host_named_logs_toggle();
-			port_log("debug menu: information %s, collision view %s, rails %s, zones %s, named logs %s, frame wait %s, profile %s\n",
+			else host_info_toggle();
+			port_log("debug menu: information %s, collision view %s, rails %s, zones %s\n",
 			         port_info_shown() ? "on" : "off", port_collision_view() ? "on" : "off", port_rails_view() ? "on" : "off",
-			         host_zones_label(), host_named_logs() ? "on" : "off", host_frame_wait_label(), g_profile_on ? "on" : "off");
+			         host_zones_label());
 		}
 		return;
 	}
@@ -311,7 +307,7 @@ void host_pause_poll(DWORD port, const XINPUT_GAMEPAD *g) {
 	if (down) sel = (sel + 1) % n;
 	InterlockedExchange(&s_sel, sel);
 	if (back)
-		Close("resume");
+		Take(PAUSE_RESUME);
 	else if (PRESSED_AB(1))
 		Take(s_items[sel]);
 #undef PRESSED
@@ -366,6 +362,7 @@ void host_pause_filter(DWORD port, PXINPUT_STATE state) {
 			if (Listed(i, title)) s_items[n++] = i;
 		InterlockedExchange(&s_count, n);
 		InterlockedExchange(&s_open, 1);
+		host_profile_menu(1);
 		port_log("pause menu: open%s (up / down, A chooses, B or Back resumes)\n", title ? " at the title" : "");
 	}
 	if (s_open) memset(g, 0, sizeof *g);
@@ -409,20 +406,13 @@ const char *xbox_ListMenuItem(int i) {
 	if (s_page == PAGE_CANS) return host_mission_cans(i);
 	if (s_page == PAGE_DEBUG) {
 		if (i == DEBUG_COLLISION) return port_collision_view() ? "Collision View: On" : "Collision View: Off";
-		if (i == DEBUG_INFO) return port_info_shown() ? "Information: On" : "Information: Off";
 		if (i == DEBUG_ZONES) {
 			static char row[32];
 			_snprintf(row, sizeof row - 1, "Zones: %s", host_zones_label());
 			return row;
 		}
 		if (i == DEBUG_RAILS) return port_rails_view() ? "Rails: On" : "Rails: Off";
-		if (i == DEBUG_WAIT) {
-			static char row[32];
-			_snprintf(row, sizeof row - 1, "Frame Wait: %s", host_frame_wait_label());
-			return row;
-		}
-		if (i == DEBUG_PROFILE) return g_profile_on ? "Profile: On" : "Profile: Off";
-		return host_named_logs() ? "Named Logs: On" : "Named Logs: Off";
+		return port_info_shown() ? "Information: On" : "Information: Off";
 	}
 	if (i < 0 || i >= s_count) return "";
 	int id = s_items[i];

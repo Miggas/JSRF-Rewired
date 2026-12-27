@@ -1,5 +1,5 @@
-/* host/profile.cpp -- a profile of the main thread, taken while the Debug page's Profile is on: about
-   450 times a second a thread of its own stops the main one for a moment and notes where it is and
+/* host/profile.cpp -- a profile of the main thread, taken with [debug] profile=1 in jsrf_port.ini
+   (RECOMP_PROFILE) from the pause menu's Resume until it is opened again: about 450 times a second a thread of its own stops the main one for a moment and notes where it is and
    who called it, frame by frame, with what each frame cost. All of it goes to a file next to the log,
    jsrf_profile_<when>.bin, which tools/profile.py reads with the build's .pdb.
 
@@ -18,6 +18,7 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include "port_log.h"
@@ -200,13 +201,7 @@ DWORD WINAPI Take(void *) {
 	return 0;
 }
 
-} // namespace
-
-extern "C" void host_profile_toggle(void) {
-	if (g_profile_on) {
-		g_profile_on = 0;                 // (its thread sees that and closes the file)
-		return;
-	}
+void Start() {
 	if (s_thread) {
 		WaitForSingleObject(s_thread, 2000);
 		CloseHandle(s_thread);
@@ -245,6 +240,14 @@ extern "C" void host_profile_toggle(void) {
 	}
 	SetThreadPriority(s_thread, THREAD_PRIORITY_ABOVE_NORMAL);
 	port_log("profile: %s\n", name);
+}
+
+} // namespace
+
+extern "C" void host_profile_menu(int open) {
+	const char * e = getenv("RECOMP_PROFILE");
+	if (open) g_profile_on = 0;           // (its thread sees that and closes the file)
+	else if (e && e[0] == '1') Start();
 }
 
 extern "C" void host_profile_frame(double work, int late) {

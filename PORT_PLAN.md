@@ -2194,3 +2194,7 @@ a time, each checked against the old output:
   thread took 11% of a core and each frame's wait yielded 2 ms. Now it takes three in a row.
 - (2026-12-27) p271: the information box as in p259, without the work a frame and the clock (p263). The
   log's `frames:` line has both.
+- (2026-12-27) p272: the Debug page is for modding the game: Information, Collision View, Rails, Zones.
+  Named Logs is the ini's alone (`[debug] named_logs`); Frame Wait is gone (its automatic way stays); the
+  profile is taken with `[debug] profile=1`, a line to add by hand, from each Resume until the menu opens
+  again.

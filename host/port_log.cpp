@@ -2,7 +2,7 @@
    recomp's C code) writes to stderr and stdout, so both are sent to the same file: one log with
    everything in order.
 
-   Named logs ([debug] named_logs in jsrf_port.ini, or the debug menu): the log's name says which
+   Named logs ([debug] named_logs in jsrf_port.ini): the log's name says which
    renderer drew and when the game started, as the recomp's does (jsrf_port_vk_2026-12-25_12-18-00.log),
    so no run replaces another's. The log starts as jsrf_port.log, before the settings are read, and is
    moved to its name with what it holds. */

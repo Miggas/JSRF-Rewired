@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tools/profile.py -- reads a profile of the main thread (host/profile.cpp: the Debug page's Profile).
+"""tools/profile.py -- reads a profile of the main thread (host/profile.cpp: [debug] profile=1).
 
 usage: tools/profile.py jsrf_profile_<when>.bin jsrf_port.exe [options]     (the .pdb beside the .exe)
   --late               only the frames that were late        --heavy MS    only those with more work than this

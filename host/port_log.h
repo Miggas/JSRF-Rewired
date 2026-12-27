@@ -7,7 +7,6 @@ extern "C" {
 void port_log(const char *fmt, ...);
 void port_log_named(void);           /* this run's log moved to a name of its own */
 int  host_named_logs(void);          /* [debug] named_logs (settings.cpp) */
-void host_named_logs_toggle(void);
 #ifdef __cplusplus
 }
 #endif

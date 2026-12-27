@@ -56,26 +56,14 @@ static void count_work(LONGLONG now, LONGLONG slot, LONGLONG freq)
    itself gets shorter once the clock is up: with one limit it would go back and forth. */
 #define HEAVY 14.5                          /* ms a frame, smoothed over about half a second */
 #define LIGHT 8.5                           /* at the full clock: at 2 GHz, where it may fall, some 14 */
-enum { WAIT_AUTO, WAIT_ASLEEP, WAIT_BUSY, WAIT_KINDS };
-static int s_wait_kind;                     /* the Debug page's Frame Wait, not kept */
 static void choose_wait(double ms)
 {
     static double load;
     load += ((ms < 20.0 ? ms : 20.0) - load) * (1.0 / 30.0);   /* (one long frame doesn't decide it) */
-    if (s_wait_kind != WAIT_AUTO)
-        g_frame_wait.busy = s_wait_kind == WAIT_BUSY;
-    else if (load > HEAVY)
+    if (load > HEAVY)
         g_frame_wait.busy = 1;
     else if (load < LIGHT)
         g_frame_wait.busy = 0;
-}
-
-/* the Debug page's (pause_menu.cpp) */
-void host_frame_wait_next(void) { s_wait_kind = (s_wait_kind + 1) % WAIT_KINDS; }
-const char *host_frame_wait_label(void)
-{
-    static const char *const kinds[WAIT_KINDS] = { "Auto", "Asleep", "Busy" };
-    return kinds[s_wait_kind];
 }
 
 /* The window's pictures in line for the screen should be one or none. When the screen stalls for a
