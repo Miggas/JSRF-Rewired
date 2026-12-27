@@ -9,11 +9,20 @@
 #include "host.h"
 #include "../os/os.h"
 
-#define PORT_VERSION "p282"   // each build sent is kept with its PDB under this name
+#define PORT_VERSION "p283"   // each build sent is kept with its PDB under this name
 extern "C" const char *host_version(void) { return PORT_VERSION; }
 
 extern CActMan * g_lpActMan;
 extern "C" void host_watch(void *a, void *b, void *c, void *d);
+
+// The game has stopped at an error's message and shows no frame any more, with which the window's events are
+// taken where it has no thread of its own (render/window.c)
+#ifdef _WIN32
+extern "C" void port_halted(void) {}
+#else
+extern "C" void window_Pump(void);
+extern "C" void port_halted(void) { window_Pump(); }
+#endif
 
 // The end, at once: the game's global objects take themselves apart through its action manager, which is
 // gone or was never made (the console's program never ends)

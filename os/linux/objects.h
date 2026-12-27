@@ -1,5 +1,6 @@
-/* os/linux/objects.h -- what a HANDLE is in the Linux build: an object with a count of its holders.
-   Shared by threads.c and files.c. */
+/* os/linux/objects.h -- what a HANDLE is in the Linux build: the number of an object, looked up at each use.
+   The game closes some twice, or uses them closed; as on Windows that is told as an error, and the
+   number of a closed one isn't given again soon. Shared by threads.c and files.c. */
 #ifndef OS_LINUX_OBJECTS_H
 #define OS_LINUX_OBJECTS_H
 #include <windows.h>
@@ -12,6 +13,8 @@ typedef struct Object {
 
 typedef struct FileObject { Object o; int fd; } FileObject;
 
+HANDLE object_handle(Object *o);             /* a handle for a new object, its holder from now on; NULL when none is free */
+Object *object_of(HANDLE h, int kind);       /* NULL, with the last error set, when it isn't one of that kind */
 void  object_hold(Object *o);
 void  object_release(Object *o);             /* the last one frees it (threads.c) */
 void  file_object_free(FileObject *f);       /* files.c */

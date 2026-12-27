@@ -6,7 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/mman.h>
 #include <unistd.h>
 #include <windows.h>
 #include "../os.h"
@@ -43,48 +42,6 @@ int os_screen_size(int *w, int *h)
 	return 1;
 }
 void os_setenv(const char *name, const char *value) { setenv(name, value, 1); }
-
-/* ---- memory. Each block of VirtualAlloc's is mapped with its size in the page before it ---- */
-#define PAGE 4096u
-LPVOID WINAPI VirtualAlloc(LPVOID address, SIZE_T size, DWORD type, DWORD protect)
-{
-	const size_t all = ((size + PAGE - 1) & ~(size_t)(PAGE - 1)) + PAGE;
-	char *p;
-	(void)protect;
-	if (address != NULL)              /* (committing what was reserved, which here is there already) */
-		return type & MEM_COMMIT ? address : NULL;
-	p = mmap(NULL, all, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-	if (p == MAP_FAILED) {
-		SetLastError(ERROR_NOT_ENOUGH_MEMORY);
-		return NULL;
-	}
-	*(size_t *)p = all;
-	return p + PAGE;
-}
-BOOL WINAPI VirtualFree(LPVOID address, SIZE_T size, DWORD type)
-{
-	char *p = (char *)address - PAGE;
-	(void)size;
-	if (address == NULL) {
-		SetLastError(ERROR_INVALID_PARAMETER);
-		return FALSE;
-	}
-	return type & MEM_RELEASE ? munmap(p, *(size_t *)p) == 0 : TRUE;
-}
-BOOL WINAPI VirtualProtect(LPVOID address, SIZE_T size, DWORD protect, PDWORD old)
-{
-	(void)address; (void)size; (void)protect;     /* the game only asks for uncached memory */
-	if (old != NULL)
-		*old = PAGE_READWRITE;
-	return TRUE;
-}
-HGLOBAL WINAPI GlobalAlloc(UINT flags, SIZE_T bytes) { return flags & GMEM_ZEROINIT ? calloc(1, bytes ? bytes : 1) : malloc(bytes ? bytes : 1); }
-HGLOBAL WINAPI GlobalFree(HGLOBAL mem) { free(mem); return NULL; }
-HLOCAL WINAPI LocalFree(HLOCAL mem) { free(mem); return NULL; }
-HANDLE WINAPI GetProcessHeap(void) { return (HANDLE)1; }
-LPVOID WINAPI HeapAlloc(HANDLE heap, DWORD flags, SIZE_T bytes) { (void)heap; return flags & HEAP_ZERO_MEMORY ? calloc(1, bytes ? bytes : 1) : malloc(bytes ? bytes : 1); }
-BOOL WINAPI HeapFree(HANDLE heap, DWORD flags, LPVOID mem) { (void)heap; (void)flags; free(mem); return TRUE; }
-BOOL WINAPI HeapDestroy(HANDLE heap) { (void)heap; return TRUE; }
 
 /* ---- the rest ---- */
 HMODULE WINAPI GetModuleHandleA(LPCSTR name)

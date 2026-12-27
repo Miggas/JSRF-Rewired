@@ -51,7 +51,7 @@ typedef struct Thread {
 	volatile int stopped;             /* it stands still in the handler */
 	/* waiting */
 	pthread_cond_t wake;
-	const HANDLE *waits;              /* the objects, NULL when it isn't waiting */
+	Object *const *waits;             /* NULL when it isn't waiting */
 	DWORD count, result;
 	BOOL all, alertable;
 	int granted;
@@ -87,20 +87,63 @@ void object_release(Object *o)
 	o->kind = 0;
 	free(o);
 }
-static Object *object(HANDLE h, int kind)
+/* A handle: the slot from bit 2 on (Windows' are multiples of 4), above it how often the slot was given */
+#define SLOT_BITS 14
+#define SLOTS     (1u << SLOT_BITS)
+#define TURN_BITS (31 - 2 - SLOT_BITS)       /* never negative: -1 and -2 mean other things */
+static struct { Object *o; unsigned turn; } s_slot[SLOTS];     /* changed with s_lock held */
+
+HANDLE object_handle(Object *o)
 {
-	Object *o = (Object *)h;
-	if (o != NULL && h != INVALID_HANDLE_VALUE && h != PSEUDO_THREAD && o->kind == kind)
+	static unsigned last;
+	unsigned i, at = 0;
+	pthread_mutex_lock(&s_lock);
+	for (i = 1; i < SLOTS; i++) {
+		at = (last + i) % SLOTS;
+		if (at != 0 && s_slot[at].o == NULL)
+			break;
+	}
+	if (i == SLOTS) {
+		pthread_mutex_unlock(&s_lock);
+		t_error = ERROR_NOT_ENOUGH_MEMORY;
+		return NULL;
+	}
+	last = at;
+	s_slot[at].o = o;
+	s_slot[at].turn = (s_slot[at].turn + 1) & ((1u << TURN_BITS) - 1);
+	at |= s_slot[at].turn << SLOT_BITS;
+	pthread_mutex_unlock(&s_lock);
+	return (HANDLE)(ULONG_PTR)(at << 2);
+}
+/* the slot of a handle that stands for an object, or 0 */
+static unsigned slot_of(HANDLE h)
+{
+	const unsigned v = (unsigned)(ULONG_PTR)h, at = v >> 2 & (SLOTS - 1);
+	return !(v & 3) && !(v >> 31) && s_slot[at].o != NULL && s_slot[at].turn == v >> (2 + SLOT_BITS) ? at : 0;
+}
+Object *object_of(HANDLE h, int kind)
+{
+	const unsigned at = slot_of(h);
+	Object *o = at ? s_slot[at].o : NULL;
+	if (o != NULL && o->kind == kind)
 		return o;
 	t_error = ERROR_INVALID_HANDLE;
 	return NULL;
 }
 BOOL WINAPI CloseHandle(HANDLE h)
 {
-	Object *o = (Object *)h;
+	Object *o = NULL;
+	unsigned at;
 	if (h == PSEUDO_THREAD || h == PSEUDO_PROCESS)
 		return TRUE;
-	if (o == NULL || o->kind < OBJ_EVENT || o->kind > OBJ_FIND) {
+	pthread_mutex_lock(&s_lock);
+	at = slot_of(h);
+	if (at) {
+		o = s_slot[at].o;
+		s_slot[at].o = NULL;
+	}
+	pthread_mutex_unlock(&s_lock);
+	if (o == NULL) {
 		t_error = ERROR_INVALID_HANDLE;
 		return FALSE;
 	}
@@ -133,7 +176,7 @@ static Thread *self(void)
 	}
 	return t_self;
 }
-static Thread *thread_of(HANDLE h) { return h == PSEUDO_THREAD ? self() : (Thread *)object(h, OBJ_THREAD); }
+static Thread *thread_of(HANDLE h) { return h == PSEUDO_THREAD ? self() : (Thread *)object_of(h, OBJ_THREAD); }
 
 static void stand_still(Thread *t)
 {
@@ -180,6 +223,7 @@ HANDLE WINAPI CreateThread(LPSECURITY_ATTRIBUTES sa, SIZE_T stack, LPTHREAD_STAR
 	static volatile LONG ready;
 	pthread_attr_t a;
 	Thread *t;
+	HANDLE h;
 	(void)sa;
 	if (!InterlockedExchange(&ready, 1)) {
 		struct sigaction on = { 0 };
@@ -191,14 +235,19 @@ HANDLE WINAPI CreateThread(LPSECURITY_ATTRIBUTES sa, SIZE_T stack, LPTHREAD_STAR
 	t->start = start;
 	t->arg = arg;
 	t->suspended = flags & CREATE_SUSPENDED ? 1 : 0;
-	t->o.holders = 2;                 /* the handle's, and the thread's own while it runs */
+	h = object_handle(&t->o);
+	if (h == NULL) {
+		object_release(&t->o);
+		return NULL;
+	}
+	object_hold(&t->o);               /* the thread's own, while it runs */
 	pthread_attr_init(&a);
 	pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
 	pthread_attr_setstacksize(&a, stack > 1u << 20 ? stack : 1u << 20);   /* Windows' default */
 	if (pthread_create(&t->pthread, &a, thread_main, t) != 0) {
 		pthread_attr_destroy(&a);
-		t->o.holders = 1;
 		object_release(&t->o);
+		CloseHandle(h);
 		t_error = ERROR_NOT_ENOUGH_MEMORY;
 		return NULL;
 	}
@@ -207,7 +256,7 @@ HANDLE WINAPI CreateThread(LPSECURITY_ATTRIBUTES sa, SIZE_T stack, LPTHREAD_STAR
 		futex(&t->started, FUTEX_WAIT, 0);
 	if (id != NULL)
 		*id = t->tid;
-	return (HANDLE)t;
+	return h;
 }
 
 void WINAPI ExitThread(DWORD code)
@@ -288,14 +337,13 @@ BOOL   WINAPI TerminateProcess(HANDLE process, UINT code) { (void)process; _exit
 BOOL   WINAPI SwitchToThread(void) { sched_yield(); return TRUE; }
 
 /* ---- waits (with s_lock held, but for wait_for) ---- */
-static int is_set(HANDLE h)
+static int is_set(const Object *o)
 {
-	Object *o = (Object *)h;
 	return o->kind == OBJ_EVENT ? ((Event *)o)->set : o->kind == OBJ_THREAD ? ((Thread *)o)->ended : 0;
 }
-static void take(HANDLE h)
+static void take(Object *o)
 {
-	Event *e = (Event *)h;
+	Event *e = (Event *)o;
 	if (e->o.kind == OBJ_EVENT && !e->manual)
 		e->set = 0;
 }
@@ -343,15 +391,9 @@ static DWORD wait_for(const HANDLE *h, DWORD count, BOOL all, DWORD ms, BOOL ale
 	Thread *t = self(), **at;
 	const unsigned long long from = io_clock();
 	struct timespec until;
+	Object *o[MAXIMUM_WAIT_OBJECTS];
 	DWORD i, result;
 	Apc *a, *next;
-	for (i = 0; i < count; i++) {
-		const Object *o = (const Object *)h[i];
-		if (o == NULL || h[i] == INVALID_HANDLE_VALUE || h[i] == PSEUDO_THREAD || (o->kind != OBJ_EVENT && o->kind != OBJ_THREAD)) {
-			t_error = ERROR_INVALID_HANDLE;
-			return WAIT_FAILED;
-		}
-	}
 	if (ms != INFINITE) {
 		clock_gettime(CLOCK_MONOTONIC, &until);
 		until.tv_sec += ms / 1000;
@@ -362,7 +404,19 @@ static DWORD wait_for(const HANDLE *h, DWORD count, BOOL all, DWORD ms, BOOL ale
 		}
 	}
 	pthread_mutex_lock(&s_lock);
-	t->waits = h;
+	for (i = 0; i < count; i++) {
+		const unsigned at = i < MAXIMUM_WAIT_OBJECTS ? slot_of(h[i]) : 0;
+		if (!at || (s_slot[at].o->kind != OBJ_EVENT && s_slot[at].o->kind != OBJ_THREAD)) {
+			pthread_mutex_unlock(&s_lock);
+			while (i-- > 0)
+				object_release(o[i]);
+			t_error = ERROR_INVALID_HANDLE;
+			return WAIT_FAILED;
+		}
+		o[i] = s_slot[at].o;
+		object_hold(o[i]);            /* it stays while it is waited for, closed or not */
+	}
+	t->waits = o;
 	t->count = count;
 	t->all = all;
 	t->alertable = alertable;
@@ -392,6 +446,8 @@ static DWORD wait_for(const HANDLE *h, DWORD count, BOOL all, DWORD ms, BOOL ale
 		t->apcs_end = &t->apcs;
 	}
 	pthread_mutex_unlock(&s_lock);
+	for (i = 0; i < count; i++)
+		object_release(o[i]);
 	if (from)
 		io_waited(from);
 	for (; a != NULL; a = next) {
@@ -421,16 +477,20 @@ void WINAPI Sleep(DWORD ms) { SleepEx(ms, FALSE); }
 HANDLE WINAPI CreateEventA(LPSECURITY_ATTRIBUTES sa, BOOL manual, BOOL set, LPCSTR name)
 {
 	Event *e = calloc(1, sizeof *e);
+	HANDLE h;
 	(void)sa; (void)name;
 	e->o.kind = OBJ_EVENT;
 	e->o.holders = 1;
 	e->manual = manual != 0;
 	e->set = set != 0;
-	return (HANDLE)e;
+	h = object_handle(&e->o);
+	if (h == NULL)
+		object_release(&e->o);
+	return h;
 }
 static BOOL event_to(HANDLE h, int set, int pulse)
 {
-	Event *e = (Event *)object(h, OBJ_EVENT);
+	Event *e = (Event *)object_of(h, OBJ_EVENT);
 	if (e == NULL)
 		return FALSE;
 	pthread_mutex_lock(&s_lock);

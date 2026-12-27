@@ -993,6 +993,9 @@ void CActMan::IdleSub() {
 	this->m_dwAnimStep_MAYBE++;
 }
 
+#ifdef JSRF_PORT
+extern "C" void port_halted(void);   // port: host/main.cpp
+#endif
 // Address: 0x00013F80
 // Status: matching
 int CActMan::Idle() {
@@ -1000,6 +1003,9 @@ int CActMan::Idle() {
 		if (!this->m_bFatal) this->IdleSub();
 		else {
 			readInput();
+#ifdef JSRF_PORT
+			port_halted();   // port: the window still closes
+#endif
 			Sleep(0x10);
 		}
 	} else return -1;

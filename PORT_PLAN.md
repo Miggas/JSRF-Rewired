@@ -2279,6 +2279,16 @@ a time, each checked against the old output:
     first. (The abort at the end of p281's log came from outside the program: likely the desktop ending a
     window that didn't answer.)
 
+- (2026-12-27) p283, Linux: the crash after loading a save. p282 reached the title, the menus and the save on the
+  Deck, then died twice in VirtualFree, from FileManager::WriteCombinedImage0: the game frees the last tag's
+  file a second time once the graffiti sheet is written, which Windows refuses and the game doesn't look at.
+  - `os/linux/heap.c`: VirtualAlloc's blocks are in a list, and only one that is there is freed.
+  - Handles had the same weakness (they were addresses): they are now numbers looked up in a table, and a closed
+    one's number isn't given again soon. A thing waited for stays until the wait is over.
+  - After an error's message ("disc problem") the game shows no frames, and with them went the window's events:
+    they are taken there too (`port_halted`), so the window closes.
+  - tools/os_test: 97 checks.
+
 ## Native Linux: the plan (2026-12-27)
 
 One 32-bit program for Linux (the Deck first), from the same sources, without Wine. Measured first:

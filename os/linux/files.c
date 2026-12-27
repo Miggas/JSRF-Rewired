@@ -269,14 +269,7 @@ void file_object_free(FileObject *f)
 	f->o.kind = 0;
 	free(f);
 }
-static FileObject *file(HANDLE h)
-{
-	FileObject *f = (FileObject *)h;
-	if (h != INVALID_HANDLE_VALUE && f != NULL && f->o.kind == OBJ_FILE)
-		return f;
-	SetLastError(ERROR_INVALID_HANDLE);
-	return NULL;
-}
+static FileObject *file(HANDLE h) { return (FileObject *)object_of(h, OBJ_FILE); }
 
 /* A file of the disc that doesn't open: said once a name, with how far its path was found (the parts that
    are there have their real names) and what is in the folder where it ended */
@@ -322,6 +315,7 @@ HANDLE WINAPI CreateFileA(LPCSTR name, DWORD access, DWORD share, LPSECURITY_ATT
 	FileObject *f;
 	struct stat st;
 	int fd, there;
+	HANDLE h;
 	(void)share; (void)sa; (void)flags; (void)like;
 	if (!name_of(name, !writes && !(access & DELETE) && disposition == OPEN_EXISTING, path))
 		return INVALID_HANDLE_VALUE;
@@ -353,7 +347,12 @@ HANDLE WINAPI CreateFileA(LPCSTR name, DWORD access, DWORD share, LPSECURITY_ATT
 	f->o.kind = OBJ_FILE;
 	f->o.holders = 1;
 	f->fd = fd;
-	return (HANDLE)f;
+	h = object_handle(&f->o);
+	if (h == NULL) {
+		object_release(&f->o);
+		return INVALID_HANDLE_VALUE;
+	}
+	return h;
 }
 
 BOOL WINAPI ReadFile(HANDLE h, LPVOID buf, DWORD bytes, LPDWORD done, LPOVERLAPPED ov)
@@ -586,9 +585,9 @@ void find_object_free(Object *o)
 }
 BOOL WINAPI FindNextFileA(HANDLE h, LPWIN32_FIND_DATAA data)
 {
-	Find *f = (Find *)h;
-	if (h == INVALID_HANDLE_VALUE || f == NULL || f->o.kind != OBJ_FIND)
-		return fail(ERROR_INVALID_HANDLE);
+	Find *f = (Find *)object_of(h, OBJ_FIND);
+	if (f == NULL)
+		return FALSE;
 	while (f->next < f->count) {
 		const char *name = f->names[f->next++];
 		char path[PATH_MAX + 256];
@@ -617,6 +616,7 @@ HANDLE WINAPI FindFirstFileA(LPCSTR pattern, LPWIN32_FIND_DATAA data)
 	struct dirent *e;
 	DIR *d;
 	int room = 0;
+	HANDLE h;
 	f->o.kind = OBJ_FIND;
 	f->o.holders = 1;
 	if (!name_of(pattern, 1, f->dir) || (slash = strrchr(f->dir, '/')) == NULL) {
@@ -637,12 +637,17 @@ HANDLE WINAPI FindFirstFileA(LPCSTR pattern, LPWIN32_FIND_DATAA data)
 		closedir(d);
 	if (f->count)
 		qsort(f->names, (size_t)f->count, sizeof *f->names, by_name);   /* the order Windows gives them in */
-	if (!FindNextFileA((HANDLE)f, data)) {
-		SetLastError(d != NULL ? ERROR_FILE_NOT_FOUND : ERROR_PATH_NOT_FOUND);
-		find_object_free(&f->o);
+	h = object_handle(&f->o);
+	if (h == NULL) {
+		object_release(&f->o);
 		return INVALID_HANDLE_VALUE;
 	}
-	return (HANDLE)f;
+	if (!FindNextFileA(h, data)) {
+		CloseHandle(h);
+		SetLastError(d != NULL ? ERROR_FILE_NOT_FOUND : ERROR_PATH_NOT_FOUND);
+		return INVALID_HANDLE_VALUE;
+	}
+	return h;
 }
 BOOL WINAPI FindClose(HANDLE h) { return CloseHandle(h); }
 

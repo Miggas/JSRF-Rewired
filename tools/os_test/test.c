@@ -273,6 +273,45 @@ static void pages(void)
 	fclose(f);
 }
 
+/* what Windows tells as an error and the game doesn't look at: things freed, closed or used once more */
+static void again(void)
+{
+	char *a = VirtualAlloc(NULL, 300000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE), *b;
+	WIN32_FIND_DATAA found;
+	HANDLE e, f, h[2], first;
+	DWORD code;
+	int i, met = 0;
+	CHECK(a != NULL && a[0] == 0 && a[299999] == 0);
+	CHECK(!VirtualFree(a + 4096, 0, MEM_RELEASE));
+	b = VirtualAlloc(NULL, 5000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+	b[4999] = 7;
+	CHECK(VirtualFree(a, 0, MEM_RELEASE));
+	CHECK(!VirtualFree(a, 0, MEM_RELEASE) && GetLastError() == ERROR_INVALID_ADDRESS);
+	CHECK(b[4999] == 7 && VirtualFree(b, 0, MEM_RELEASE) && !VirtualFree(NULL, 0, MEM_RELEASE));
+	e = first = CreateEventA(NULL, TRUE, TRUE, NULL);
+	CHECK(CloseHandle(e));
+	CHECK(!CloseHandle(e) && GetLastError() == ERROR_INVALID_HANDLE);
+	CHECK(!SetEvent(e) && WaitForSingleObject(e, 0) == WAIT_FAILED && !GetExitCodeThread(e, &code));
+	CHECK(!CloseHandle(NULL) && !CloseHandle((HANDLE)0x12345678) && !CloseHandle((HANDLE)3));
+	/* a closed one's number isn't another's: not while the game may still hold it */
+	for (i = 0; i < 100000; i++) {
+		e = CreateEventA(NULL, TRUE, TRUE, NULL);
+		met += e == first;
+		CloseHandle(e);
+	}
+	CHECK(!met);
+	h[0] = CreateEventA(NULL, TRUE, FALSE, NULL);
+	h[1] = first;
+	CHECK(WaitForMultipleObjects(2, h, FALSE, 0) == WAIT_FAILED);
+	CHECK(WaitForSingleObject(h[0], 0) == WAIT_TIMEOUT && CloseHandle(h[0]));
+	f = CreateFileA("Z:\\again.bin", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+	CHECK(f != INVALID_HANDLE_VALUE && CloseHandle(f) && !CloseHandle(f));
+	CHECK(!WriteFile(f, "a", 1, &code, NULL) && GetFileSize(f, NULL) == INVALID_FILE_SIZE);
+	f = FindFirstFileA("Z:\\again.bin", &found);
+	CHECK(f != INVALID_HANDLE_VALUE && CloseHandle(f) && !FindNextFileA(f, &found) && !FindClose(f));
+	CHECK(FindFirstFileA("Z:\\none.*", &found) == INVALID_HANDLE_VALUE);
+}
+
 static void text(void)
 {
 	char path[260], small[8], longest[2000], out[2000];
@@ -297,6 +336,7 @@ int main(int argc, char **argv)
 	ini(os_program_dir());
 	pages();
 	text();
+	again();
 	printf("%d checks, %d failed\n", s_checks, s_bad);
 	(void)argv;
 	return s_bad != 0;

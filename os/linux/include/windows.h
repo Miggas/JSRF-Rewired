@@ -133,6 +133,7 @@ static inline HRESULT HRESULT_FROM_WIN32(unsigned long x) { return (HRESULT)x <=
 #define ERROR_FILE_EXISTS           80L
 #define ERROR_CANNOT_MAKE           82L
 #define ERROR_INVALID_PARAMETER     87L
+#define ERROR_INVALID_ADDRESS       487L
 #define ERROR_DISK_FULL            112L
 #define ERROR_INSUFFICIENT_BUFFER  122L
 #define ERROR_DIR_NOT_EMPTY        145L
