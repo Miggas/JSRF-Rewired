@@ -2207,3 +2207,4 @@ a time, each checked against the old output:
     race the place along its path is put back too, in the same mission only.
   - Checked: the host's side on its own (save, read back, jump, wait, another stage, the title). In the
     game not yet.
+- (2026-12-27) p274, 572 setups in the list (538 before): 5 from the PC's setups.bin, 29 from the Deck's.
