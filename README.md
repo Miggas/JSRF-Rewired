@@ -30,6 +30,9 @@ No emulator, no translated Xbox program.
 > [!IMPORTANT]
 > **You need your own copy of the game.** No game files are included here. The port reads the
 > models, textures, sound and music from your disc.
+>
+> **Every region works**, and so do the combo discs with Sega GT 2002. The game runs in **English only** for now,
+> whichever disc you use.
 
 > [!NOTE]
 > **Work in progress.** The menus, the stages, saving and graffiti work, and the port is played regularly
@@ -61,17 +64,17 @@ Everything added to the original look and controls can be turned off.
 |---|---|---|
 | **System** | Windows 10 or 11 | 64-bit Linux that can run 32-bit programs; SteamOS already can |
 | **Graphics** | Vulkan 1.3, or OpenGL 3.3 | The same, with the **32-bit** drivers installed; SteamOS has them |
-| **Game files** | `default.xbe` and the `Media` folder from your disc | The same |
+| **Game files** | `default.xbe` and the `Media` folder from your disc, any region. On a combo disc, `SegaJSRF.xbe` instead of `default.xbe` | The same |
 
 ### Windows
 
-1. Copy `default.xbe` and `Media` from your disc into a folder.
+1. Copy `default.xbe` (`SegaJSRF.xbe` on a combo disc) and `Media` from your disc into a folder.
 2. Extract `jsrf_rewired_pNN_windows.zip` into the same folder (`pNN` is the version).
 3. Run `jsrf_rewired.exe`.
 
 ### Linux
 
-1. Copy `default.xbe` and `Media` from your disc into a folder.
+1. Copy `default.xbe` (`SegaJSRF.xbe` on a combo disc) and `Media` from your disc into a folder.
 2. Extract `jsrf_rewired_pNN_linux.tar.gz` into the same folder. `jsrf_rewired` and `libSDL2-2.0.so.0` must
    stay together.
 3. Run it:
@@ -97,7 +100,7 @@ Follow the Linux steps in Desktop Mode, then:
 > Your folder should look like this:
 > ```text
 > JSRF/
-> ├── default.xbe
+> ├── default.xbe            (SegaJSRF.xbe from a combo disc)
 > ├── Media/
 > └── jsrf_rewired.exe       (Windows)
 >     jsrf_rewired           (Linux, with libSDL2-2.0.so.0)
@@ -220,7 +223,7 @@ The Debug page has:
 
 | Problem | What to try |
 |---|---|
-| *The game's files are not in this folder* | The program must be next to `default.xbe` and `Media` |
+| *The game's files are not in this folder* | The program must be next to `default.xbe` (or `SegaJSRF.xbe`) and `Media` |
 | Linux: it doesn't start | Run it from a terminal to see the error. A missing library or graphics driver must be the **32-bit** one |
 | Steam Deck: an old version still starts | Remove it from Steam and add `jsrf_rewired` again |
 | Wrong or missing graphics | Set `renderer=opengl` and see whether it's still there |
