@@ -24,6 +24,7 @@
 typedef struct { uint32_t count, sum; int ok; } XboxGwMark;   /* render/host.h */
 
 extern void port_log(const char *fmt, ...);
+void host_write_watch_wrote(uint32_t va, uint32_t bytes);     /* write_watch.h */
 
 static uint32_t s_page_gen[PAGES];      /* the generation each page was last seen written in */
 static uint32_t s_gen = 1;               /* the current generation */
@@ -78,9 +79,9 @@ void port_ww_hint(void)
     InterlockedIncrement(&s_hint);
 }
 
-/* once a frame (d3d_native.c, at Swap): the record is asked for at the frame's first check, after
-   the game's own updates for that frame, as the hashing it replaces checked each texture at its
-   first bind of the frame */
+/* once a frame (d3d_native.c, at its first draw): the record is asked for at the check that follows,
+   after the game's own updates for that frame, as the hashing it replaces checked each texture at
+   its first bind of the frame */
 void host_write_watch_frame(void)
 {
     port_ww_hint();
@@ -117,6 +118,21 @@ int xbox_gw_clean(uint32_t va, uint32_t bytes, XboxGwMark *m)
         if (s_page_gen[p] > m->count)
             return 0;
     return 1;
+}
+
+/* The game is about to write there, or has: its pages count as written from now, without the record
+   being asked for. (Asked for at every lock of a vertex buffer, it would cost more than it saves.) */
+void host_write_watch_wrote(uint32_t va, uint32_t bytes)
+{
+    uint32_t p, last;
+    if (!s_on || !in_arena(va, bytes))
+        return;
+    last = (va - ARENA_BASE + bytes - 1) / PAGE;
+    EnterCriticalSection(&s_lock);
+    s_gen++;
+    for (p = (va - ARENA_BASE) / PAGE; p <= last; p++)
+        s_page_gen[p] = s_gen;
+    LeaveCriticalSection(&s_lock);
 }
 
 /* the renderer writing the memory itself (a surface read back): its writes are recorded before

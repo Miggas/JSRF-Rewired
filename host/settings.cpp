@@ -13,6 +13,7 @@
              vsync       1: frames wait for the screen's refresh (RECOMP_GL_VSYNC)
              render_thread  0: Vulkan's commands recorded by the main thread, not one of their own
                          (RECOMP_VK_THREAD; render/vk_record.c)
+             keep_vertices  0: every draw's vertices copied anew (RECOMP_KEEP_VERTICES; d3d_kept.c)
      [sound] volume      the mix's level, 0.0-4.0 (0.5 is the recomp's default)
      [game]  skip_intro  1: the logo cards and the warning screen at start go by at once
              pause_menu  0: Back doesn't open the pause menu (RECOMP_PAUSE_MENU; pause_menu.cpp)
@@ -65,6 +66,8 @@ static const char g_default[] =
 	"vsync=0\r\n"
 	"; Vulkan only. 1: its commands are recorded on a thread of their own; 0: on the game's\r\n"
 	"render_thread=1\r\n"
+	"; 1: vertices that don't change stay on the graphics card; 0: copied for every draw\r\n"
+	"keep_vertices=1\r\n"
 	"\r\n"
 	"[sound]\r\n"
 	"; 0.0-4.0\r\n"
@@ -230,6 +233,9 @@ void host_settings_init(void) {
 	AddMissing(ini, L"video", L"render_thread", L"1");
 	Get(ini, L"video", L"render_thread", L"1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_VK_THREAD", "0");
+	AddMissing(ini, L"video", L"keep_vertices", L"1");
+	Get(ini, L"video", L"keep_vertices", L"1", v, sizeof v);
+	if (v[0] == '0') Set("RECOMP_KEEP_VERTICES", "0");
 
 	Get(ini, L"sound", L"volume", L"0.5", v, sizeof v);
 	if (v[0]) Set("RECOMP_APU_GAIN", v);

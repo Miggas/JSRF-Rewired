@@ -160,7 +160,14 @@ int main(int argc, char **argv)
             v[i].n[0] = 0.0f; v[i].n[1] = 0.6f; v[i].n[2] = 0.8f;
         }
         for (i = 0; i < 2; i++) { static const uint32_t q[6] = { 0, 1, 2, 0, 2, 3 }; for (j = 0; j < 6; j++) idx[i * 6 + j] = i * 4 + q[j]; }
-        if (render_map_native(8, at, NULL, 1, &src, &len, &stride))
+        if (getenv("KEPT") && n % 3) {        /* its vertices kept on the GPU, among others that aren't */
+            RenderKept kept;
+            if (n % 100 == 50)
+                render_keep_none();
+            if (!render_keep(src, len, stride, idx, 12, &kept) || !render_map_kept(8, at, NULL, stride, &kept))
+                printf("FAIL: not kept\n");
+            render_draw_raw(&st, &vs, NULL, kept.n);
+        } else if (render_map_native(8, at, NULL, 1, &src, &len, &stride))
             render_draw_raw(&st, &vs, idx, 12);
         memset(out, 0, sizeof out);
         if (s_cur) rb_target_read(s_cur->target, SZ, SZ, out);

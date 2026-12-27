@@ -167,15 +167,42 @@ static void vs_ff(const PortFF *ff, RdVsState *vs)
     }
 }
 
-int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tris)
+/* The call's own indices (16-bit, DrawIndexedVertices and DrawIndexedVerticesUP), or a run from first;
+   the least and the greatest */
+static const uint32_t *indices(const NativeDraw *d, uint32_t *lo, uint32_t *hi)
+{
+    static uint32_t idx[MAX_IDX];
+    const uint32_t n = d->count;
+    uint32_t i, l = 0xFFFFFFFFu, h = 0;
+    if (!d->index) {
+        for (i = 0; i < n; i++)
+            idx[i] = d->first + i;
+        *lo = d->first;
+        *hi = d->first + n - 1;
+        return idx;
+    }
+    for (i = 0; i < n; i++) {
+        const uint32_t v = d->index[i];
+        idx[i] = v;
+        if (v < l) l = v;
+        if (v > h) h = v;
+    }
+    *lo = l;
+    *hi = h;
+    return idx;
+}
+
+int d3dn_draw(const NativeDraw *d, uint32_t *tris)
 {
     uint64_t t0 = d3dn_draw_ticks();
+    const uint32_t n = d->count, *idx;
+    const RenderKept *kept = NULL;
     static RdState st;
     static RdVsState vs;
     const float (*aval)[4];
     const uint8_t *gm = (const uint8_t *)xbox_GetMemoryOffset(), *base = d->data ? d->data : gm;
-    uint32_t need, present = 0, aever, a, i, k = 0, lo = 0xFFFFFFFFu, hi = 0, used, m, ns = 0, nk = 0;
-    int run;
+    uint32_t need, present = 0, aever, a, i, k = 0, lo, hi, used, m, ns = 0, nk = 0;
+    int run = 0;
     size_t gat = 0;
     uint8_t slots[16];
     uint32_t ord[16], boff[16], ext[16], len[16], str[16];
@@ -185,14 +212,7 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
 
     if (!d->ok || d->layout != 2 || !render_active())
         return D3DN_NO_GPU;
-    for (i = 0; i < n; i++) {
-        if (idx[i] < lo) lo = idx[i];
-        if (idx[i] > hi) hi = idx[i];
-    }
-    if (!(run = renumber(idx, n, lo, hi, &used)))
-        return D3DN_SPREAD;
-    m = triangles(d->prim, g_cidx, n);
-    if (m < 3) {                             /* points, lines, too few vertices: no triangle */
+    if (d->prim < 5 || n < 3) {              /* points, lines, too few vertices: no triangle */
         *tris = 0;
         return D3DN_EMPTY;
     }
@@ -268,6 +288,24 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
             ns++;
         }
     }
+    for (i = 0; i < ns; i++)
+        if (!str[i])
+            return D3DN_FORMAT;
+
+    if (ns == 1 && (kept = d3dn_kept(d, boff[0], str[0], ext[0]))) {
+        m = kept->n;
+        if (!render_map_kept(k, at, (const float (*)[4])cval, str[0], kept))
+            return D3DN_RING;
+        goto mapped;
+    }
+    idx = indices(d, &lo, &hi);
+    if (!(run = renumber(idx, n, lo, hi, &used)))
+        return D3DN_SPREAD;
+    m = triangles(d->prim, g_cidx, n);
+    if (m < 3) {
+        *tris = 0;
+        return D3DN_EMPTY;
+    }
     if (run == 2) {
         size_t bytes = 0;
         for (i = 0; i < ns; i++)
@@ -276,8 +314,6 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
             return D3DN_RING;
     }
     for (i = 0; i < ns; i++) {
-        if (!str[i])
-            return D3DN_FORMAT;
         len[i] = (used - 1) * str[i] + ext[i];
         if (run == 1)
             src[i] = base + boff[i] + (size_t)lo * str[i];
@@ -286,7 +322,10 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     }
     if (!render_map_native(k, at, (const float (*)[4])cval, ns, src, len, str))
         return D3DN_RING;
+    if (ns == 1)
+        d3dn_keep(d, lo, hi, src[0], len[0], g_tri, m);
 
+mapped:
     /* the state */
     st = d->st;
     st.zdirect_off = 0;
@@ -309,7 +348,7 @@ int d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tr
     {
         uint64_t t = d3dn_draw_ticks();
         d3dn_time[D3DN_T_DATA] += t - t0;
-        render_draw_raw(&st, &vs, g_tri, m);
+        render_draw_raw(&st, &vs, kept ? NULL : g_tri, m);
         d3dn_time[D3DN_T_RENDER] += d3dn_draw_ticks() - t;
     }
     *tris = m / 3;

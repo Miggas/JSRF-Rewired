@@ -2154,3 +2154,20 @@ a time, each checked against the old output:
     which never change. The rest of memmove is 0.4, spread out; memcmp 0.5 and memset 0.3 too.
   - Next: vertices that stay the same (the written pages tell, as for textures) kept on the GPU, so
     they are copied once. With that the busy wait may go: at 2.1 GHz about 12 ms would be left.
+- (2026-12-27) p268, vertices that don't change kept on the GPU (`host/d3d_kept.c`, `render/kept.c`;
+  `[video] keep_vertices=0` copies every draw's as before). A draw whose vertices nobody wrote for 30
+  frames has them and its finished triangle list put in buffers of their own (32 and 16 MB), and from
+  then on only binds them: no copy, no list made.
+  - What tells a change: the indices are on the game's heap, which isn't watched, so they are compared
+    at every draw; the vertices by the record of written pages, and a lock of a vertex buffer now counts
+    as a write of all of it at once (`port_vertices_locked`), so one filled twice in a frame is right
+    both times. A change makes the draw copy again, and wait four times as long before it is kept.
+  - The record is now asked for at a frame's first draw, not at the swap before the game's update: what
+    the update writes without a lock is seen in the same frame, for textures too.
+  - One kept range a frame is hashed again: "[GW] missed a write: ... vertices" in the log if it changed
+    unseen. The line `kept on the GPU:` has the counts.
+  - Checked: `tools/kept_test/run.sh`, the real files under a made-up game that locks, rewrites, frees
+    and reuses its buffers: 1.87 million draws, 1.38 from what was kept, none wrong (19 with the lock's
+    notice taken out, so the test sees such faults). The renderer's 600 pictures drawn from kept
+    vertices, Vulkan and OpenGL: the same.
+  - Not known until it runs: how much it saves. The copies and lists were some 1.8 of the 10 ms.

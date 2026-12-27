@@ -138,21 +138,11 @@ static void log_draw(const NativeDraw *d, int why, uint32_t n)
    1 drawn, or nothing in it to draw; 0 not drawn */
 static int draw_now(NativeDraw *d)
 {
-    static uint32_t idx[131072];
-    uint32_t i, n = d->count, tris;
+    uint32_t n = d->count, tris;
     int why;
     g_drawing = 0;
-    if (n > 131072u)
-        why = D3DN_LARGE;                    /* more than the triangle list holds */
-    else {
-        if (d->index)
-            for (i = 0; i < n; i++)
-                idx[i] = d->index[i];
-        else
-            for (i = 0; i < n; i++)
-                idx[i] = d->first + i;
-        why = n ? d3dn_draw(d, idx, n, &tris) : D3DN_EMPTY;
-    }
+    why = n > 131072u ? D3DN_LARGE           /* more than the triangle list holds */
+        : n ? d3dn_draw(d, &tris) : D3DN_EMPTY;
     g_why[why]++;
     if (why == D3DN_DRAWN)
         g_frame_draws++;
@@ -300,6 +290,7 @@ static void report(void)
             if (render_gl_stats(t, sizeof t, g_draws))
                 port_log("%s\n", t);
         }
+        d3dn_kept_report();
     }
 }
 
@@ -334,9 +325,16 @@ int d3dn_on(void)
 /* ---- the game's side ---- */
 
 /* The call's draw, with the device's state as it is now */
+static int g_new_frame = 1;
 static NativeDraw *record(uint32_t kind, uint32_t prim, uint32_t count, uint32_t start)
 {
     NativeDraw *d = &g_draw;
+    if (g_new_frame) {                       /* the game has updated: what it wrote is known from here */
+        g_new_frame = 0;
+        host_write_watch_frame();
+        d3dn_kept_frame();
+        render_verify_watched();
+    }
     g_draws++;
     d->kind = kind;
     d->data = NULL;
@@ -521,7 +519,7 @@ uint32_t __cdecl port_native_clear(void *dev, uint32_t flags, uint32_t color, ui
 void __cdecl port_native_present(void *dev)
 {
     (void)dev;
-    host_write_watch_frame();        /* the pages written this frame, for the next frame's checks */
+    g_new_frame = 1;
     static RdState st;
     if (!d3dn_on())
         return;

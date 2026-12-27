@@ -103,7 +103,14 @@ const float (*d3dn_attributes(uint32_t *ever))[4];  /* the 16 attributes' values
 /* d3d_draw.c: D3DN_DRAWN or D3DN_EMPTY (no triangle: nothing to draw), or why it is not drawn */
 enum { D3DN_DRAWN, D3DN_NO_GPU, D3DN_CXT_WRITE, D3DN_PROGRAM, D3DN_FF_DIRECT,
        D3DN_SPREAD, D3DN_FORMAT, D3DN_RING, D3DN_EMPTY, D3DN_LARGE, D3DN_WHY };
-int  d3dn_draw(const NativeDraw *d, const uint32_t *idx, uint32_t n, uint32_t *tris);
+int  d3dn_draw(const NativeDraw *d, uint32_t *tris);
+
+/* d3d_kept.c: the draws made from vertices kept on the GPU */
+const RenderKept *d3dn_kept(const NativeDraw *d, uint32_t off, uint32_t stride, uint32_t ext);   /* this one's, or NULL */
+void d3dn_keep(const NativeDraw *d, uint32_t lo, uint32_t hi, const uint8_t *vertices, uint32_t bytes,
+               const uint32_t *tri, uint32_t m);    /* the draw just asked about, as made from the game's memory */
+void d3dn_kept_frame(void);                         /* before a frame's first draw */
+void d3dn_kept_report(void);
 
 /* d3d_native.c */
 int  d3dn_on(void);                                 /* set up on first use; 0: out of memory */

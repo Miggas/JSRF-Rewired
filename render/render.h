@@ -23,6 +23,7 @@
 #define RENDER_RENDER_H
 
 #include <stdint.h>
+#include "kept.h"
 #include <stddef.h>
 #include "combiner.h"
 #include "vertex_program.h"
@@ -132,6 +133,13 @@ typedef struct { uint8_t loc, type, size, stream; uint32_t rel; } RdNatAttr;
 int    render_map_native(uint32_t k, const RdNatAttr *a, const float (*cval)[4],
                           uint32_t ns, const uint8_t *const *src, const uint32_t *len,
                           const uint32_t *stride);
+/* The same for one stream already on the GPU, its triangle list with it (kept.h): the draw_raw after
+ * it takes no indices, and kept->n for their number. */
+int    render_map_kept(uint32_t k, const RdNatAttr *a, const float (*cval)[4], uint32_t stride,
+                        const RenderKept *kept);
+/* Once a frame, after the game's writes and before its first draw: one watched texture read again,
+ * to find a write the record of written pages missed. */
+void   render_verify_watched(void);
 
 /* One clear as the executor is about to do it: CLEAR_SURFACE's param, the
  * colour widened to A8R8G8B8, depth (in depth units) and stencil, and the

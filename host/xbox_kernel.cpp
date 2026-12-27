@@ -152,6 +152,15 @@ static int FindBlock(DWORD off) {
 	return -1;
 }
 
+// The size of the block that starts at va, 0 if none does (host/write_watch.h)
+extern "C" unsigned host_contiguous_size(unsigned va) {
+	EnterCriticalSection(&g_memLock);
+	int i = FindBlock(va - ARENA_BASE);
+	unsigned size = i >= 0 ? g_blocks[i].size : 0;
+	LeaveCriticalSection(&g_memLock);
+	return size;
+}
+
 #define PORT_KERNEL(ret, name, decorated, params) \
 	extern "C" ret WINAPI port_##name params __asm__("_" #name "@" #decorated); \
 	extern "C" void *port_imp_##name __asm__("__imp__" #name "@" #decorated) = (void *)port_##name; \

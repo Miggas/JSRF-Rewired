@@ -442,7 +442,10 @@ extern "C" void WINAPI D3DVolumeTexture_LockBox(D3DVolumeTexture * t, UINT Level
 	out->pBits = data;
 }
 
+extern "C" void __cdecl port_vertices_locked(DWORD va);   // host/d3d_kept.c
+
 extern "C" void WINAPI D3DVertexBuffer_Lock(D3DVertexBuffer * b, UINT Offset, UINT SizeToLock, BYTE ** ppbData, DWORD Flags) {
-	(void)SizeToLock; (void)Flags;   // nothing to wait for: the drawing takes the vertices at the draw
+	(void)SizeToLock; (void)Flags;   // nothing to wait for: the drawing takes the vertices at the draw,
+	port_vertices_locked((DWORD)(size_t)CpuAddress(b));   // or has them kept, and learns here that they change
 	*ppbData = CpuAddress(b) + Offset;
 }

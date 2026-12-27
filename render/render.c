@@ -3839,7 +3839,7 @@ static void bind_texture(int stage, const RdTexture *t)
  * stale image rather than a stale area. RECOMP_GL_TEX_VERIFY=0 turns it off. */
 static void fx_frame(void);   /* v122, with the draws below */
 static uint64_t s_n_wmissed;
-static void watch_verify_one(void)
+void render_verify_watched(void)
 {
     static int on = -1;
     static int cur;
@@ -3849,7 +3849,7 @@ static void watch_verify_one(void)
         const char *e = getenv("RECOMP_GL_TEX_VERIFY");
         on = !(e && e[0] == '0');
     }
-    if (!on || !xbox_gw_enabled())
+    if (!on || s_state != 1 || !xbox_gw_enabled())
         return;
     for (k = 0; k < RD_TEXTURES; k++) {
         GlTex *e = &s_tex[cur];
@@ -3881,7 +3881,6 @@ void render_end_frame(void)
     see_flush(0);                              /* v313v: the held glass, before the frame ends */
     see_frame();                               /* v312u */
     if (s_state == 1) {
-        watch_verify_one();
         fx_frame();
     }
     rb_frame_end();            /* v172: at most RECOMP_GL_THREAD_LAG frames queued */
@@ -4199,6 +4198,19 @@ static float    s_nat_cval[16][4];    /* v149: values of the constant inputs */
 static size_t   s_nat_at[16];
 static uint32_t s_nat_sstr[16];
 
+static const RenderKept *s_raw_kept;    /* the draw's vertices and indices, where they are kept (render_map_kept) */
+
+static void nat_inputs(uint32_t k, const RdNatAttr *a, const float (*cval)[4])
+{
+    uint32_t i;
+    for (i = 0; i < k; i++) {
+        s_nat_a[i] = a[i];
+        if (a[i].type == RD_NAT_CONST)
+            memcpy(s_nat_cval[i], cval[i], sizeof s_nat_cval[i]);
+    }
+    s_raw_k = k;
+}
+
 int render_map_native(uint32_t k, const RdNatAttr *a, const float (*cval)[4],
                        uint32_t ns, const uint8_t *const *src, const uint32_t *len,
                        const uint32_t *stride)
@@ -4234,13 +4246,22 @@ int render_map_native(uint32_t k, const RdNatAttr *a, const float (*cval)[4],
         s_nat_at[i] = at[i];
         s_nat_sstr[i] = stride[i];
     }
-    for (i = 0; i < k; i++) {
-        s_nat_a[i] = a[i];
-        if (a[i].type == RD_NAT_CONST)
-            memcpy(s_nat_cval[i], cval[i], sizeof s_nat_cval[i]);
-    }
+    nat_inputs(k, a, cval);
     s_nat_ns = ns;
-    s_raw_k = k;
+    s_raw_kept = NULL;
+    s_raw_mapped = 1;
+    return 1;
+}
+
+int render_map_kept(uint32_t k, const RdNatAttr *a, const float (*cval)[4], uint32_t stride, const RenderKept *kept)
+{
+    if (s_state != 1 || !k || k > 16)
+        return 0;
+    nat_inputs(k, a, cval);
+    s_nat_base = kept->base;
+    s_nat_sstr[0] = stride;
+    s_nat_ns = 1;
+    s_raw_kept = kept;
     s_raw_mapped = 1;
     return 1;
 }
@@ -4986,6 +5007,7 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
     GlSurf *s;
     size_t ib = (size_t)n_idx * 4;
     const uint32_t k = s_raw_k;
+    const RenderKept *kept = s_see_replay ? NULL : s_raw_kept;
     uint32_t i;
     RdState solid;
     int see;
@@ -5064,15 +5086,18 @@ void render_draw_raw(const RdState *st, const RdVsState *vs,
         intptr_t offs[16];
         for (i = 0; i < s_nat_ns; i++)
             offs[i] = s_nat_ns == 1 ? 0 : (intptr_t)s_nat_at[i];
-        rb_bind_vertex(s_draw_layout, s_rv.buf, offs, s_ri.buf, (const float (*)[4])s_nat_cval);
+        rb_bind_vertex(s_draw_layout, kept ? kept->vbuf : s_rv.buf, offs, kept ? kept->ibuf : s_ri.buf,
+                       (const float (*)[4])s_nat_cval);
     }
     upload_vs(vs);
     {
-        size_t ioff = ring_alloc(&s_ri, ib, 4);
+        const size_t ioff = kept ? (size_t)kept->first * 4 : ring_alloc(&s_ri, ib, 4);
         const uint32_t first = (uint32_t)(ioff / 4);
         int tq = tq_begin(), fx = fx_begin(st, n_idx / 3);
-        memcpy(s_ri.map + ioff, idx, ib);
-        rb_buf_written(s_ri.buf, (intptr_t)ioff, (intptr_t)ib);
+        if (!kept) {
+            memcpy(s_ri.map + ioff, idx, ib);
+            rb_buf_written(s_ri.buf, (intptr_t)ioff, (intptr_t)ib);
+        }
         if (see && s_see_q2) rb_query_begin(s_see_q2);    /* v314a */
         rb_draw(n_idx, first, s_nat_base);
         if (see && s_see_q2) rb_query_end();
