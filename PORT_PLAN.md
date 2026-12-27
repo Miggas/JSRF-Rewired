@@ -2146,3 +2146,11 @@ a time, each checked against the old output:
   - The profile asks for CONTEXT_INTEGER too, as the freeze watchdog does, whose callers are right on
     the Deck.
   - Checked: the renderer's checks, 600 pictures the same byte for byte as before.
+  p267's run (99th Street, 2x, 2,640 draws a frame): 8.9 ms a frame at 3.48 GHz (p263 13.7, p265 11.0),
+  and no frame late after the pause menu, where p265 had 288 to 330 of them. With the profile on, some
+  8% dearer: 14.4 ms a frame through the 4 s at 2.1 GHz, 3 late of 3,867. The callers are whole now.
+  - Drawing is 9.3 ms of the 10.0, the game's own update 0.3. The stage alone is 5.9.
+  - 1.0 ms copies the vertices of every draw to the GPU's ring (`render_map_native`), the stage's too,
+    which never change. The rest of memmove is 0.4, spread out; memcmp 0.5 and memset 0.3 too.
+  - Next: vertices that stay the same (the written pages tell, as for textures) kept on the GPU, so
+    they are copied once. With that the busy wait may go: at 2.1 GHz about 12 ms would be left.
