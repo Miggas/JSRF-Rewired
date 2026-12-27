@@ -99,6 +99,15 @@ Third-party code under third_party/
   letters: third_party/fonts.
 
 
+SDL2 (zlib)
+-----------
+
+  https://www.libsdl.org
+
+  Not in this repository. jsrf_port.exe has it linked in (2.30.9); the Linux package has it beside the
+  program (libSDL2-2.0.so.0, 2.32.10), unchanged, with its README-SDL.txt.
+
+
 andeecollard/jsrf-recomp (MIT)
 ------------------------------
 

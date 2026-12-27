@@ -2293,7 +2293,9 @@ a time, each checked against the old output:
   areas, the pause menu, left by its quit window; no error in the log, written pages tracked, 60 frames a
   second. Against p269 through Proton (2x, the same stages, not the same route): the game thread's work a
   frame is about the same (stage 9: 3.9 to 10.2 ms against 3.2 to 8.9; stages 4 to 6: 2.2 to 3.1 against
-  1.7 to 2.9). Wine's own threads are gone. Not told by the log: saving, spraying, Clutch's ear.
+  1.7 to 2.9). Wine's own threads are gone. Saving, graffiti and Clutch's ear are right there too.
+- (2026-12-27) The README written again: the port as it is now, on Windows, Linux and the Deck, how to add it to
+  Steam, the controls and every setting. NOTICE has SDL2.
 
 ## Native Linux: the plan (2026-12-27)
 
@@ -2320,7 +2322,8 @@ our own (`os/win`, `os/linux`), not `#ifdef`s through the code; no Wine code.
 3. Done (p279): the window and keys (render/window.c had an SDL one), pads and sound through SDL.
 4. As far as it goes here: done. Next on the Deck: menus, a stage, sound, saves, photo mode, the pause menu,
    compared with the Windows build.
-5. The package, how to add it to Steam, the README.
+5. Done: the package (`jsrf_port`, `libSDL2-2.0.so.0`, SDL's note), how to add it to Steam and the README. Still to
+   play natively: missions, cutscenes and photo mode.
 
 What was learnt on the way:
 - Methods take `this` on the stack on Linux. The assembly doesn't mind (each function names its way), nor do

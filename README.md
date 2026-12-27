@@ -1,196 +1,304 @@
 <div align="center">
 
-# Jet Set Radio Future: native port (experimental)
+# JSRF Rewired
 
-**The game built from its decompiled source code, instead of translated from the Xbox program.**
+### Jet Set Radio Future, running natively on Windows, Linux and the Steam Deck
 
-![Status](https://img.shields.io/badge/status-experimental-red)
-![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20(x86)-0078D6?logo=windows&logoColor=white)
-![Bring your own game](https://img.shields.io/badge/game%20files-not%20included-lightgrey)
+Built from the game's decompiled source code.<br>
+No emulator, no translated Xbox program.
+
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=for-the-badge)
+![Linux](https://img.shields.io/badge/Linux-native-F5B301?style=for-the-badge&logo=linux&logoColor=black)
+![Steam Deck](https://img.shields.io/badge/Steam%20Deck-60%20fps-1A9FFF?style=for-the-badge&logo=steamdeck&logoColor=white)
+![Vulkan](https://img.shields.io/badge/Vulkan-1.3-A41E22?style=for-the-badge&logo=vulkan&logoColor=white)
+
+[**Install**](#install) &nbsp;•&nbsp;
+[**Features**](#features) &nbsp;•&nbsp;
+[**Controls**](#controls) &nbsp;•&nbsp;
+[**Settings**](#settings) &nbsp;•&nbsp;
+[**Troubleshooting**](#troubleshooting) &nbsp;•&nbsp;
+[**Building**](#building) &nbsp;•&nbsp;
+[**Credits**](#credits)
 
 </div>
 
-> [!CAUTION]
-> **This is an experiment, not a way to play the game.** If you want to play Jet Set Radio
-> Future on PC, use the recomp on the `main` branch: it has been played from start to finish
-> and has the launcher, the settings and the fixes. The native port is a different approach
-> at an early stage. It reaches the title screen, the menus and the stages, and you can
-> skate, but it has had only a few hours of testing. Expect crashes, freezes, missing or wrong
-> graphics, and things that simply don't work yet. There are no releases. Saves made here may
-> not be compatible with anything else. Nothing here is supported.
+---
 
 > [!IMPORTANT]
-> **You need your own copy of the game.** No game files are in this repository. The port reads
-> the game's data (models, textures, sound, music) from your copy of the disc.
+> **You need your own copy of the game.** No game files are included here. The port reads the
+> models, textures, sound and music from your disc.
 
 > [!NOTE]
-> **Made with AI.** The port's code was written by Claude (Anthropic's AI), directed and tested
-> by Miggas.
+> **Work in progress.** The menus, the stages, saving and graffiti work, and the port is played regularly
+> on a PC and a Steam Deck. It hasn't been tested from start to finish yet, and the Linux version is new,
+> so keep a copy of your saves.
 
-## Contents
+## Features
 
-1. [What this is](#1-what-this-is)
-2. [Expected gains](#2-expected-gains)
-3. [What works and what doesn't](#3-what-works-and-what-doesnt)
-4. [Building it](#4-building-it)
-5. [Running it](#5-running-it)
-6. [Settings (jsrf_port.ini)](#6-settings-jsrf_portini)
-7. [How it's put together](#7-how-its-put-together)
-8. [Credits and licences](#8-credits-and-licences)
+| Feature | What it gives you |
+|---|---|
+| **Sharp picture** | Up to 8× the Xbox's resolution, with SMAA, FXAA or MSAA and 16× anisotropic filtering |
+| **Real widescreen** | Fits any screen shape. The view gets wider and nothing is stretched, menus and HUD included |
+| **Modern camera** | On the right stick, kept out of walls, with adjustable speed and inversion |
+| **Further draw distance** | Objects and crowds seen from further away, and far less building pop-in in the worst areas |
+| **Less stutter** | The known shaders are prepared before the title screen, not in the middle of play |
+| **Pause menu** | Change most settings while playing, skip cutscenes, or quit to the title |
+| **Photo mode** | Freeze the game, fly the camera anywhere and save a clean picture |
+| **Mission select** | Jump straight into any of 29 missions, with your best times kept |
+| **Boost effect** | A new 60 fps effect, a clean view, or the original trails |
+| **Modding tools** | See collision, grind rails and trigger zones in the game. High-resolution graffiti is supported |
+
+Everything added to the original look and controls can be turned off.
+
+## Install
+
+### What you need
+
+| | Windows | Linux / Steam Deck |
+|---|---|---|
+| **System** | Windows 10 or 11 | 64-bit Linux that can run 32-bit programs; SteamOS already can |
+| **Graphics** | Vulkan 1.3, or OpenGL 3.3 | The same, with the **32-bit** drivers installed; SteamOS has them |
+| **Game files** | `default.xbe` and the `Media` folder from your disc | The same |
+
+### Windows
+
+1. Copy `default.xbe` and `Media` from your disc into a folder.
+2. Put `jsrf_port.exe` in the same folder.
+3. Run it.
+
+### Linux
+
+1. Copy `default.xbe` and `Media` from your disc into a folder.
+2. Extract the Linux package into the same folder. `jsrf_port` and `libSDL2-2.0.so.0` must stay together.
+3. Run it:
+
+   ```sh
+   ./jsrf_port
+   ```
+
+If it says *permission denied*, run `chmod +x jsrf_port` once.
+
+### Steam Deck
+
+Follow the Linux steps in Desktop Mode, then:
+
+1. In Steam, choose **Games → Add a Non-Steam Game → Browse** and pick `jsrf_port`. You may need to show
+   all file types.
+2. Open its **Properties** and check that **Start In** is the game's folder.
+3. Under **Compatibility**, leave *Force the use of a specific Steam Play compatibility tool* **off**.
+   This version doesn't use Proton.
+4. Go back to Game Mode and play.
+
+> [!TIP]
+> Your folder should look like this:
+> ```text
+> JSRF/
+> ├── default.xbe
+> ├── Media/
+> └── jsrf_port.exe          (Windows)
+>     jsrf_port              (Linux, with libSDL2-2.0.so.0)
+> ```
+> Windows and Linux can share one folder, along with its saves and settings. Saves are in `UDATA`.
+
+## Controls
+
+Any controller works on Windows if it supports XInput, and on Linux if SDL or Steam Input knows it. The
+keyboard always works as the first controller.
+
+| Action on the controller | Keyboard |
+|---|---|
+| Left stick | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or the arrows |
+| Right stick (camera) | <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> |
+| A / B / X / Y | <kbd>Space</kbd> / <kbd>Shift</kbd> / <kbd>X</kbd> / <kbd>C</kbd> |
+| Left / right trigger | <kbd>Z</kbd> / <kbd>V</kbd> |
+| LB / RB (White / Black on the Xbox) | <kbd>Q</kbd> / <kbd>E</kbd> |
+| Left / right stick click | <kbd>F</kbd> / <kbd>G</kbd> |
+| Start | <kbd>Enter</kbd> |
+| Back: **the port's pause menu** | <kbd>Esc</kbd> or <kbd>Backspace</kbd> |
+| Full screen on / off | <kbd>F11</kbd> or <kbd>Alt</kbd> + <kbd>Enter</kbd> |
+
+**Mission select:** press **LB + RB** at the title screen, pick a mission, then choose *New Game*.
+
+<details>
+<summary><b>Photo mode controls</b></summary>
+
+<br>
+
+Open it from the pause menu.
+
+| Control | What it does |
+|---|---|
+| Left stick | Move |
+| Right stick | Look around |
+| RT / LT | Up / down |
+| RB / LB | Move faster / slower |
+| A | Take a photo, saved in `Screenshots` |
+| Y | Back to where you started |
+| B or Back | Leave |
+
+</details>
+
+## Settings
+
+Press **Back** while playing and open **Settings**. Changes are saved straight away. A `*` marks one that
+takes effect the next time you start the game.
+
+They are kept in `jsrf_port.ini`, next to the program, where you can also edit them. Delete the file to get
+the defaults back.
+
+<details>
+<summary><b>Video</b>: <code>[video]</code></summary>
+
+<br>
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `renderer` | `vulkan`, `opengl` | `vulkan` | The picture is the same; Vulkan uses less of the processor. OpenGL is used if Vulkan 1.3 isn't there |
+| `scale` | `auto`, `1`–`8` | `auto` | Resolution, as a multiple of 640×480. `auto` takes the largest that fits your screen |
+| `fullscreen` | `0`, `1` | `0` | Start in full screen |
+| `widescreen` | `off`, `auto`, `16:9`, `21:9`… | `auto` | `auto` uses your screen's shape |
+| `aa` | `off`, `fxaa`, `smaa_low` to `smaa_ultra` | `off` | Anti-aliasing |
+| `msaa` | `1`, `2`, `4`, `8` | `1` | Multisampling; `1` is off |
+| `anisotropic` | `1`, `2`, `4`, `8`, `16` | `16` | Sharper textures at an angle |
+| `vsync` | `0`, `1` | `0` | No tearing |
+| `render_thread` | `0`, `1` | `1` | Vulkan only: a second thread for drawing |
+| `keep_vertices` | `0`, `1` | `1` | Keeps unchanged models on the graphics card |
+
+</details>
+
+<details>
+<summary><b>Game and sound</b>: <code>[game]</code>, <code>[sound]</code> and <code>[draw distance]</code></summary>
+
+<br>
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `volume` (`[sound]`) | `0.0`–`4.0` | `0.5` | Overall volume |
+| `skip_intro` | `0`, `1` | `0` | Straight to the title screen |
+| `pause_menu` | `0`, `1` | `1` | The pause menu on Back |
+| `menu_transparency` | `0`–`0.9` | `0.05` | How much shows through the menus |
+| `hud_scale` | `0.5`–`1.5` | `1` | Size of the HUD |
+| `letterbox` | `0`, `1` | `1` | Black bars in cutscenes |
+| `camera` | `0`, `1` | `1` | Camera on the right stick; `0` is the original |
+| `camera_speed` | `0.1`–`3` | `1` | Its speed |
+| `camera_invert_x`, `camera_invert_y` | `0`, `1` | `0` | Inverts it |
+| `camera_walls` | `0`, `1` | `1` | Keeps it out of walls |
+| `boost_effect` | `new`, `smooth`, `original` | `new` | `smooth` has no effect at all; `original` is the Xbox's, at 30 fps |
+| `boost_strength` | `0.1`–`1` | `0.55` | Strength of the new effect |
+| `early_testruns` | `off`, `story`, `souls` | `off` | Roboy's test runs before the end of the story |
+| `hires_graffiti` | `0`, `1` | `1` | Shows larger graffiti files at their full size |
+| `objects` (`[draw distance]`) | `1`–`8` | `2` | Draw distance of objects and crowds; `1` is the Xbox's |
+| `stage` (`[draw distance]`) | `0`, `1` | `1` | The building pop-in fix |
+
+</details>
+
+<details>
+<summary><b>Debugging and modding</b>: <code>[debug]</code></summary>
+
+<br>
+
+| Setting | Default | |
+|---|---|---|
+| `menu` | `0` | Adds a **Debug** page to the pause menu |
+| `info` | `0` | A box with the frame rate, stage, mission, position, state and surface |
+| `named_logs` | `0` | Keeps the log of every run instead of only the last |
+
+The Debug page has:
+
+- **Collision View**: what the stage really collides with, coloured and named by surface.
+- **Rails**: a line along every grind rail, coloured by material. Wide ones are worth 500 points.
+- **Zones**: warps, triggers and camera areas, each with its name.
+- **Save Spot / Jump Back**: remembers a place in each stage and takes you back to it.
+
+</details>
+
+## Troubleshooting
+
+| Problem | What to try |
+|---|---|
+| *The game's files are not in this folder* | The program must be next to `default.xbe` and `Media` |
+| Linux: it doesn't start | Run it from a terminal to see the error. A missing library or graphics driver must be the **32-bit** one |
+| Steam Deck: an old version still starts | Remove it from Steam and add `jsrf_port` again |
+| Wrong or missing graphics | Set `renderer=opengl` and see whether it's still there |
+| Anything else | Look in `jsrf_port.log`, next to the program |
+
+When you report a problem, attach `jsrf_port.log` and say where in the game it happened.
+
+## Building
+
+Both versions are built on Linux, with one script.
+
+**You need** Python 3, Bash, Zig 0.13.0 (`pip install ziglang==0.13.0`) and the SDL2 2.30.9 MinGW development
+package. The Linux version also needs a 32-bit `libSDL2-2.0.so.0`; the one in PyPI's `pysdl2-dll` 2.32.10
+(`manylinux2014_i686`) depends on nothing but the C library.
+
+```sh
+export SDL_I686=/path/to/SDL2-2.30.9/i686-w64-mingw32
+
+# Windows: build/win/jsrf_port.exe
+./build_port.sh /path/to/zig build/win
+
+# Linux: build/linux/jsrf_port
+TARGET=linux SDL_I386=/path/to/libSDL2-2.0.so.0 ./build_port.sh /path/to/zig build/linux
+```
+
+`CLEAN=1` rebuilds everything, and `OPT=-O0` turns optimisation off.
+
+<details>
+<summary><b>How it works, and what's in each folder</b></summary>
+
+<br>
+
+The [Jet2 decompilation](https://github.com/2Jet2Set/jet2decomp) rewrote the game as readable C++, matched
+function by function to the original. This project compiles that code for the PC and replaces the Xbox
+underneath it: Direct3D, sound, files, threads and controllers. No Microsoft library or Xbox SDK file is used.
+
+```text
+the game's code (jet2/)
+      │
+      ├── Direct3D calls ──► src/D3D ──► render/ ──► Vulkan or OpenGL
+      └── Xbox calls ──────► host/ ────► os/win or os/linux
+```
+
+| Folder | |
+|---|---|
+| `jet2/` | The decompiled game, with the port's changes marked `// port:` |
+| `src/` | The port's own Direct3D, and replacements for parts that can't be used as they are |
+| `host/` | The Xbox's side on the PC: files, sound, input, settings and menus |
+| `os/` | What differs between Windows and Linux |
+| `render/` | The renderer and the window |
+| `include/` | The headers the game's code sees |
+| `tools/` | Tests and development tools |
+| `third_party/` | Libraries, with their licences |
+
+[`PORT_PLAN.md`](PORT_PLAN.md) has the plan, the decisions and the history of every build.
+
+</details>
+
+## Credits
+
+- **[Jet2](https://github.com/2Jet2Set/jet2decomp)**, the Jet Set Radio Future decompilation (CC0). This port
+  exists because of it.
+- **[xboxrecomp](https://github.com/sp00nznet/xboxrecomp)** by sp00nznet (MIT), where the renderer comes from.
+- **[JetSetRadioFuture-Unleashed](https://github.com/JuMatt/JetSetRadioFuture-Unleashed)** by JuMatt (MIT), for
+  the right stick's camera.
+- **[jsrf-recomp](https://github.com/andeecollard/jsrf-recomp)** by andeecollard (MIT), for the sound mixer and
+  the start of the mission select.
+- **[JSRF-PC](https://github.com/spriteice/JSRF-PC)** by spriteice, for its findings about photo mode.
+- **[SDL](https://libsdl.org)**, **[Zig](https://ziglang.org)**, **SMAA**, **glslang**, **volk**, **glad**,
+  **stb** and the **NiseJSRF** font by Yoyo.
+
+Full notices and licences are in [`NOTICE`](NOTICE).
+
+The port's code was written with AI, by Claude (Anthropic), directed by Miggas.
 
 ---
 
-## 1. What this is
+<div align="center">
+<sub>
 
-The recomp on `main` takes the Xbox program and translates its machine code into C, one
-instruction at a time. That C keeps the Xbox's registers as variables and sends every memory
-access through a translation layer. It works, but the code it produces isn't the game's code
-as anyone wrote it, and it does a lot more work than the original did.
+*Jet Set Radio Future* is © SEGA. Xbox is a trademark of Microsoft.<br>
+This project is not affiliated with or endorsed by either.
 
-The native port starts from the other end: the **Jet2 decompilation**, a project that rewrote
-the game's code as readable C++, function by function, to match the original program. The port
-compiles that source directly for the PC, with Zig/clang, and replaces the Xbox underneath it
-(the kernel, files, threads, controllers, sound and display) with PC code. The game's logic
-then runs as ordinary compiled code.
-
-## 2. Expected gains
-
-These are **goals, not results**. None of them has been measured yet, and the port does not
-outperform the recomp today.
-
-- **Speed.** The recomp's cost is mostly translation: every Xbox instruction becomes several
-  operations on emulated registers and translated memory. Compiled from source, the game's
-  logic runs at normal native speed and the compiler can optimise across whole functions. The
-  original ran on a 733 MHz Pentium III, so the game's own work should be close to free on a
-  modern PC. Today most of the remaining cost is in drawing (see the next point), so the gain
-  won't show until that changes.
-- **Drawing without the middle man.** For now the port still draws the way the recomp does:
-  the Xbox's Direct3D library writes commands for the Xbox's GPU, and the renderer reads them
-  back and turns them into OpenGL. The plan is to have the game's Direct3D calls go straight
-  to the renderer (Vulkan or OpenGL), with no Xbox GPU commands in between. That is
-  where the largest gain is expected: less CPU per frame, lower latency, and fewer of the
-  graphics workarounds that decoding requires.
-- **Readable, changeable code.** Fixes and mods can change the game's own functions in C++,
-  instead of patching translated code at Xbox addresses. Widescreen, the camera, higher frame
-  rates and bug fixes become ordinary code changes.
-- **Easier to debug.** A crash points at a named function and source line, not at a
-  translated address.
-- **Other platforms later.** For now it's a 32-bit Windows program. Linux (and with it the Steam
-  Deck) should follow. A 64-bit build needs the places where the game stores pointers in 32-bit
-  data found and widened first.
-
-What it does **not** change: the game itself. It plays, looks and sounds like the Xbox
-version, with the recomp's renderer and its higher resolutions on top.
-
-## 3. What works and what doesn't
-
-**Working:**
-- Boots to the title screen, menus, stage loading and play.
-- 3D graphics with Vulkan (the default) or OpenGL, at up to 8× resolution.
-- Controllers (XInput) and the keyboard.
-- Sound effects, voices and music, with the sewer stages' echo.
-- Window, full screen, scale and volume settings.
-
-**Not working or not tested:**
-- Most of the game: only the first stages have been played, briefly.
-- Freezes and crashes: some were fixed, more are likely.
-- Saves: barely tested.
-- Linux and the Steam Deck: not built yet.
-- Everything the recomp adds on top of the game (launcher, widescreen, camera options, photo
-  mode, mods, the game-specific fixes): none of it is here.
-- Vulkan: OpenGL only.
-
-The plan, the decisions behind it and a record of each build's fixes are in
-[`PORT_PLAN.md`](PORT_PLAN.md).
-
-## 4. Building it
-
-The port builds on Linux and produces a Windows program, the same way the recomp's Windows
-build does.
-
-You need:
-- [Zig](https://ziglang.org) (0.13 or newer), which provides the C/C++ compiler and linker.
-- Git and internet access the first time: the build fetches the Jet2 decompilation from
-  GitHub (see [How it's put together](#7-how-its-put-together)).
-- SDL2 2.30's MinGW development package, unpacked; point `SDL_I686` at its `i686-w64-mingw32`
-  folder.
-- Python 3 and Bash.
-
-```sh
-SDL_I686=/path/to/SDL2-2.30.9/i686-w64-mingw32 port/build_port.sh /path/to/zig build
-```
-
-The result is `build/jsrf_port.exe` (with its `.pdb` for debugging). `CLEAN=1` rebuilds
-everything; `OPT=-O0` builds without optimisation.
-
-## 5. Running it
-
-1. Put `jsrf_port.exe` in a folder together with the game's files: `default.xbe` and the
-   `Media` folder from your disc. You can also set `JSRF_GAME_DIR` to the game's folder.
-2. Run `jsrf_port.exe`.
-
-The keyboard works as the first controller, with a controller connected or not:
-
-| Key | Controller |
-| --- | --- |
-| WASD or arrows | Left stick |
-| I J K L | Right stick (camera) |
-| Space | A |
-| Shift | B |
-| X | X |
-| C | Y |
-| Q / E | White / Black (LB / RB) |
-| Z / V | Left / right trigger |
-| F / G | Left / right stick click |
-| Enter | Start |
-| Esc or Backspace | Back (pause menu) |
-
-Everything the port does is written to `jsrf_port.log` next to the program. If something goes
-wrong, that file is what's needed to find out why.
-
-## 6. Settings (jsrf_port.ini)
-
-Written next to the program with its defaults the first time it runs; options added in later
-builds are added to an existing file with their defaults.
-
-| Setting | Values | What it does |
-|---|---|---|
-| `[video] renderer` | `vulkan`, `opengl` | What draws the game; the picture is the same. Vulkan uses less of the processor. Where it can't be used, OpenGL is. |
-| `[video] scale` | `auto`, `1`–`8` | The 3D is drawn at 640×480 times this, and the window opens at that size (shrunk to fit the desktop). `auto` picks the largest that fits your screen. |
-| `[video] fullscreen` | `0`, `1` | Start in full screen. F11 or Alt+Enter switch at any time. |
-| `[video] render_thread` | `1`, `0` | Vulkan only: its commands are recorded on a thread of their own, which takes work off the game's. `0` does it all on the game's thread. |
-| `[video] keep_vertices` | `1`, `0` | Models that don't change stay on the graphics card instead of being copied to it for every draw. `0` copies them all, to compare if one ever shows an old shape. |
-| `[sound] volume` | `0.0`–`4.0` | Overall sound level (`0.5` by default). |
-| `[game] skip_intro` | `0`, `1` | Skip the logos and the warning screen at start, straight to the title. |
-| `[debug] menu` | `0`, `1` | `1` gives the pause menu a Debug page. Its Collision View shows what the stage collides with in place of its models, tiled with each surface's name and colour; its Rails draws a line along every grind rail: amber metal, blue concrete, pink cable; wide with a white middle for the 500-point ones, dashed for those with the half-pipe edge's flag, which some plain railings have too. Its Zones draws the places that set something off (warps, triggers, camera areas), each with its name. Save Spot keeps the player's place and facing in the stage, one for each stage, and Jump Back puts the player there again, also after the game was closed (`[spots]` in the ini). |
-| `[debug] info` | `0`, `1` | `1` shows a box with the frame rate, the stage, mission, and the player's place, state and surface. The Debug page's Information row sets it too. |
-| `[debug] named_logs` | `0`, `1` | `1` keeps each run's log, named by the renderer and when the game started (`jsrf_port_vk_2026-12-25_12-18-00.log`). |
-| `[debug] profile` | `0`, `1` | For work on the port: `1` writes where the game's main thread spends its time to `jsrf_profile_<when>.bin`, from each Resume in the pause menu until the menu is opened again, at most five minutes (read with `tools/profile.py`). Add the line yourself. |
-
-The recomp's renderer and sound switches (`RECOMP_*` environment variables, see
-[DEBUG.md](../DEBUG.md)) mostly work here too, and override the file.
-
-## 7. How it's put together
-
-| Folder | What's in it |
-|---|---|
-| `jet2/` | The Jet2 decompilation (CC0) at the commit in `JET2_COMMIT`: the game, MUSASHI and CRI, with the port's changes made in the files (few, small, marked `// port:`); `jet2/README.md` says what is kept. Microsoft's libraries (`jet2/src/XDK`) are neither in this repository nor built: the port's own Direct3D (`src/D3D`) and Xbox layer (`host/`) take their place. |
-| `host/` | The PC side: the entry point, the Xbox kernel and XAPI functions the game calls (memory, files and drive letters, threads, events, controllers), DirectSound and its mixer, settings, the log and crash reports. |
-| `src/` | Replacements for parts of the game that can't be used as they are, and the port's own Direct3D (Xbox) in `src/D3D`, which the game calls in place of Microsoft's library. |
-| `include/` | The headers the game's code sees in place of the Xbox SDK's, written from what the code uses. |
-| `render/` | The renderer (Vulkan and OpenGL), its backend interface and the window, from JSRF-Recomp's xboxrecomp, renamed and trimmed for the port. |
-| `third_party/` | glad, stb, SMAA and the NiseJSRF font (`NOTICE`). |
-
-## 8. Credits and licences
-
-- [Jet2](https://github.com/2Jet2Set/jet2decomp), the Jet Set Radio Future decompilation (CC0), which
-  this port is built from.
-- [sp00nznet's xboxrecomp](https://github.com/sp00nznet/xboxrecomp) (MIT), by way of JSRF-Recomp,
-  for the renderer and window in `render/` (`NOTICE`).
-- [andeecollard's jsrf-recomp](https://github.com/andeecollard/jsrf-recomp) (MIT) for the
-  DirectSound mixer the port plays its sound through (`host/dsound_host.c`; `NOTICE`).
-- [SDL2](https://libsdl.org) (zlib) and [Zig](https://ziglang.org) (MIT).
-- Everything else is as in the main [README](../README.md#10-credits-and-licences).
-
-*Jet Set Radio Future* is © SEGA. Xbox is a trademark of Microsoft. This project is not
-affiliated with either.
+</sub>
+</div>
