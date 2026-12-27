@@ -17,6 +17,10 @@ extern char * animationsNames[6];          // file names of the shared animation
 extern char * g_pczPlayerFileNameMap[24];
 extern UINT g_PlayerSoundFileMap[24];  // the sound effect file of each player
 
+#ifdef JSRF_PORT
+void PortFixPlayerModel(UINT characterId, UINT model, ProgressNode * nodes, UINT count);   // port: PortModelFixes.cpp
+#endif
+
 // Address: 0x00031450
 // Status: matching
 // Initializer of the current players: starts with the first slot.
@@ -309,6 +313,9 @@ void FileManager::ParsePlayerDat(void * charDatBuf, LoadedCharacter * character)
 								FileSection * sub = (FileSection *)((BYTE *)section + e->offset);
 								void * data = &sub->first;
 								RelocateModels(sub, data);
+#ifdef JSRF_PORT
+								PortFixPlayerModel(this->characterId, j, (ProgressNode *)data, sub->count);
+#endif
 								character->models[j] = new CLayeredProgress_MAYBE;
 								character->models[j]->flags &= ~2;
 								character->models[j]->flags |= 2;

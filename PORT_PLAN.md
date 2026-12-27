@@ -2230,7 +2230,14 @@ a time, each checked against the old output:
     second vertex colour. This class's vertex shaders write none, so it is the default, (0, 0, 0, 1): the
     graffiti in full. Its other parts without a stage 1 texture take shader 1, by a constant, 0 as a rule.
   - The port takes 1 there too (`#ifdef JSRF_PORT`). Both programs run through `combiner_eval`: 5 gives the
-    graffiti's colour, 1 the skin's. In the game not yet.
+    graffiti's colour, 1 the skin's.
+
+- (2026-12-27) p277, Clutch's ear shaded: with the graffiti gone (p276, seen in the game) the ear was one flat
+  colour, as material 0xFFFFFF is drawn without a light. The same 4 triangles, vertex for vertex, have the
+  face's material (0x14C400) in the blinking faces 2 and 3: the resting face's is an exporter's default, a
+  slip in Clutch.dat. Put right as the file is read (`Files/PortModelFixes.cpp`), the file left alone; a
+  modded file is touched only if it has the same slip. Run on the real file for all 24 characters: one word
+  changes, Clutch's model 1.
 
 ## Native Linux: the plan (2026-12-27)
 
