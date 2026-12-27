@@ -13,6 +13,7 @@
 #include "wait.h"
 #include "frame_load.h"
 #include "profile.h"
+#include "../include/port_spot.h"
 #include "../render/spent.h"
 #include "../render/present_options.h"
 #include "../include/port_info.h"
@@ -156,6 +157,7 @@ void d3dn_present(uint32_t surf_va, uint32_t pitch, uint32_t draws)
         render_prebuild_hold();             /* the shaders of the known setups, made first */
         host_skip_frame();                  /* the cutscene skip's note */
         host_quit_frame();                  /* the quit window: what it offers this frame */
+        host_spot_frame();                  /* the saved spot (spot.cpp) */
         host_info_frame();                  /* the information box (info_view.cpp) */
         host_pause_frame();                 /* the pause menu: whether it may open (pause_menu.cpp) */
         render_quit_hold();                 /* and the hold while it is open (quit_window.cpp) */

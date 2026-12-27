@@ -15,6 +15,7 @@ follow in source order.
 #include "../../MUSASHI/MMath.hpp"
 #ifdef JSRF_PORT
 #include "port_play.h"     // port: the pause menu may open (host/pause_menu.cpp)
+void PortSpotUpdate(CPlayerInput * input);   // port: Player/PortSpot.cpp
 #endif
 
 // Evaluates x twice, as the original does (EnterMode7 calls AngleDiff
@@ -471,6 +472,7 @@ void CPlayerInput::Exec0Default() {
 				if (this->controller != -1) {
 #ifdef JSRF_PORT
 					port_pause_offer();   // port: the player has control: the pause menu may open (host/pause_menu.cpp)
+					PortSpotUpdate(this);   // port: the debug menu's Jump Back
 #endif
 					PlayerCamera * camera = (PlayerCamera *)g_lpActMan->GetAction(this->cameraActID);
 					CPlayer * player = (CPlayer *)g_lpActMan->GetAction(this->childActID);

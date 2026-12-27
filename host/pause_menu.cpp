@@ -13,8 +13,9 @@
 
    With [debug] menu=1 in jsrf_port.ini (RECOMP_DEBUG_MENU=1) the list has Debug too, a page of what
    helps to mod the game: the information box (info_view.cpp), the collision view, the rails and the
-   trigger zones (collision_view.c). A turns the picked one on or off (the zones: to the next choice),
-   B or Back goes back to the list.
+   trigger zones (collision_view.c); A turns the picked one on or off (the zones: to the next choice).
+   Save Spot keeps the player's place in the stage and Jump Back goes there (spot.cpp). B or Back goes
+   back to the list.
 
    The game says when it may open, each frame (port_pause_offer, under JSRF_PORT): CPlayerInput::
    Exec0Default when it reads a player's controller (the player has control) or a camera animation
@@ -42,12 +43,13 @@
 #include <string.h>
 #include "port_collision.h"
 #include "port_info.h"
+#include "port_spot.h"
 #include "port_log.h"
 #include "profile.h"
 
 enum { PAUSE_RESUME, PAUSE_PHOTO, PAUSE_SETTINGS, PAUSE_DEBUG, PAUSE_QUIT, PAUSE_COUNT };
 static const char *const kItems[PAUSE_COUNT] = { "Resume Game", "Photo Mode", "Settings", "Debug", "Quit" };
-enum { DEBUG_INFO, DEBUG_COLLISION, DEBUG_RAILS, DEBUG_ZONES, DEBUG_COUNT };   // the Debug page's rows
+enum { DEBUG_INFO, DEBUG_COLLISION, DEBUG_RAILS, DEBUG_ZONES, DEBUG_SAVE, DEBUG_JUMP, DEBUG_COUNT };   // the Debug page's rows
 enum { PAGE_LIST, PAGE_SETTINGS, PAGE_MISSIONS, PAGE_CANS, PAGE_DEBUG };
 static const char kSkip[] = "Skip Cutscene";   // in Photo Mode's place in a scripted cutscene
 static const WORD kBack = XINPUT_GAMEPAD_BACK;
@@ -292,6 +294,14 @@ void host_pause_poll(DWORD port, const XINPUT_GAMEPAD *g) {
 			InterlockedExchange(&s_sel, row);
 			InterlockedExchange(&s_page, PAGE_LIST);
 		} else if (PRESSED_AB(1)) {
+			if (sel == DEBUG_SAVE) {
+				host_spot_save();
+				return;
+			}
+			if (sel == DEBUG_JUMP) {
+				if (host_spot_jump()) Take(PAUSE_RESUME);
+				return;
+			}
 			if (sel == DEBUG_COLLISION) host_collision_view_toggle();
 			else if (sel == DEBUG_RAILS) host_rails_view_toggle();
 			else if (sel == DEBUG_ZONES) host_zones_next();
@@ -363,6 +373,7 @@ void host_pause_filter(DWORD port, PXINPUT_STATE state) {
 		InterlockedExchange(&s_count, n);
 		InterlockedExchange(&s_open, 1);
 		host_profile_menu(1);
+		host_spot_opened();
 		port_log("pause menu: open%s (up / down, A chooses, B or Back resumes)\n", title ? " at the title" : "");
 	}
 	if (s_open) memset(g, 0, sizeof *g);
@@ -412,6 +423,8 @@ const char *xbox_ListMenuItem(int i) {
 			return row;
 		}
 		if (i == DEBUG_RAILS) return port_rails_view() ? "Rails: On" : "Rails: Off";
+		if (i == DEBUG_SAVE) return host_spot_save_label();
+		if (i == DEBUG_JUMP) return host_spot_jump_label();
 		return port_info_shown() ? "Information: On" : "Information: Off";
 	}
 	if (i < 0 || i >= s_count) return "";

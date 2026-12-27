@@ -2198,3 +2198,12 @@ a time, each checked against the old output:
   Named Logs is the ini's alone (`[debug] named_logs`); Frame Wait is gone (its automatic way stays); the
   profile is taken with `[debug] profile=1`, a line to add by hand, from each Resume until the menu opens
   again.
+- (2026-12-27) p273, Save Spot and Jump Back on the Debug page (`host/spot.cpp`, `Player/PortSpot.cpp`):
+  a place and facing kept for each stage, in the ini's `[spots]`. The player is put there as the game's
+  teleporters and its respawn do it: the start of the per-player block set, then `CPlayer::ResetAtStart`,
+  which stops it, puts the camera behind it and sets the place before to the new one, so no gate between
+  counts as crossed. The start state runs the skating's own code: a spot kept in the air falls from there.
+  - Only while the player has control; asked for during a respawn it waits for its end (5 s at most). In a
+    race the place along its path is put back too, in the same mission only.
+  - Checked: the host's side on its own (save, read back, jump, wait, another stage, the title). In the
+    game not yet.
