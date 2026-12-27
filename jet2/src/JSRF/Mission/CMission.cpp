@@ -124,6 +124,22 @@ void  __cdecl SetPlayerOverlayFlag(CmdArg * args, int flag);
 void  __cdecl ScriptFade(CmdArg * args, int flag);
 void  EndWindow(int kind);
 void  playVoiceLine(UINT voiceLineId);
+#ifdef JSRF_PORT
+UINT GetVoiceLine1State();
+// port: a mission's radio line (CMD_SHOWTRANSMISSION) lasts as long as its text, a few frames a letter and
+// a pause, whatever its voice: the next one's, on the same stream, cut it off (Hayashi's ev025 in Chuo
+// Street). True while its voice still plays, as Professor K's lines wait for his (CUnframedTransmission);
+// 10 seconds at most, should a stream never end.
+static bool RadioVoiceSpeaks(int voice) {
+	static int waited;
+	if (voice > 0 && GetVoiceLine1State() != 0 && waited < 600) {
+		waited++;
+		return true;
+	}
+	waited = 0;
+	return false;
+}
+#endif
 void  playProfKClip(UINT clipID, UINT charID_MAYBE, UINT secondRow);
 extern ePLAYERCHARID charIds[32];
 // Writes the flags the command sets when its condition holds. An inline helper
@@ -4566,7 +4582,13 @@ void CMission::DrawTextForFrame() {
 		case 3:
 			if (transmissionPageFrames > 0) {
 				transmissionPageFrames--;
-			} else {
+			}
+#ifdef JSRF_PORT
+			else if (RadioVoiceSpeaks(currentShowTransmission->args[13].i)) {
+				// port: the line stays up until it has been said
+			}
+#endif
+			else {
 				TurnPage(0);
 				transmissionEnded = 1;
 			}

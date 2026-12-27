@@ -2343,6 +2343,13 @@ a time, each checked against the old output:
   battles) move theirs to the edges with the HUD's anchor (`port_hud_anchor`), which scales what it moves:
   those grew about the screen's corners, one lying across the middle of the height was squeezed (each vertex goes
   by its own half), and the rest stayed. A menu's part says it isn't scaled now (`port_hud_scaled(0)`).
+- (2026-12-27) p291, Hayashi cut off on the police radio, entering Chuo Street in chapter 2 (reported: `ev025.adx`
+  stops mid sentence as the next line starts). The mission's radio lines (`CMD_SHOWTRANSMISSION`, mssn0230's
+  four in a row) go by their text alone: 3 frames a letter at a delay of 2, then 120 frames; his gets 4.4 seconds.
+  The next line's voice goes on the same stream (`playVoiceLine`, stream 2) and stops his. The code is the game's
+  own, so at a steady 60 frames a second an Xbox would do the same; its slower moments there would hide it
+  (likely, not measured). A line now stays up until its voice ends (`RadioVoiceSpeaks`, CMission.cpp), as
+  Professor K's do in the original, 10 seconds more at most.
 
 ## Native Linux: the plan (2026-12-27)
 
