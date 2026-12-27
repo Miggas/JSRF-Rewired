@@ -2185,3 +2185,10 @@ a time, each checked against the old output:
     log's 11.0 and 5.7 ms after a stall of 80 ms, and not after a hitch of the game's own.) Two frames
     are left out when frames keep waiting, more rarely each time where it doesn't help; not with v-sync.
     `frames:` counts them. What fills it on the Deck is inferred, not seen.
+  p269's runs. The Deck, 8 minutes over stages 9, 13, 12, 22, 4, 5, 8 and 6: no frame late but at loads and
+  stage changes, all of it asleep at 2.0 to 2.3 GHz; the line of pictures filled twice and ran out
+  each time after two frames left out (0.1 ms of waiting after it). The PC: resizing, full screen, photo
+  mode and quitting on the second thread, no error.
+- (2026-12-27) p270: one wait ended more than 20 ms late gave the high-resolution timer up for good
+  (`host/wait.c`); on the Deck that came in the second minute, and from then on the vertical blank's
+  thread took 11% of a core and each frame's wait yielded 2 ms. Now it takes three in a row.

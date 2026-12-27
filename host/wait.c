@@ -36,13 +36,18 @@ void host_wait_until(HostWait *w, long long when)
             double sleep = left - w->early, over;
             LARGE_INTEGER due;
             due.QuadPart = -(long long)(sleep * 10000.0);      /* 100 ns, from now */
-            if (!SetWaitableTimer(w->timer, &due, 0, NULL, NULL, FALSE)
-                || WaitForSingleObject(w->timer, (DWORD)sleep + 20) != WAIT_OBJECT_0) {
-                CloseHandle(w->timer);                         /* no use here: as without one */
-                w->timer = NULL;
-                w->early = EARLY_MOST;
+            const int set = SetWaitableTimer(w->timer, &due, 0, NULL, NULL, FALSE);
+            if (!set || WaitForSingleObject(w->timer, (DWORD)sleep + 20) != WAIT_OBJECT_0) {
+                /* no use here: as without one. Once or twice may be the whole computer standing still
+                   for a moment, as the Steam Deck does now and then: the timer is kept */
+                if (!set || ++w->missed == 3) {
+                    CloseHandle(w->timer);
+                    w->timer = NULL;
+                    w->early = EARLY_MOST;
+                }
                 continue;
             }
+            w->missed = 0;
             /* how late that ended, and a little: up at once by half, down slowly, so that about one
                sleep in twenty-five ends later than allowed for */
             QueryPerformanceCounter(&now);
