@@ -99,6 +99,10 @@ int CTextureSlots::getTexIndex(UINT key) {
 // Status: matching
 // CTextureSlots::`scalar_deleting_destructor', generated with the global.
 
+#ifdef JSRF_PORT
+void PortTextureAsked(UINT node, UINT key, const TextureDesc * desc, BOOL fresh);   // port: Core/PortTextureIds.cpp
+void PortTextureNoSlot(UINT key);
+#endif
 // A texture record of the files: the key, then the description, then the data
 struct TextureRecord {
 	UINT        key;
@@ -119,6 +123,9 @@ DWORD CTextureSlots::ParseTexture(void * texData) {
 	TextureSlot * node;
 	for (node = this->buckets[bucket]; node != NULL; node = node->next) {
 		if (node->key == key) {
+#ifdef JSRF_PORT
+			PortTextureAsked((UINT)(node - this->pool), key, header, FALSE);
+#endif
 			node->refCount++;
 			return key;
 		}
@@ -131,6 +138,9 @@ DWORD CTextureSlots::ParseTexture(void * texData) {
 		}
 		this->freeCount--;
 		this->Link(node, key, bucket);
+#ifdef JSRF_PORT
+		PortTextureAsked((UINT)(node - this->pool), key, header, TRUE);
+#endif
 		TextureDesc desc = *header;
 		desc.data = header + 1;
 		desc.flags |= 0x1000000;
@@ -152,8 +162,14 @@ DWORD CTextureSlots::ParseTexture(void * texData) {
 			this->slotUsed[slot] = TRUE;
 			g_pMGameGLInterface->LoadTexture(slot, &desc);
 		}
+#ifdef JSRF_PORT
+		else PortTextureNoSlot(key);
+#endif
 		node->slot = slot;
 	}
+#ifdef JSRF_PORT
+	else PortTextureNoSlot(key);
+#endif
 	return key;
 }
 

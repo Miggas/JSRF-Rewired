@@ -230,6 +230,16 @@ PORT_WIN32(DWORD, WaitForSingleObjectEx, 12, (HANDLE h, DWORD ms, BOOL alertable
 	return r;
 }
 
+// the file last opened, for what is said of its contents (port_textures.h); the streams, which are
+// opened at any time, left out
+static char g_lastFile[64];
+extern "C" const char *__cdecl port_last_file(void) { return g_lastFile; }
+static void NoteFile(LPCSTR name) {
+	const char *dot = strrchr(name, '.'), *from = strstr(name, "Media");
+	if (dot && (!_stricmp(dot, ".adx") || !_stricmp(dot, ".sfd"))) return;
+	strncpy(g_lastFile, from ? from + 6 : name, sizeof g_lastFile - 1);
+}
+
 static HANDLE port_open(LPCSTR name, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD disposition, DWORD flags, HANDLE tmpl) {
 	WCHAR w[MAX_PATH * 2];
 	int readOnly = !(access & (GENERIC_WRITE | GENERIC_ALL | FILE_WRITE_DATA | FILE_APPEND_DATA | DELETE)) && disposition == OPEN_EXISTING;
@@ -237,6 +247,7 @@ static HANDLE port_open(LPCSTR name, DWORD access, DWORD share, LPSECURITY_ATTRI
 	// No unbuffered reads: the Xbox's sectors are 512 bytes, a PC disk's may be 4096, and the game
 	// aligns its reads for the Xbox's
 	flags &= ~(DWORD)FILE_FLAG_NO_BUFFERING;
+	NoteFile(name);
 	HANDLE h = CreateFileW(w, access, share | FILE_SHARE_READ, sa, disposition, flags, tmpl);
 	if (h == INVALID_HANDLE_VALUE && getenv("JSRF_PORT_LOGFILES")) port_log("open failed: %s (%lu)\n", name, GetLastError());
 	return h;

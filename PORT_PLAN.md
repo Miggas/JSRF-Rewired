@@ -2212,6 +2212,15 @@ a time, each checked against the old output:
   Professor K's cut scene, the lens flare and the invisible player. Still open: people behind glass,
   OpenGL's late frames, a native Linux version, the README.
 
+- (2026-12-27) p275, a player's part drawn with a stage's texture (Clutch's ear with a Poison Jam graffiti):
+  the cause not proven yet, the log tells more. The game knows a texture by the id in its file alone, and
+  an id loaded already is taken to be the same texture, whatever the new file holds
+  (`CTextureSlots::ParseTexture`): two textures with one id, loaded together, both show the first. Ids do
+  repeat in the game's files: 0x25E89327 is one texture in stg30_05.dat and another in Stg10_04.dat (never
+  loaded together). The other way to the same picture: with all 500 slots taken a texture is never set,
+  and the part is drawn with the one before it. The log now names both, with the files
+  (`Core/PortTextureIds.cpp`; "textures: id ..." and "textures: no slot left ..."). Nothing else changed.
+
 ## Native Linux: the plan (2026-12-27)
 
 One 32-bit program for Linux (the Deck first), from the same sources, without Wine. Measured first:
