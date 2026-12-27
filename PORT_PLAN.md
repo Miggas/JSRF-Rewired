@@ -2211,3 +2211,31 @@ a time, each checked against the old output:
 - (2026-12-27) Closed, tested as fixed: the graffiti lock-on with the camera turned, the crash in
   Professor K's cut scene, the lens flare and the invisible player. Still open: people behind glass,
   OpenGL's late frames, a native Linux version, the README.
+
+## Native Linux: the plan (2026-12-27)
+
+One 32-bit program for Linux (the Deck first), from the same sources, without Wine. Measured first:
+- The game's code, its libraries and our Direct3D: 499 of 500 files compile to 32-bit ELF objects as they
+  are, with Windows' headers borrowed (one needs a line changed).
+- Our own objects take 137 functions from Windows (the rest of the exe's imports are SDL's and the C
+  library's); some 60 of them are the game's side: threads, events, files, heap, strings, the clock.
+- The Xbox's RAM maps at 0x80000000 in a 32-bit Linux program. Written pages: userfaultfd's async write
+  protection with PAGEMAP_SCAN, 0.05 ms a scan of the 64 MB, writes by read() seen too; it needs kernel
+  6.7. Older ones: textures and vertices as with RECOMP_WRITEWATCH=0.
+- The renderer and both backends already build and run on Linux (`tools/backend_test`), 64-bit.
+
+The rules: Windows stays as it is and is built from the same tree; what differs is behind small files of
+our own (`os/win`, `os/linux`), not `#ifdef`s through the code; no Wine code.
+
+1. A `windows.h` of our own for the game's code: the types and the 60 functions, no more. The game
+   compiled and linked for Linux, Windows' build with the same header or its own as before.
+2. `os/linux`: the arena and written pages, threads (suspend and resume, priorities, events), files with
+   paths found whatever their case, the ini file, the clock and the precise wait, the log, crashes.
+3. The window, keys, mouse and pads through SDL (`render/window.c` is Win32's now), sound through SDL.
+4. The start as far as it goes without the disc's files, here; then on the Deck: menus, a stage, sound,
+   saves, photo mode, the pause menu, compared with the Windows build.
+5. `build_port.sh linux`, the package, how to add it to Steam, the README.
+
+To watch: the stack's alignment (16 bytes on Linux, 4 in the game's assembly: 11 files have naked
+functions), structures returned by value, `long double`, and the 32-bit Vulkan driver, which has to be
+there (it comes with Steam's 32-bit libraries).
