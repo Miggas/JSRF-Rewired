@@ -135,8 +135,10 @@ PY
 	exit 0
 fi
 
+# The icon
+"$ZIG" rc -- "$HERE/art/jsrf_rewired.rc" "$B/icon.res" || { echo "the icon failed"; exit 1; }
 # Large-address-aware: the Xbox's RAM is mapped at 0x80000000 and the GPU's registers at 0xFD000000
-"$ZIG" c++ -target x86-windows-gnu $OPT -o "$B/jsrf_rewired.exe" $(cat "$B/objects.txt") \
+"$ZIG" c++ -target x86-windows-gnu $OPT -o "$B/jsrf_rewired.exe" $(cat "$B/objects.txt") "$B/icon.res" \
 	"$SDL/lib/libSDL2.a" -lopengl32 -limm32 -lsetupapi -lversion -lole32 -loleaut32 -lshell32 -luuid -ladvapi32 \
 	-lkernel32 -luser32 -lgdi32 -lwinmm -ldwmapi 2> "$B/link.txt" || { echo "link failed:"; head -60 "$B/link.txt"; exit 1; }
 # lld quietly binds a __stdcall reference (_f@8) to a cdecl definition (_f): the stack would be

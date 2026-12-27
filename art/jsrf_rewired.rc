@@ -1,0 +1,2 @@
+/* the Windows program's icon (build_port.sh; the window takes it too: render/window.c) */
+1 ICON "jsrf_rewired.ico"

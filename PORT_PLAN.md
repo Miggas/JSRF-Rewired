@@ -2319,6 +2319,9 @@ a time, each checked against the old output:
     piece shows in them too, a thin line at the edge), and 4 in the graffiti menu: p285's 8 cut into the black
     bars under its icons.
   - Tested: the garage's menus and the three graffiti ones right.
+- (2026-12-27) p287, the banner and the icon, in `art/`: the README opens with the banner (a dark copy for
+  GitHub's light theme), and jsrf_rewired.exe and its window have the icon (`art/jsrf_rewired.rc`, the smaller
+  sizes scaled from the 256 one). A Linux program has no icon of its own: Steam's entry takes a picture.
 
 ## Native Linux: the plan (2026-12-27)
 

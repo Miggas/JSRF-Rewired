@@ -691,6 +691,7 @@ static DWORD WINAPI fb_thread(LPVOID unused)
         wc.lpfnWndProc   = fb_wndproc;
         wc.style         = CS_OWNDC;         /* a DC of its own, for OpenGL */
         wc.hInstance     = GetModuleHandleA(NULL);
+        wc.hIcon         = LoadIconA(wc.hInstance, MAKEINTRESOURCEA(1));   /* art/jsrf_rewired.rc */
         wc.hCursor       = LoadCursorA(NULL, IDC_ARROW);
         wc.lpszClassName = "XboxRecompFramebuffer";
         RegisterClassA(&wc);

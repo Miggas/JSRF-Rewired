@@ -1,6 +1,9 @@
 <div align="center">
 
-# JSRF Rewired
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="art/banner_dark.png">
+  <img src="art/banner_light.png" alt="JSRF Rewired" width="620">
+</picture>
 
 ### Jet Set Radio Future, running natively on Windows, Linux and the Steam Deck
 
@@ -269,6 +272,7 @@ the game's code (jet2/)
 | `os/` | What differs between Windows and Linux |
 | `render/` | The renderer and the window |
 | `include/` | The headers the game's code sees |
+| `art/` | The banner and the program's icon |
 | `tools/` | Tests and development tools |
 | `third_party/` | Libraries, with their licences |
 
