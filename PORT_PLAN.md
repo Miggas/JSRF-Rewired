@@ -2221,6 +2221,17 @@ a time, each checked against the old output:
   and the part is drawn with the one before it. The log now names both, with the files
   (`Core/PortTextureIds.cpp`; "textures: id ..." and "textures: no slot left ..."). Nothing else changed.
 
+- (2026-12-27) p276, Clutch's right ear drawn with a graffiti: fixed; a slip of the original game (the same in
+  the executables here). Not an id clash and not the slots (p275's guesses; its log lines stay, they are useful).
+  - Clutch.dat: the resting face alone (model 1) has the ear's 4 triangles as a part with material 0xFFFFFF,
+    "drawn plainly"; the other faces have 0x144400 or no such part. Hence right when blinking or in tricks.
+  - For a plain part `CLayeredProgress_MAYBE::DrawPartsByMaterial` takes pixel shader 5, its sibling class's
+    (`CWeightedProgress_MAYBE`), which lays texture 2 (key 0x102, a sheet of graffiti) over the part by the
+    second vertex colour. This class's vertex shaders write none, so it is the default, (0, 0, 0, 1): the
+    graffiti in full. Its other parts without a stage 1 texture take shader 1, by a constant, 0 as a rule.
+  - The port takes 1 there too (`#ifdef JSRF_PORT`). Both programs run through `combiner_eval`: 5 gives the
+    graffiti's colour, 1 the skin's. In the game not yet.
+
 ## Native Linux: the plan (2026-12-27)
 
 One 32-bit program for Linux (the Deck first), from the same sources, without Wine. Measured first:

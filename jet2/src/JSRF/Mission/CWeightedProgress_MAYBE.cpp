@@ -661,7 +661,15 @@ void CLayeredProgress_MAYBE::DrawPartsByMaterial(ProgressMatrix * matrices, Prog
 				g_pMGameGLInterface->setTextureByIndex(1, -1);
 			}
 			vertex = row[8];
+#ifdef JSRF_PORT
+			// port: the pixel shader of this class's other parts without a stage 1 texture. The original
+			// takes 5, CWeightedProgress_MAYBE's, which lays the graffiti (key 0x102) over the part by the
+			// second vertex colour, and this class's vertex shaders don't write one: it showed in full on
+			// Clutch's right ear (his resting face alone has a part with material 0xFFFFFF)
+			pixel = g_lpMusashi->pixelShaders[1];
+#else
 			pixel = g_lpMusashi->pixelShaders[5];
+#endif
 		} else {
 			switch (mode & 7) {
 			case 7: {
