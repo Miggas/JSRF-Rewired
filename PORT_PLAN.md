@@ -2318,6 +2318,7 @@ a time, each checked against the old output:
   - What isn't background is kept 2 pixels of the 640 layout further in, in every such menu (the grey corner
     piece shows in them too, a thin line at the edge), and 4 in the graffiti menu: p285's 8 cut into the black
     bars under its icons.
+  - Tested: the garage's menus and the three graffiti ones right.
 
 ## Native Linux: the plan (2026-12-27)
 

@@ -63,13 +63,14 @@ Everything added to the original look and controls can be turned off.
 ### Windows
 
 1. Copy `default.xbe` and `Media` from your disc into a folder.
-2. Put `jsrf_rewired.exe` in the same folder.
-3. Run it.
+2. Extract `jsrf_rewired_pNN_windows.zip` into the same folder (`pNN` is the version).
+3. Run `jsrf_rewired.exe`.
 
 ### Linux
 
 1. Copy `default.xbe` and `Media` from your disc into a folder.
-2. Extract the Linux package into the same folder. `jsrf_rewired` and `libSDL2-2.0.so.0` must stay together.
+2. Extract `jsrf_rewired_pNN_linux.tar.gz` into the same folder. `jsrf_rewired` and `libSDL2-2.0.so.0` must
+   stay together.
 3. Run it:
 
    ```sh
