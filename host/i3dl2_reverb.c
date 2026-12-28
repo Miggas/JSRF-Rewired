@@ -74,10 +74,18 @@ static float onepole_for(float g, float f)
     return 0.5f * (lo + hi);
 }
 
+/* p293: the late part's four lines, measured on the console (two recordings of the sewers' fade, solved
+ * as four delays feeding each other: 0.4% of its energy is left unexplained): 58.1, 70.3, 85.3 and 103.3
+ * ms with the damping's own delay in them, fed back as I - 1/2 (every line into every other), and each
+ * side of the picture one line and a third of two others. The density changes none of these. Before,
+ * the lines were 35 to 45 ms: the whole came round in 161 ms rather than 317, heard as a pulse. */
+static const int s_len[RV_LINES] = {2784, 3374, 4091, 4957};
+static const float s_in[RV_LINES] = {1, 0, -1, 0};     /* the way in: the nearest to the recordings of all the +, - and 0 */
+static const float s_left[RV_LINES] = {1.0f, 0.34f, 0.34f, 0.0f}, s_right[RV_LINES] = {0.34f, 1.0f, 0.0f, 0.34f};
+#define RV_LATE 1.88f     /* the loudness: 2 dB over what it was (the recordings: 0.5 to 4) */
+
 static void rv_configure(const I3dl2Params *p)
 {
-    static const int base[RV_LINES] = {1553, 1709, 1867, 2017};
-    float dens = p->density < 0 ? 0 : (p->density > 100 ? 1 : p->density / 100.0f);
     float diff = p->diffusion < 0 ? 0 : (p->diffusion > 100 ? 1 : p->diffusion / 100.0f);
     float decay = (p->decay < 0.1f ? 0.1f : p->decay) * s_rv.decay_scale;
     float hfr = p->decay_hf < 0.1f ? 0.1f : p->decay_hf;
@@ -99,9 +107,8 @@ static void rv_configure(const I3dl2Params *p)
     s_rv.ap_len[0] = 225 + (int)(diff * 331); s_rv.ap_len[1] = 341 + (int)(diff * 443);
     s_rv.ap_g = 0.35f + 0.35f * diff;
     for (i = 0; i < RV_LINES; i++) {
-        float L = (float)base[i] * (0.6f + 0.8f * dens), g, ghf;
-        int n = (int)L;
-        if (n >= RV_LMAX) n = RV_LMAX - 1;
+        const int n = s_len[i];
+        float g, ghf;
         s_rv.len[i] = n;
         g = powf(10.0f, -3.0f * (float)n / (RV_FS * decay));
         ghf = powf(10.0f, -3.0f * (float)n / (RV_FS * decay * hfr));
@@ -144,7 +151,7 @@ void i3rv_process(float x, float *ol, float *or_)
         a = d - s_rv.ap_g * v;
         s_rv.ap_w[k] = (s_rv.ap_w[k] + 1) % 1024;
     }
-    /* four-line feedback delay network, Householder feedback */
+    /* the four lines, each fed back into all (s_len, above) */
     for (i = 0; i < RV_LINES; i++) {
         int rd = (s_rv.w[i] - s_rv.len[i] + RV_LMAX) % RV_LMAX;
         float v = s_rv.line[i][rd];
@@ -154,11 +161,13 @@ void i3rv_process(float x, float *ol, float *or_)
     }
     s4 *= 0.5f;
     for (i = 0; i < RV_LINES; i++) {
-        s_rv.line[i][s_rv.w[i]] = y[i] - s4 + a;
+        s_rv.line[i][s_rv.w[i]] = y[i] - s4 + s_in[i] * a;
         s_rv.w[i] = (s_rv.w[i] + 1) % RV_LMAX;
     }
-    l += s_rv.g_rev * 0.6f * (y[0] - y[2] + 0.5f * y[1]);
-    r += s_rv.g_rev * 0.6f * (y[1] - y[3] + 0.5f * y[2]);
+    for (i = 0; i < RV_LINES; i++) {
+        l += s_rv.g_rev * RV_LATE * s_left[i] * y[i];
+        r += s_rv.g_rev * RV_LATE * s_right[i] * y[i];
+    }
     *ol = l * s_rv.wet_gain;
     *or_ = r * s_rv.wet_gain;
 }

@@ -2355,6 +2355,16 @@ a time, each checked against the old output:
   the only one so among the 311 missions' texts (six more have a space after theirs, which shows nothing), and
   the text box read on into the next string, the same line in French. `setShowText` gives a text without an end the one the others have
   (`EndedText`, MessageWindowCalls.cpp). The files stay as they are.
+- (2026-12-28) p293, the sewers' echo pulsed as it faded (reported; the console's doesn't). Recordings of both
+  (the same place, a jump): the port's fade repeated every 161 ms (0.81 alike), the console's every 317 (0.59). The
+  reverb's four lines were 35 to 45 ms. The console's are 58.1, 70.3, 85.3 and 103.3 ms: the game's DirectSound
+  has them (i3dl2.cpp, at 24000 a second), and the recording's fade, solved as four delays feeding each other, gives
+  them to 0.1 ms with 0.4% of its energy left, and the feedback too (I - 1/2, as the port had). Left is line 1
+  and a third of 2 and 3, right line 2 and a third of 1 and 4. The nominal decay times 4 (v128) is explained:
+  DirectSound divides the lines' lengths by 4 before their gains. The chip's program was not used (encrypted).
+  - Measured after, off the game: fades of 5.4, 6.0, 8.5 and 14.7 dB a second from low to high (console 5.3, 5.9,
+    8.2, 14.7), left and right alike 0.52 (0.54; before 0.09). Chosen by fit, not known: how the sound enters the
+    lines (`s_in`), and the loudness (`RV_LATE`), good to about 2 dB. The early reflections are as they were.
 
 ## Native Linux: the plan (2026-12-27)
 
