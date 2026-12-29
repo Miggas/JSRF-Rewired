@@ -127,6 +127,15 @@ void ADXT_Stop(ADXT adxt)
 	ADXT_StopWithoutLsc(adxt);
 }
 
+#ifdef JSRF_PORT
+/* port: how long the player's file is, in frames of 1/60 s (0 before its header is read) */
+Sint32 port_adxt_frames(ADXT adxt)
+{
+	Sint32 rate = adxt->stat >= 2 ? ADXSJD_GetSfreq(adxt->sjd) : 0;
+	return rate > 0 ? (Sint32)((double)ADXSJD_GetTotalNumSmpl(adxt->sjd) * 60 / rate) + 1 : 0;
+}
+#endif
+
 // Address: 0x0013A720
 // Status: matching
 void ADXT_GetTimeSfreq(ADXT adxt, Sint32 *ncount, Sint32 *tscale)

@@ -2388,6 +2388,13 @@ a time, each checked against the old output:
     TE files are the American ones, all 251; `Wall_eng.dat` is `Wall.dat`.
   - The European program's code against the American one's, function by function: of the file readers, only the
     event and talk texts are read another way (p295); the others differ in the names they open by language.
+- (2026-12-29) p296, Professor K cut off in the cutscene of the terror drones in Hikage Street (mission 0451, e049;
+  reported). A cutscene's lines start on set frames, on two streams in turn, and as one starts the stream of the line
+  before is stopped to load the one after. K's first (`djv032_01`) starts at 20 and is 156 frames long, the second starts
+  at 136: 40 frames lost. It is so in the game's own files and code; whether an Xbox cuts it too is not known. A
+  line now waits for the one before when that has 2 seconds or less left (`Event/PortEventVoices.cpp`); here the
+  second and third start 40 frames late and the fourth on time. Subtitles and picture are not moved. Each wait is
+  logged. The other cutscenes' timings were not looked at (their files are needed).
 
 ## Native Linux: the plan (2026-12-27)
 

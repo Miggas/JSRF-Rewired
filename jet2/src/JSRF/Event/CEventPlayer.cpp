@@ -14,6 +14,8 @@ and the scalar deleting destructor at 0x00023380 is generated with the vtable by
 #include "../Sound/TrtSoundXbox.hpp"
 #ifdef JSRF_PORT
 #include "port_play.h"   // port: the quit window and the cutscene skip
+void PortEventVoicesBegin();   // port: PortEventVoices.cpp
+int PortEventVoice(int event, int due, int speaking);
 #endif
 
 // Address: 0x0001E4D0
@@ -74,6 +76,9 @@ void CEventPlayer::LoadEvent() {
 	}
 	EventSounds * sounds = &this->data->soundList;
 	StopVoiceLines();
+#ifdef JSRF_PORT
+	PortEventVoicesBegin();
+#endif
 	if (sounds->count > 0) {
 		RestartVoiceStream(FALSE, *sounds->list);
 	}
@@ -1981,8 +1986,20 @@ void CEventPlayer::RunSoundCues(UINT entity) {
 // the end of the event.
 void CEventPlayer::UpdateSoundList() {
 	EventSounds * sounds = &this->data->soundList;
+#ifdef JSRF_PORT
+	// port: a line waits for the one before it to end
+	int due = -1;
+	for (UINT i = 0; i < sounds->count && due < 0; i++) {
+		if (this->frame == sounds->frames[i]) due = i;
+	}
+	int start = PortEventVoice(this->eventId, due, this->audioPaused_MAYBE ^ 1);
+#endif
 	for (UINT i = 0; i < sounds->count; i++) {
+#ifdef JSRF_PORT
+		if ((int)i == start) {
+#else
 		if (this->frame == sounds->frames[i]) {
+#endif
 			ResumeVoiceStream(this->audioPaused_MAYBE);
 			this->audioPaused_MAYBE ^= 1;
 			if (i < sounds->count - 1 && (UINT)sounds->frames[i + 1] < (UINT)this->data->frameCount) {

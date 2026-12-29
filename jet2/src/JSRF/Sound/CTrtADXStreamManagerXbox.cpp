@@ -495,6 +495,19 @@ UINT GetVoiceLineState(int which) {
 	return mgr->voiceLine1State;
 }
 
+#ifdef JSRF_PORT
+// port: how many frames the line on a voice stream lasts (as GetVoiceLineState counts the streams), 0
+// when none is on it (PortEventVoices.cpp)
+extern "C" Sint32 port_adxt_frames(ADXT adxt);   // adx_tlk.c
+UINT PortVoiceFrames(int which) {
+	CTrtADXStreamManagerXbox * mgr = (CTrtADXStreamManagerXbox *)g_lpActMan->GetAction(eACTID_ADXSTREAMMANAGER);
+	if (mgr == NULL || GetVoiceLineState(which) == 0) {
+		return 0;
+	}
+	return port_adxt_frames(mgr->handles[which == 0 ? 1 : 2]);
+}
+#endif
+
 // Address: 0x001169B0
 // Status: matching
 // Starts a fade of the volume of stream slot towards target in the given number of frames.
