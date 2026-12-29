@@ -2379,6 +2379,15 @@ a time, each checked against the old output:
     ones to read (French, German, Spanish, Italian), and PortTextLanguages.cpp takes them already, Italian aside.
   - The window's title is "JSRF Rewired", without the frame rate and the draws; the recomp's code for it is gone.
   - p294 (a limiter on the mix, for the barrels in the sewers) was not kept: it sounded worse.
+- (2026-12-29) The six releases compared by their file lists (path, size, MD5 of every file; the XBEs not in them).
+  - Japan and America, alone: the same but `Player/Soda.dat`, `set_04.adx`, and two zips left on the American disc.
+  - The two NTSC combos: the same as each other. Against the American one: missions 0360, 0514 and 0860, stages
+    11, 21 and 23, Yoyo B, Soda and `set_04.adx` differ. What changed inside was not looked at.
+  - Europe, alone and combo: the same. Against the American one, 357 files differ and 249 are more: 117 of the 300
+    events' .dat (116 larger, the sixth language), 212 mission files, 227 PTE talk files, and pictures by language. Its
+    TE files are the American ones, all 251; `Wall_eng.dat` is `Wall.dat`.
+  - The European program's code against the American one's, function by function: of the file readers, only the
+    event and talk texts are read another way (p295); the others differ in the names they open by language.
 
 ## Native Linux: the plan (2026-12-27)
 
