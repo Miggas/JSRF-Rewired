@@ -2370,7 +2370,10 @@ a time, each checked against the old output:
   of the text's fourth header word; its program reads them so (0x2A4DC, 0x38C4C), the American one and the port read
   five. Every table after the counts was off: the English line's box style was speaker 19, and entry 19 past the
   list of five boxes is "BANK", the crash's own value. The sixth language is taken out before the game reads the
-  text (`Files/PortTextLanguages.cpp`); other files are not touched. Tested on made-up files, not on European ones.
+  text (`Files/PortTextLanguages.cpp`); other files are not touched. Checked on the European
+  e043, e045 and PTE067: English style 19 before in both events, 0 and 4 after, and the right text. It plays through.
+  - Open: the European program asks for `PTEnnn.bin` where the American one and the port ask for `TEnnn.bin`, and
+    `Mark\Wall_eng.dat` (one a language) for `Mark\Wall.dat`. Whether that disc has the port's names too is not known.
   - The window's title is "JSRF Rewired", without the frame rate and the draws; the recomp's code for it is gone.
   - p294 (a limiter on the mix, for the barrels in the sewers) was not kept: it sounded worse.
 
