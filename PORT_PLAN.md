@@ -534,18 +534,30 @@ Changes inside `port/jet2/` (all marked `// port:`):
 
 ## Next
 
-1. Stage 3 proper, no push buffers, in this order:
-   1. a native draw path (map_native from Direct3D's vertex layout, draw_raw with Direct3D's
-      state) run at the 0x7C tag in place of the executor's;
-   2. Begin/End, UP draws, the swap's copy and the attributes' current values native;
-   3. done (p103-p105): draws, clears and swaps at the calls, the library in null-hardware mode,
-      the executor out (the push buffer is still written by the library's own code);
-   4. the executor's picture adjustments (widescreen, HUD, see-through) moved to the native path.
-   - Under the clean-port rule: design the port's renderer interface first (Direct3D-shaped),
-     put the OpenGL backend under it, then a native Vulkan backend under the same interface.
-2. Longer play-testing for game-side bugs (freezes, crashes, saves).
-3. Linux (i386) and the Steam Deck; then the launcher building and running the port.
-4. Stage 2 leftovers: the `X*` section/launch functions still stubbed.
+As of p296 (2026-12-29). Stages 1 to 4 are done, and the native Linux program is out; stage 6 is not started.
+
+Open faults:
+1. The barrels in the sewers, too loud: many hits pile up in the long echo and the mix is cut at full scale. Likely
+   the headroom: the Xbox's mix bins leave some, the port's `SetMixBinHeadroom` does nothing and every voice gets 600 cB
+   (there 600 for 2D, 0 for 3D). To be measured first, on recordings of the console and of the port. A limiter (p294)
+   was tried and sounded worse.
+2. Vulkan: black and white borders on logos and 2D pictures, OpenGL fine (issue 3). Needs the graphics card, the
+   driver and a picture.
+3. People behind glass, and OpenGL's late frames: open at p274, to be looked at again.
+
+To test:
+- p296's cutscene voices: the terror drones' cutscene, and the others (the log names each line that waited).
+- Linux on the Deck: missions, cutscenes and photo mode.
+
+Later:
+1. Languages (issue 1). The European files have French, German, Spanish and Italian. To do: a setting (`XGetLanguage`
+   always says English), the `PTE` talk files, Italian (the sixth language, taken out by `PortTextLanguages.cpp`), and
+   the menus looked at in each.
+2. More than 60 pictures a second, the game's logic kept at 60.
+3. 64-bit, then ARM: the pointers in the game's data widened (stage 6).
+
+## Done, by date
+
 - (2026-12-13) Moved to its own repository, JSRF Rewired: the `port` folder's history alone (131
   commits, a stray compiler output removed from p114). Jet2 is now kept in `jet2/` at `a99f368`:
   first untouched, then the port's changes made in the files; Microsoft's libraries are still
