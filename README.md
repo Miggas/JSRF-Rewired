@@ -196,6 +196,7 @@ the defaults back.
 | Setting | Values | Default | |
 |---|---|---|---|
 | `volume` (`[sound]`) | `0.0`–`4.0` | `0.5` | Overall volume |
+| `output` (`[sound]`) | `auto`, `speakers`, `headphones`, `surround` | `auto` | What you listen on, for directional sound. `auto` uses surround if your system has it, otherwise speakers |
 | `skip_intro` | `0`, `1` | `0` | Straight to the title screen |
 | `pause_menu` | `0`, `1` | `1` | The pause menu on Back |
 | `menu_transparency` | `0`–`0.9` | `0.05` | How much shows through the menus |
