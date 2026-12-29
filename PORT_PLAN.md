@@ -2365,6 +2365,14 @@ a time, each checked against the old output:
   - Measured after, off the game: fades of 5.4, 6.0, 8.5 and 14.7 dB a second from low to high (console 5.3, 5.9,
     8.2, 14.7), left and right alike 0.52 (0.54; before 0.09). Chosen by fit, not known: how the sound enters the
     lines (`s_in`), and the loudness (`RV_LATE`), good to about 2 dB. The early reflections are as they were.
+- (2026-12-29) p295, a crash after the sewers' last switch (issue 4; European release, mission 0360, as a cutscene's
+  subtitles start). The European files of the cutscenes and talk scenes can hold six text languages, marked by bit 4
+  of the text's fourth header word; its program reads them so (0x2A4DC, 0x38C4C), the American one and the port read
+  five. Every table after the counts was off: the English line's box style was speaker 19, and entry 19 past the
+  list of five boxes is "BANK", the crash's own value. The sixth language is taken out before the game reads the
+  text (`Files/PortTextLanguages.cpp`); other files are not touched. Tested on made-up files, not on European ones.
+  - The window's title is "JSRF Rewired", without the frame rate and the draws; the recomp's code for it is gone.
+  - p294 (a limiter on the mix, for the barrels in the sewers) was not kept: it sounded worse.
 
 ## Native Linux: the plan (2026-12-27)
 

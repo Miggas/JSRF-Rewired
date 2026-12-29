@@ -16,6 +16,8 @@
  */
 #include <stdint.h>
 
+#define WINDOW_TITLE "JSRF Rewired"
+
 #if defined(_WIN32)
 #include <windows.h>
 #include <stdio.h>
@@ -23,23 +25,6 @@
 #include <string.h>
 
 extern ptrdiff_t xbox_GetMemoryOffset(void);
-
-/* v200i: text the game side adds to the window title (the area picker) */
-static char s_title_extra[96];
-void xbox_SetTitleExtra(const char *t)
-{
-    if (!t) t = "";
-    strncpy(s_title_extra, t, sizeof s_title_extra - 1);
-    s_title_extra[sizeof s_title_extra - 1] = 0;
-}
-/* v279: the current mission (jsrf: RECOMP_SHOW_MISSION), after the extra text */
-static char s_title_mission[96];
-void xbox_SetTitleMission(const char *t)
-{
-    if (!t) t = "";
-    strncpy(s_title_mission, t, sizeof s_title_mission - 1);
-    s_title_mission[sizeof s_title_mission - 1] = 0;
-}
 
 static volatile LONG s_fb_running;
 static uint32_t      s_fb_va, s_fb_pitch, s_fb_width = 640, s_fb_height = 480;
@@ -334,28 +319,6 @@ int window_PresentPixels(const uint32_t *px, uint32_t w, uint32_t h)
  * thread and read only by the USB thread, one byte at a time, and a press
  * seen a frame late is indistinguishable from one made a frame later. */
 static volatile unsigned char s_key_down[256];
-
-/* Title bar, the way ps3recomp's window shows it. Written by the flip,
- * read once a second by the window thread; a torn read shows one stale
- * number for a second, which nobody can tell apart from a real one. */
-static wchar_t       s_title[48] = L"Xbox Recomp";
-static volatile LONG s_flips;
-static volatile LONG s_frame_draws;
-
-void window_SetTitle(const uint16_t *name, int max_chars)
-{
-    int i;
-    for (i = 0; i < max_chars && i < 47 && name[i]; i++)
-        s_title[i] = (wchar_t)name[i];
-    if (i)
-        s_title[i] = 0;
-}
-
-void window_FrameStats(uint32_t draws)
-{
-    InterlockedIncrement(&s_flips);
-    InterlockedExchange(&s_frame_draws, (LONG)draws);
-}
 
 /* v201b: while the free camera flies, the game sees no keys (WASD, Shift
  * and Ctrl would also move the skater) and the mouse is held in the window */
@@ -711,7 +674,7 @@ static DWORD WINAPI fb_thread(LPVOID unused)
         r.left = 0; r.top = 0; r.right = cw; r.bottom = ch;
     }
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
-    hwnd = CreateWindowExA(0, "XboxRecompFramebuffer", "Xbox Recomp - Framebuffer",
+    hwnd = CreateWindowExA(0, "XboxRecompFramebuffer", WINDOW_TITLE,
                            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                            CW_USEDEFAULT, CW_USEDEFAULT,
                            r.right - r.left, r.bottom - r.top,
@@ -808,22 +771,6 @@ static DWORD WINAPI fb_thread(LPVOID unused)
                 window_DumpBmp(dump);
             }
         }
-        {
-            static DWORD t0;
-            static LONG f0;
-            DWORD now = GetTickCount();
-            if (now - t0 >= (s_title_extra[0] || s_title_mission[0] ? 250u : 1000u)) {
-                LONG f = s_flips;
-                wchar_t tb[256];
-                _snwprintf(tb, 255, L"%ls | FPS: %.1f | draws: %ld%hs%hs%hs%hs", s_title,
-                           t0 ? (f - f0) * 1000.0 / (now - t0) : 0.0,
-                           (long)s_frame_draws, s_title_extra[0] ? " | " : "",
-                           s_title_extra, s_title_mission[0] ? " | " : "", s_title_mission);
-                tb[255] = 0;
-                SetWindowTextW(hwnd, tb);
-                t0 = now; f0 = f;
-            }
-        }
     }
     }
 
@@ -876,9 +823,6 @@ void window_Start(void)
 static SDL_Window *s_sw;
 static volatile int s_fb_running;
 static volatile int s_gl_owned;
-static char s_title_extra[96];
-static char s_title[48] = "Jet Set Radio Future";
-static volatile long s_flips, s_frame_draws;
 static volatile unsigned char s_key_down[256];
 static volatile int s_key_mask, s_mouse_cap, s_wheel;
 static int s_fullscreen;
@@ -890,20 +834,6 @@ static uint64_t ms_now(void)
     return (uint64_t)t.tv_sec * 1000u + (uint64_t)(t.tv_nsec / 1000000);
 }
 
-void xbox_SetTitleExtra(const char *t)
-{
-    if (!t) t = "";
-    strncpy(s_title_extra, t, sizeof s_title_extra - 1);
-    s_title_extra[sizeof s_title_extra - 1] = 0;
-}
-/* v279: the current mission (jsrf: RECOMP_SHOW_MISSION), after the extra text */
-static char s_title_mission[96];
-void xbox_SetTitleMission(const char *t)
-{
-    if (!t) t = "";
-    strncpy(s_title_mission, t, sizeof s_title_mission - 1);
-    s_title_mission[sizeof s_title_mission - 1] = 0;
-}
 void *window_Hwnd(void) { return NULL; }
 void window_GLOwned(void) { s_gl_owned = 1; }
 
@@ -989,20 +919,6 @@ int window_Accepts(uint32_t w, uint32_t h)
 }
 int window_PresentPixels(const uint32_t *px, uint32_t w, uint32_t h)
 { (void)px; (void)w; (void)h; return 0; }
-
-void window_SetTitle(const uint16_t *name, int max_chars)
-{
-    int i;
-    for (i = 0; i < max_chars && i < 47 && name[i]; i++)
-        s_title[i] = (char)(name[i] < 128 ? name[i] : '?');
-    if (i)
-        s_title[i] = 0;
-}
-void window_FrameStats(uint32_t draws)
-{
-    __atomic_add_fetch(&s_flips, 1, __ATOMIC_RELAXED);
-    s_frame_draws = (long)draws;
-}
 
 int window_KeyDown(int vk)
 {
@@ -1106,7 +1022,7 @@ void window_Attach(void *sdl_window)
             if (ch > ah) { cw = cw * ah / ch; ch = ah; }
         }
     }
-    SDL_SetWindowTitle(s_sw, s_title);
+    SDL_SetWindowTitle(s_sw, WINDOW_TITLE);
     SDL_SetWindowSize(s_sw, cw, ch);
     SDL_SetWindowResizable(s_sw, SDL_TRUE);
     SDL_SetWindowPosition(s_sw, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
@@ -1167,8 +1083,6 @@ static void events_from_driver(void)
 void window_Pump(void)
 {
     SDL_Event e;
-    static uint64_t t0;
-    static long f0;
     if (!s_sw)
         return;
     events_from_driver();
@@ -1234,19 +1148,6 @@ void window_Pump(void)
         if (want != rel) {
             SDL_SetRelativeMouseMode(want ? SDL_TRUE : SDL_FALSE);
             rel = want;
-        }
-    }
-    {
-        uint64_t now = ms_now();
-        if (!t0) { t0 = now; f0 = s_flips; }
-        if (now - t0 >= (s_title_extra[0] || s_title_mission[0] ? 250u : 1000u)) {
-            char tb[256];
-            double fps = (double)(s_flips - f0) * 1000.0 / (double)(now - t0);
-            snprintf(tb, sizeof tb, "%s | FPS: %.1f | draws: %ld%s%s%s%s", s_title, fps,
-                     (long)s_frame_draws, s_title_extra[0] ? " | " : "", s_title_extra,
-                     s_title_mission[0] ? " | " : "", s_title_mission);
-            SDL_SetWindowTitle(s_sw, tb);
-            t0 = now; f0 = s_flips;
         }
     }
 }

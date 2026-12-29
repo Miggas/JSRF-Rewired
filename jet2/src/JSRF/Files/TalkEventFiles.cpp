@@ -7,6 +7,10 @@ the talk event path, as an object's own data comes out ahead of its functions' c
 #include "../Effect/EffectView.hpp"
 #include "Language.hpp"
 
+#ifdef JSRF_PORT
+UINT * PortFiveLanguages(UINT * file);   // port: PortTextLanguages.cpp
+#endif
+
 // Address: 0x001EEB68
 SomeTalkEventMapping talkEventMapping[301] = {
 	{ 0, "TE000.bin", 0 },
@@ -497,7 +501,12 @@ BOOL FileManager::readTalkEvent() {
 	}
 	case 1:
 		if (this->CacheHeldFile()) {
+#ifdef JSRF_PORT
+			// port: the European release's sixth language
+			parseTalkEvent_LTCG(PortFiveLanguages((UINT *)this->eventBin), *link, (eLANGUAGE)this->eventState.language);
+#else
 			parseTalkEvent_LTCG((UINT *)this->eventBin, *link, (eLANGUAGE)this->eventState.language);
+#endif
 			VirtualFree(this->eventBin, 0, MEM_RELEASE);
 			this->eventBin = NULL;
 			goto done;

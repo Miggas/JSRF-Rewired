@@ -11,6 +11,10 @@ FileManager's enemy free function and the event file readers.
 void freeCurrentFile();
 void RelocateSection(FileSection * file);
 
+#ifdef JSRF_PORT
+UINT * PortFiveLanguages(UINT * file);   // port: PortTextLanguages.cpp
+#endif
+
 // Address: 0x00028860
 // Status: matching
 // Frees the files and the tables of an enemy (the models are deleted through their
@@ -1127,7 +1131,12 @@ BOOL FileManager::readEvent() {
 				FileSectionEntry * entry = (FileSectionEntry *)((BYTE *)this->eventBin + part->next);
 				part = entry;
 				entry += 2;
+#ifdef JSRF_PORT
+				// port: the European release's sixth language
+				if (entry->size != 0) parseEventDatDialogue_LTCG(info, PortFiveLanguages((UINT *)(entry + 1)), this->eventState.language);
+#else
 				if (entry->size != 0) parseEventDatDialogue_LTCG(info, (UINT *)(entry + 1), this->eventState.language);
+#endif
 			}
 			part = (FileSectionEntry *)((BYTE *)this->eventBin + part->next);
 			parseEventDatModels(info, part);

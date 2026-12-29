@@ -21,7 +21,6 @@
 
 void window_Set(uint32_t fb_va, uint32_t pitch);
 void window_Present(uint32_t fb_va, uint32_t pitch);
-void window_FrameStats(uint32_t draws);
 void render_quit_hold(void);
 void render_prebuild_hold(void);
 
@@ -141,7 +140,6 @@ void d3dn_present(uint32_t surf_va, uint32_t pitch, uint32_t draws)
     uint32_t show = surf_va, show_pitch = pitch;
     g_frame_load.draws = draws;
     pace();
-    window_FrameStats(draws);
     if (render_active()) {
         uint32_t got = show ? render_present(show) : 0;
         if (got && got != show)
