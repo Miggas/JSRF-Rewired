@@ -5,6 +5,7 @@
 /* The host DSOUND. See dsound_host.h and
  * (JSRF-Recomp's plan: docs/jsrf/plans/JSRF_PLAN_2026-09-23_LIFT_AT_THE_DSOUND_BOUNDARY.md.) */
 #include "dsound_host.h"
+#include "spatial.h"
 #include "i3dl2_reverb.h"
 
 #include <math.h>
@@ -39,6 +40,7 @@ typedef struct voice {
     /* one decoded ADPCM block */
     uint32_t cache_block;           /* block index + 1; 0 = empty */
     int16_t  cache[ADPCM_FRAMES * 2];
+    spatial_source place;           /* a 3D voice's, as last heard */
 } voice;
 
 static voice       g_v[DSH_MAX];
@@ -208,6 +210,7 @@ void dsh_play(uint32_t handle, uint32_t flags)
     lock();
     voice *v = find(handle);
     if (v) {
+        if (!v->playing) memset(&v->place, 0, sizeof v->place);   /* heard where it is at once */
         v->playing = 1;
         v->looping = (flags & DSH_PLAY_LOOPING) != 0;
         g_st.plays++;
@@ -322,35 +325,41 @@ void dsh_set_listener_factors(float distance_factor, float rolloff_factor)
     unlock();
 }
 
-/* Left and right gains for a 3D voice, from the listener. Lock held. */
-static void gains_3d(const voice *v, float *gl, float *gr)
+/* From the listener to a 3D voice, in the title's units, and how far that is. Lock held. */
+static float way_to(const voice *v, float d[3])
 {
-    float d[3];
-    *gl = *gr = 1.0f;
-    if (!v->is3d || v->mode3d == 2u) return;
     for (int i = 0; i < 3; ++i) d[i] = v->mode3d == 1u ? v->pos3d[i] : v->pos3d[i] - g_lpos[i];
-    float dist = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) * g_ldist;
-    float mn = v->min_d * g_ldist, mx = v->max_d * g_ldist;
-    if (mn <= 0.0f) mn = 1e-3f;
-    float dc = dist < mn ? mn : dist > mx ? mx : dist;
-    float g = g_lroll == 0.0f ? 1.0f : powf(mn / dc, g_lroll);
-    float pan = 0.0f;
-    if (dist > 1e-4f) {
-        float r[3], rl;
-        if (v->mode3d == 1u) { r[0] = 1; r[1] = 0; r[2] = 0; }
-        else {
-            r[0] = g_ltop[1] * g_lfront[2] - g_ltop[2] * g_lfront[1];
-            r[1] = g_ltop[2] * g_lfront[0] - g_ltop[0] * g_lfront[2];
-            r[2] = g_ltop[0] * g_lfront[1] - g_ltop[1] * g_lfront[0];
-        }
-        rl = sqrtf(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
-        if (rl > 1e-6f) pan = (d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) / (rl * dist / g_ldist);
-        if (pan > 1.0f) pan = 1.0f;
-        if (pan < -1.0f) pan = -1.0f;
+    return sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+}
+
+/* A 3D voice's level by its distance, and its direction: right, up, ahead. Lock held. */
+static float hear_3d(const voice *v, float dir[3])
+{
+    static const float kNear = 0.75f;   /* metres: the camera goes through what it films */
+    float d[3], r[3], u[3], level = 1.0f;
+    dir[0] = dir[1] = dir[2] = 0.0f;
+    if (v->mode3d == 2u) return 1.0f;
+    const float dist = way_to(v, d);
+    if (v->min_d > 0.0f && dist > v->min_d && g_lroll > 0.0f) {
+        const float over = dist < v->max_d ? dist / v->min_d * g_lroll : (v->max_d / v->min_d - 1.0f) * g_lroll + 1.0f;
+        if (over > 1.0f) level = 1.0f / over;
     }
-    /* Soft: a source hard to one side keeps 30% on the other ear. */
-    *gl = g * (pan > 0.0f ? 1.0f - 0.7f * pan : 1.0f);
-    *gr = g * (pan < 0.0f ? 1.0f + 0.7f * pan : 1.0f);
+    if (!(dist > 1e-4f && dist < 1e9f)) return level;
+    const float metres = dist * g_ldist, much = (metres < kNear ? metres / kNear : 1.0f) / dist;
+    if (v->mode3d == 1u) {
+        for (int i = 0; i < 3; ++i) dir[i] = d[i] * much;
+        return level;
+    }
+    const float *f = g_lfront, *t = g_ltop;
+    r[0] = t[1] * f[2] - t[2] * f[1]; r[1] = t[2] * f[0] - t[0] * f[2]; r[2] = t[0] * f[1] - t[1] * f[0];
+    const float rl = sqrtf(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]), fl = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+    if (rl < 1e-6f || fl < 1e-6f) return level;   /* looking straight up or down: no side to it */
+    for (int i = 0; i < 3; ++i) r[i] /= rl;
+    u[0] = f[1] * r[2] - f[2] * r[1]; u[1] = f[2] * r[0] - f[0] * r[2]; u[2] = f[0] * r[1] - f[1] * r[0];
+    dir[0] = (d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) * much;
+    dir[1] = (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / fl * much;
+    dir[2] = (d[0] * f[0] + d[1] * f[1] + d[2] * f[2]) / fl * much;
+    return level;
 }
 
 uint32_t dsh_get_status(uint32_t handle)
@@ -509,21 +518,21 @@ static float room_falloff(const voice *v)
 {
     float roll = g_room_rolloff + v->src_rolloff, d[3];
     if (!v->is3d || v->mode3d == 2u || roll == 0.0f) return 1.0f;
-    for (int i = 0; i < 3; ++i) d[i] = v->mode3d == 1u ? v->pos3d[i] : v->pos3d[i] - g_lpos[i];
-    float dist = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) * g_ldist;
+    float dist = way_to(v, d) * g_ldist;
     float mn = v->min_d * g_ldist, mx = v->max_d * g_ldist;
     if (mn <= 0.0f) mn = 1e-3f;
     float dc = dist < mn ? mn : dist > mx ? mx : dist;
     return powf(mn / dc, roll);
 }
 
-void dsh_mix(int16_t *out, uint32_t frames)
+void dsh_mix(int16_t *out, uint32_t frames, int output)
 {
-    static float bus[4096];
-    static int32_t acc[2 * 4096];
+    static float bus[4096], one[4096];
+    static float acc[SPATIAL_CHANNELS * 4096];
+    const uint32_t ch = (uint32_t)spatial_channels(output);
     while (frames) {
         uint32_t n = frames > 4096u ? 4096u : frames;
-        memset(acc, 0, sizeof(int32_t) * 2u * n);
+        memset(acc, 0, sizeof(float) * ch * n);
         lock();
         const int rv_on = i3rv_enabled() && i3rv_active();
         if (rv_on) memset(bus, 0, sizeof(float) * n);
@@ -537,8 +546,10 @@ void dsh_mix(int16_t *out, uint32_t frames)
             if (!v->bytes || !v->data_va) { g_st.missing_data++; continue; }
             g_st.playing++;
             const float g = gain_of(v) * (v->src_direct ? mb_gain((float)v->src_direct) : 1.0f);
-            float g3l, g3r;
-            gains_3d(v, &g3l, &g3r);
+            float dir[3];
+            /* a 3D voice is one sound at a place: mixed on its own first, at its two sides' mean level */
+            const float g3 = v->is3d ? g * hear_3d(v, dir) * 0.5f * (v->mat[0][0] + v->mat[0][1]) : 0.0f;
+            uint32_t got = 0;
             /* the I3DL2 send: bin 10 named, or a 3D voice on the default mix bins */
             float send = 0.0f;
             if (rv_on && (v->send_set || (v->is3d && !v->bins_set))) {
@@ -576,15 +587,18 @@ void dsh_mix(int16_t *out, uint32_t frames)
                 float c0 = (float)l0 + t * (float)(l1 - l0);
                 float c1 = (float)r0 + t * (float)(r1 - r0);
                 if (send != 0.0f) bus[i] += send * (v->fmt.channels == 1 ? c0 : c0 + c1);
-                if (v->fmt.channels == 1) {
-                    acc[2 * i]     += (int32_t)(g * g3l * c0 * v->mat[0][0]);
-                    acc[2 * i + 1] += (int32_t)(g * g3r * c0 * v->mat[0][1]);
+                if (v->is3d) {
+                    one[got++] = v->fmt.channels == 1 ? c0 : 0.5f * (c0 + c1);
+                } else if (v->fmt.channels == 1) {
+                    acc[ch * i]     += g * c0 * v->mat[0][0];
+                    acc[ch * i + 1] += g * c0 * v->mat[0][1];
                 } else {
-                    acc[2 * i]     += (int32_t)(g * g3l * (c0 * v->mat[0][0] + c1 * v->mat[1][0]));
-                    acc[2 * i + 1] += (int32_t)(g * g3r * (c0 * v->mat[0][1] + c1 * v->mat[1][1]));
+                    acc[ch * i]     += g * (c0 * v->mat[0][0] + c1 * v->mat[1][0]);
+                    acc[ch * i + 1] += g * (c0 * v->mat[0][1] + c1 * v->mat[1][1]);
                 }
                 v->pos += step;
             }
+            spatial_place(&v->place, output, one, (int)got, dir, g3, acc);
             if (v->mark != UINT32_MAX && v->playing && v->bytes) {
                 uint32_t after = bytes_of(v, (uint32_t)(v->pos >> FRAC_BITS)) % v->bytes;
                 uint32_t moved = (after + v->bytes - before) % v->bytes;
@@ -596,14 +610,15 @@ void dsh_mix(int16_t *out, uint32_t frames)
             for (uint32_t i = 0; i < n; ++i) {
                 float wl, wr;
                 i3rv_process(bus[i], &wl, &wr);
-                acc[2 * i] += (int32_t)wl;
-                acc[2 * i + 1] += (int32_t)wr;
+                acc[ch * i] += wl;
+                acc[ch * i + 1] += wr;
+                if (ch > 4u) { acc[ch * i + 4] += 0.7f * wl; acc[ch * i + 5] += 0.7f * wr; }   /* the echo behind too */
             }
         g_st.frames_mixed += n;
         unlock();
-        for (uint32_t i = 0; i < 2u * n; ++i)
-            out[i] = (int16_t)(acc[i] > 32767 ? 32767 : acc[i] < -32768 ? -32768 : acc[i]);
-        out += 2u * n;
+        for (uint32_t i = 0; i < ch * n; ++i)
+            out[i] = (int16_t)(acc[i] > 32767.0f ? 32767.0f : acc[i] < -32768.0f ? -32768.0f : acc[i]);
+        out += ch * n;
         frames -= n;
     }
 }

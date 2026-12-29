@@ -57,6 +57,10 @@ struct WavSampleChunk {
 	WavSampleLoop loops[1];      // 0x2C
 };
 
+#ifdef JSRF_PORT
+void PortPlayerSoundsFollow();
+#endif
+
 // Address: 0x00117BA0
 // Status: matching
 // Quality: stand-in (a count local before one memset for the operand order)
@@ -402,6 +406,9 @@ void CTrtSoundXbox::UpdateDevice() {
 // Status: matching
 void CTrtSoundXbox::Exec0Default() {
 	this->SetListenerFromCamera();
+#ifdef JSRF_PORT
+	PortPlayerSoundsFollow();   // port: PortPlayerSounds.cpp
+#endif
 	this->SwitchReverb();
 	this->UpdateDevice();
 }

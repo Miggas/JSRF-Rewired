@@ -540,7 +540,8 @@ Open faults:
 1. The barrels in the sewers, too loud: many hits pile up in the long echo and the mix is cut at full scale. Likely
    the headroom: DirectSound's own on the Xbox leaves the mix bins some (the game never sets it), and a voice has 600 cB
    there in 2D, 0 in 3D; the port gives every voice 600 and the bins none. To be measured first, on recordings of
-   the console and of the port. A limiter (p294) was tried and sounded worse.
+   the console and of the port. A limiter (p294) was tried and sounded worse. p298's distances may change
+   it: to be heard again first.
 2. Vulkan: black and white borders on logos and 2D pictures, OpenGL fine (issue 3). Needs the graphics card, the
    driver and a picture.
 3. People behind glass, and OpenGL's late frames: open at p274, to be looked at again.
@@ -2422,6 +2423,23 @@ a time, each checked against the old output:
   - XGCompressRect: textures compressed as they load. None of the 206 logs kept has it called.
   - DirectSound's functions that do nothing (Doppler, cones, filters, LFO, envelopes): the game doesn't ask for
     them. It sets a listener's speed, always 0, and a sound's Doppler factor, 0.
+- (2026-12-29) p298, directional sound (reported: front and behind alike, left and right weak, distance wrong).
+  - Distance: the port took (min / distance) to the power of the rolloff factor; the Xbox's DirectSound takes one over
+    distance / min times the factor (0.2), from 5 min distances on. At 20 min distances -12 dB against the port's
+    -5.2, at 50 -20 against -6.8. So all that was far was too loud, and little told near from far.
+  - Direction (`host/spatial.c`, new; before, one ear turned down by up to 10 dB): `[sound] output`, Sound Output in the
+    menu. Speakers: an equal-power pan, behind duller by up to 8 dB from 2.5 kHz. Headphones: the far ear later (up
+    to 0.67 ms) and duller (Brown and Duda's head shadow), behind duller. Surround: 5.1 and 7.1, between the two
+    speakers it lies between, the echo behind too. Auto: surround where the system has it, else speakers. The Xbox's own
+    filters are not used: they take most of the treble. A sound ahead is as loud as before.
+  - A player's voices and tricks stay with them (`Sound/PortPlayerSounds.cpp`): the game moves only the loops, the rest
+    stayed where it began.
+  - Known from others: 2Jet2Set's Jet2PC has 3D sound for the same outputs and following sounds. It has no licence: read,
+    no code taken.
+  - Checked off the game: levels by angle, distance and frequency, no clicks in moving sounds, 64 sounds in under 1 ms.
+    Surround not heard on real speakers.
+  - The European cutscenes' subtitles stayed up too long since p295: their pages' frames count from the first letter,
+    the others' from the last. Letters times 2 taken off, e043's, e045's and PTE067's are the American ones.
 
 ## Native Linux: the plan (2026-12-27)
 

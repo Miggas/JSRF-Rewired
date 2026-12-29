@@ -3,7 +3,7 @@
    it belongs to can take it while the game runs, applied at once:
      the right stick's camera and its options      port_camera_set (JSRF/Event/PortCamera.cpp)
      the boost effect and its intensity            port_boost_set (boost.cpp)
-     the volume                                    port_sound_set_gain (sound_out.c)
+     the volume, the sound output                  port_sound_set_gain, port_sound_set_output (sound_out.c)
      the window mode                               window_set_fullscreen (render/window.c)
      anti-aliasing, anisotropic filtering, v-sync  rb_set_aa, render_set_aniso, rb_set_vsync
      the object draw distance and the pop-in fix   port_obj_dist_set, port_stage_fix_set
@@ -32,6 +32,7 @@ extern "C" {
 void __cdecl port_camera_set(int on, int invertX, int invertY, float speed);   // PortCamera.cpp
 void __cdecl port_boost_set(int mode, float strength);              // boost.cpp
 void port_sound_set_gain(float gain);                                // sound_out.c
+void port_sound_set_output(int chosen);
 void window_set_fullscreen(int on);                                  // render/window.c
 int  window_is_fullscreen(void);
 void rb_set_aa(const char *name);                                    // render/present_options.c
@@ -49,7 +50,7 @@ namespace {
 enum Id {
 	CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, BOOST, BOOST_STRENGTH, OBJ_DIST, POP_IN, HUD_SCALE, MENU_CLEAR, LETTERBOX, TEST_RUNS,
 	RENDERER, SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN,
-	VOLUME,
+	VOLUME, OUTPUT,
 	COUNT
 };
 
@@ -83,6 +84,7 @@ const Option kAA[] = { { "Off", "off" }, { "FXAA", "fxaa" }, { "SMAA Low", "smaa
 const Option kMSAA[] = { { "Off", "1" }, { "2x", "2" }, { "4x", "4" }, { "8x", "8" } };
 const Option kAniso[] = { { "Off", "1" }, { "2x", "2" }, { "4x", "4" }, { "8x", "8" }, { "16x", "16" } };
 const Option kWide[] = { { "Off", "off" }, { "Auto", "auto" } };
+const Option kOutput[] = { { "Auto", "auto" }, { "Speakers", "speakers" }, { "Headphones", "headphones" }, { "Surround", "surround" } };
 const Option kTestRuns[] = { { "Off", "off" }, { "Story", "story" }, { "Souls", "souls" } };
 
 #define LIST(o) o, (int)(sizeof o / sizeof *o), 0, 0, 0, NULL, 0
@@ -108,6 +110,7 @@ Setting g_set[COUNT] = {
 	{ "video", "vsync", "V-Sync", LIST(kOffOn), 1 },
 	{ "video", "widescreen", "Widescreen", LIST(kWide), 0 },
 	{ "sound", "volume", "Volume", NULL, 0, 0.0f, 4.0f, 0.05f, "%.0f%%", 100.0f, 1 },
+	{ "sound", "output", "Sound Output", LIST(kOutput), 1 },
 };
 
 // what each setting does, for the help box (Y)
@@ -133,6 +136,7 @@ const char *const kHelp[COUNT] = {
 	"Waits for the screen's refresh: no tearing, a little more input delay.",
 	"Auto: the game fills your screen's shape. Off: the original 4:3 picture.",
 	"The game's overall volume.",
+	"What you listen on, so sounds come from the right place. Auto: surround if your system has it, otherwise speakers. Pick Headphones yourself.",
 };
 
 int g_help;   // the help box shown
@@ -142,7 +146,7 @@ const char *const kHeadings[] = { "Camera", "Boost", "Draw Distance", "Menus", "
 const int kGameplay[] = { -1, CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, -2, BOOST, BOOST_STRENGTH,
                           -3, OBJ_DIST, POP_IN, -5, HUD_SCALE, -6, LETTERBOX, -7, TEST_RUNS, -4, MENU_CLEAR };
 const int kVideo[] = { RENDERER, SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN };
-const int kSound[] = { VOLUME };
+const int kSound[] = { VOLUME, OUTPUT };
 struct Tab { const char *name; const int *rows; int count; };
 const Tab kTabs[] = {
 	{ "Gameplay", kGameplay, (int)(sizeof kGameplay / sizeof *kGameplay) },
@@ -188,7 +192,7 @@ void Load() {
 			else if (s.options == kScale && !v[0]) s.choice = 0;
 			else if (s.options == kRenderer) s.choice = 0;
 			else if (s.options == kBoost) s.choice = !_stricmp(v, "0") ? 2 : 0;
-			else if (s.options == kAA) s.choice = 0;
+			else if (s.options == kAA || s.options == kOutput) s.choice = 0;
 			else if (s.options == kTestRuns) s.choice = !strcmp(v, "1") ? 1 : 0;
 		}
 		if (s.choice < 0 && (s.options == kMSAA || s.options == kAniso)) {   // the next smaller one
@@ -227,6 +231,7 @@ void Apply(int id) {
 		break;
 	}
 	case VOLUME: port_sound_set_gain(s.value); break;
+	case OUTPUT: port_sound_set_output(s.choice); break;
 	case OBJ_DIST: port_obj_dist_set(s.value); break;
 	case POP_IN: port_stage_fix_set(s.choice == 1); break;
 	case HUD_SCALE: port_hud_scale_set(s.value); break;
@@ -253,6 +258,7 @@ extern "C" {
 // at start (settings.cpp, once the ini is read): the values as the file has them
 void host_settings_load(void) {
 	if (!g_loaded) Load();
+	Apply(OUTPUT);   // (the device opens later, with it)
 }
 
 // the menus' boxes' fill (render/overlay.h): opaque less Menu Transparency

@@ -9,12 +9,46 @@ counts is off, and a speaker number was taken for a text box.
 The sixth language comes last in every table, so it is taken out before the game reads the file: what
 stands ahead of its words is moved up over them, from the last table to the first. The strings need nothing: the
 game steps over the languages before its own, and those are among the first five.
+
+Such a file's pages are timed from their first letter, where the others' are from the last one written: a
+page's frames are the American file's and, for each letter, the frames it takes (the third header word). That is
+taken off (e045: 152 frames and 38 letters at 2, the American 76), or the text would stay up long after the voice.
 */
 
 #include <string.h>
 #include <xtl.h>
 
 enum { LANGUAGES = 5, HEADER_WORDS = 4, LINE_TABLES = 5, SIXTH_LANGUAGE = 4 };
+
+// The pages' frames counted from the last letter, in a text of five languages
+static void HoldAfterWriting(UINT * text) {
+	const UINT letterFrames = text[2];
+	UINT * counts = text + HEADER_WORDS;
+	UINT * pages = counts + LANGUAGES;
+	UINT lines = 0;
+	for (int i = 0; i < LANGUAGES; i++) lines += counts[i];
+	UINT * frames = pages + LINE_TABLES * lines;
+	UINT total = 0;
+	for (UINT i = 0; i < lines; i++) total += pages[i];
+	const BYTE * at = (const BYTE *)(frames + total);
+	UINT line = 0;
+	for (int language = 0; language < LANGUAGES; language++) {
+		for (UINT i = 0; i < counts[language]; i++, line++) {
+			for (UINT page = 0; page < pages[line]; page++, frames++) {
+				UINT letters = 0;
+				while (!(at[0] == '$' && at[1] == 'r')) {
+					bool code = at[0] == '$';
+					bool wide = language == 0 && at[0] >= 0x81 && (at[0] <= 0x9F || at[0] >= 0xE0);   // Shift JIS
+					if (!code) letters++;
+					at += code || wide ? 2 : 1;
+				}
+				at += 2;
+				UINT writing = letters * letterFrames;
+				if (*frames > 0) *frames = *frames > writing ? *frames - writing : 1;
+			}
+		}
+	}
+}
 
 // Returns the text as the game reads it: file itself, or a later place in it
 UINT * PortFiveLanguages(UINT * file) {
@@ -45,5 +79,6 @@ UINT * PortFiveLanguages(UINT * file) {
 	from -= 1 + LANGUAGES + HEADER_WORDS;
 	to -= LANGUAGES + HEADER_WORDS;
 	memmove(to, from, (LANGUAGES + HEADER_WORDS) * sizeof(UINT));
+	HoldAfterWriting(to);
 	return to;
 }

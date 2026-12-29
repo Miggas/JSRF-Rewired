@@ -15,6 +15,7 @@
                          (RECOMP_VK_THREAD; render/vk_record.c)
              keep_vertices  0: every draw's vertices copied anew (RECOMP_KEEP_VERTICES; d3d_kept.c)
      [sound] volume      the mix's level, 0.0-4.0 (0.5 is the recomp's default)
+     [sound] output      auto, speakers, headphones or surround (sound_out.c, spatial.c)
      [game]  skip_intro  1: the logo cards and the warning screen at start go by at once
              pause_menu  0: Back doesn't open the pause menu (RECOMP_PAUSE_MENU; pause_menu.cpp)
              menu_transparency  0-0.9: how much shows through the menus' background (settings_menu.cpp)
@@ -73,6 +74,8 @@ static const char g_default[] =
 	"[sound]\r\n"
 	"; 0.0-4.0\r\n"
 	"volume=0.5\r\n"
+	"; what you listen on: auto (surround where the system has it, else speakers), speakers, headphones or surround\r\n"
+	"output=auto\r\n"
 	"\r\n"
 	"[game]\r\n"
 	"; 1: skip the logos and the warning screen at start (straight to the title)\r\n"
@@ -210,6 +213,7 @@ void host_settings_init(void) {
 	Get("video", "keep_vertices", "1", v, sizeof v);
 	if (v[0] == '0') Set("RECOMP_KEEP_VERTICES", "0");
 
+	AddMissing("sound", "output", "auto");
 	Get("sound", "volume", "0.5", v, sizeof v);
 	if (v[0]) Set("RECOMP_APU_GAIN", v);
 

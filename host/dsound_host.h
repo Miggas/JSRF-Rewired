@@ -80,12 +80,13 @@ void     dsh_set_mixbins(uint32_t handle, uint32_t n, const uint32_t *bins, cons
 
 /* 3D (G48 §2c: 161 of 231 buffers in a gameplay replay carry DSBCAPS_CTRL3D;
  * the listener moves every frame; I3DL2 reverb is always set to "off").
- * DirectSound's model: below min distance full volume, then -6 dB per
- * doubling of distance times the rolloff factor, no further falloff past max.
- * Distances are in the title's units times the distance factor. Pan is a soft
- * equal-ish split from the source's direction against the listener's right
- * vector (top x front, DirectSound's left-handed axes); the Xbox's HRTF is
- * not modelled. Mode: 0 normal, 1 head-relative, 2 disabled. Defaults are
+ * The Xbox's DirectSound: full volume to the min distance, then one over the
+ * distance in min distances times the rolloff factor, once that is over 1 (at
+ * JSRF's 0.2: from five min distances on, -6 dB a doubling), no further
+ * falloff past max. Placed for the output by spatial.c, from the direction on
+ * the listener's axes (left-handed); a source nearer than kNear metres has
+ * less of one (the title's units times the distance factor are metres).
+ * Mode: 0 normal, 1 head-relative, 2 disabled. Defaults are
  * the XDK's: position 0, min 1, max 1e9, mode normal. */
 void     dsh_set_3d(uint32_t handle, int enabled);
 void     dsh_set_3d_position(uint32_t handle, float x, float y, float z);
@@ -134,9 +135,10 @@ uint32_t dsh_get_status(uint32_t handle);
  * wrapped into the buffer. Either pointer may be NULL. */
 void     dsh_get_current_position(uint32_t handle, uint32_t *play, uint32_t *write);
 
-/* Mix `frames` stereo frames at the output rate into `out`, interleaved,
- * advancing every playing voice. Overwrites `out`. */
-void     dsh_mix(int16_t *out, uint32_t frames);
+/* Mix `frames` frames at the output rate into `out`, interleaved, advancing
+ * every playing voice. `output` is spatial.h's, and says how many channels a
+ * frame has; what isn't 3D plays in the first two. Overwrites `out`. */
+void     dsh_mix(int16_t *out, uint32_t frames, int output);
 
 /* Xbox ADPCM, one block: 4-byte header per channel, then 4-byte chunks of 8
  * samples alternating channels. Produces 65 frames per block, interleaved.

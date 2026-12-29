@@ -4,6 +4,9 @@ CTrtSoundXbox, 0x00118BA0-0x00119670.
 
 #include "../../MUSASHI/MMath.hpp"
 #include "TrtSoundXbox.hpp"
+#ifdef JSRF_PORT
+void PortSoundStarted(int handle, const D3DVECTOR * position);
+#endif
 
 
 // Address: 0x00118BA0
@@ -331,7 +334,13 @@ int __cdecl playSound(UINT bank, UINT soundID_MAYBE, D3DVECTOR * position) {
 	if (sndMgr == NULL) {
 		return 0;
 	}
+#ifdef JSRF_PORT
+	int handle = sndMgr->PlaySound(bank, soundID_MAYBE, position);
+	PortSoundStarted(handle, position);   // port: a player's sounds stay with them (PortPlayerSounds.cpp)
+	return handle;
+#else
 	return sndMgr->PlaySound(bank, soundID_MAYBE, position);
+#endif
 }
 
 extern UINT g_bank10AltSoundIds[2][4];
