@@ -1,7 +1,6 @@
 /* port/host/xbox_xapi.cpp -- the Xbox runtime the game calls beside Win32: the console's settings,
-   controllers (pads.c; the keyboard is on port 1 too, with a controller there or not), saves
-   (XCreateSaveGame and XDeleteSaveGame with XAPI's folder names and SaveMeta.xbx, so saves are the
-   recomp's) and save signatures (HMAC-SHA1 with the console keys the recomp uses: zeros). */
+   controllers (pads.c; the keyboard is on port 1 too, with a controller there or not)
+   and save signatures (HMAC-SHA1 with the console keys the recomp uses: zeros). */
 #include <xtl.h>
 #include <stdio.h>
 #include <math.h>
@@ -198,99 +197,6 @@ DWORD WINAPI XInputSetState(HANDLE h, PXINPUT_FEEDBACK feedback) {
 /* ---- memory units: none ---- */
 DWORD WINAPI XMountMUA(DWORD port, DWORD slot, PCHAR drive) { (void)port; (void)slot; (void)drive; return ERROR_DEVICE_NOT_CONNECTED; }
 DWORD WINAPI XUnmountMU(DWORD port, DWORD slot) { (void)port; (void)slot; return ERROR_DEVICE_NOT_CONNECTED; }
-
-/* ---- saves: XAPI's layout (xsaveapi.c of the decompilation) ---- */
-// The folder of a save: 12 hex digits of a hash of its name
-static void SaveDirName(LPCWSTR name, char *out) {
-	unsigned long long h = 0;
-	for (int i = 0; name[i]; i++) h = ((h << 16) + (unsigned short)name[i]) % 0xFFFFFFFFFFC5ull;
-	for (int i = 11; i >= 0; i--) {
-		int d = (int)(h >> (4 * (11 - i))) & 0xF;
-		out[i] = (char)(d <= 9 ? d + '0' : d - 10 + 'A');
-	}
-	out[12] = 0;
-}
-
-// Whether <dir>\SaveMeta.xbx names the save `name` (its "Name=" line)
-static DWORD VerifyName(const char *dir, LPCWSTR name) {
-	char path[MAX_PATH];
-	snprintf(path, sizeof path, "%s\\SaveMeta.xbx", dir);
-	HANDLE f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-	if (f == INVALID_HANDLE_VALUE) return GetLastError();
-	WCHAR buf[512];
-	DWORD got = 0;
-	ReadFile(f, buf, sizeof buf - sizeof(WCHAR), &got, NULL);
-	CloseHandle(f);
-	buf[got / sizeof(WCHAR)] = 0;
-	const WCHAR *p = buf;
-	if (*p == 0xFEFF) p++;
-	for (; *p; p++) {
-		if (p[0] == 'N' && p[1] == 'a' && p[2] == 'm' && p[3] == 'e' && p[4] == '=') {
-			const WCHAR *v = p + 5;
-			int i = 0;
-			while (name[i] && v[i] == name[i]) i++;
-			return (name[i] == 0 && (v[i] == '\r' || v[i] == '\n' || v[i] == 0)) ? ERROR_SUCCESS : ERROR_NO_MATCH;
-		}
-	}
-	return ERROR_NO_MATCH;
-}
-
-DWORD WINAPI XCreateSaveGame(LPCSTR root, LPCWSTR name, DWORD disposition, DWORD flags, LPSTR pathOut, UINT size) {
-	(void)flags;
-	char dir[MAX_PATH];
-	snprintf(dir, sizeof dir, "%s", root);
-	size_t n = strlen(dir);
-	SaveDirName(name, dir + n);
-	if (disposition == OPEN_EXISTING) {
-		DWORD r = VerifyName(dir, name);
-		if (r != ERROR_SUCCESS) return r;
-	} else if (!CreateDirectoryA(dir, NULL)) {
-		DWORD err = GetLastError();
-		if (err != ERROR_ALREADY_EXISTS) return err;
-		if (VerifyName(dir, name) != ERROR_SUCCESS) return ERROR_CANNOT_MAKE;
-		if (disposition == CREATE_NEW) return err;
-	} else {
-		char meta[MAX_PATH];
-		snprintf(meta, sizeof meta, "%s\\SaveMeta.xbx", dir);
-		HANDLE f = CreateFileA(meta, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_SYSTEM, NULL);
-		if (f == INVALID_HANDLE_VALUE) { DWORD e = GetLastError(); RemoveDirectoryA(dir); return e; }
-		WCHAR text[300];
-		int k = 0;
-		text[k++] = 0xFEFF;
-		const WCHAR tag[] = { 'N', 'a', 'm', 'e', '=' };
-		for (int i = 0; i < 5; i++) text[k++] = tag[i];
-		for (int i = 0; name[i] && k < 296; i++) text[k++] = name[i];
-		text[k++] = '\r'; text[k++] = '\n';
-		DWORD wrote;
-		WriteFile(f, text, k * sizeof(WCHAR), &wrote, NULL);
-		CloseHandle(f);
-	}
-	if (pathOut) {
-		snprintf(pathOut, size, "%s\\", dir);
-	}
-	return ERROR_SUCCESS;
-}
-
-DWORD WINAPI XDeleteSaveGame(LPCSTR root, LPCWSTR name) {
-	char dir[MAX_PATH], pattern[MAX_PATH], file[MAX_PATH];
-	snprintf(dir, sizeof dir, "%s", root);
-	SaveDirName(name, dir + strlen(dir));
-	DWORD r = VerifyName(dir, name);
-	if (r != ERROR_SUCCESS) return r;
-	snprintf(pattern, sizeof pattern, "%s\\*", dir);
-	WIN32_FIND_DATAA fd;
-	HANDLE h = FindFirstFileA(pattern, &fd);
-	if (h != INVALID_HANDLE_VALUE) {
-		do {
-			if (fd.cFileName[0] == '.') continue;
-			snprintf(file, sizeof file, "%s\\%s", dir, fd.cFileName);
-			SetFileAttributesA(file, FILE_ATTRIBUTE_NORMAL);
-			DeleteFileA(file);
-		} while (FindNextFileA(h, &fd));
-		FindClose(h);
-	}
-	return RemoveDirectoryA(dir) ? ERROR_SUCCESS : GetLastError();
-}
 
 /* ---- save signatures: HMAC-SHA1, keyed with the title's signature key (zeros, as the recomp's
    kernel gives), and for non-roamable signatures again with the console's hard disk key (zeros) ---- */

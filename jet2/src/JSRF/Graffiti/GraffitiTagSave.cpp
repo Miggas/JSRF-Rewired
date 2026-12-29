@@ -326,10 +326,12 @@ int CGraffitiMenu::WriteTagSave(char drive, unsigned short * saveGameName, UINT 
 		return 0;
 	}
 	CloseHandle(hFile);
+#ifndef JSRF_PORT   // port: the picture for the Xbox's dashboard is not needed
 	strcpy(end, g_saveImageName);
 	SetFileAttributes(path, FILE_ATTRIBUTE_NORMAL);
 	DeleteFile(path);
 	CopyFile(tagSaveImagePaths[tagSize], path, FALSE);
+#endif
 	return 1;
 }
 

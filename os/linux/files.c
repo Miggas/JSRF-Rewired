@@ -3,8 +3,7 @@
      D:\ (and A:\)  the game folder (the disc's files)
      Z:\            the cache drive: <game>/cache; a read-only open of a file the game folder has is
                     served from there
-     U:\            saves: <game>/UDATA/<title id>
-     T:\            title data: <game>/TDATA/<title id>
+     U:\            saves: <game>/Savegame (host/saves.cpp makes it and fills it)
    The game folder is the program's folder, or JSRF_GAME_DIR.
 
    Linux tells upper case from lower and the game's code doesn't: a name that isn't there as written is
@@ -27,7 +26,7 @@
 #include "../os.h"
 #include "../../host/port_log.h"
 
-typedef struct Drives { char game[PATH_MAX], cache[PATH_MAX], saves[PATH_MAX], titles[PATH_MAX]; } Drives;
+typedef struct Drives { char game[PATH_MAX], cache[PATH_MAX], saves[PATH_MAX]; } Drives;
 static Drives s_drive;
 static DWORD s_titleId;
 static char s_lastFile[64];
@@ -137,7 +136,6 @@ static int translate(const char *xbox, int reading, char out[PATH_MAX])
 		switch (xbox[0] & ~0x20) {
 		case 'D': case 'A': base = s_drive.game; break;
 		case 'U': base = s_drive.saves; break;
-		case 'T': base = s_drive.titles; break;
 		case 'Z': case 'X': case 'Y':
 			if (reading && *rest) {
 				n = strlen(s_drive.game);
@@ -227,14 +225,10 @@ void host_paths_init(void)
 		snprintf(s_drive.cache, sizeof s_drive.cache, "%s", cache);
 	else
 		snprintf(s_drive.cache, sizeof s_drive.cache, "%.4000s/cache", s_drive.game);
-	snprintf(s_drive.saves, sizeof s_drive.saves, "%.4000s/UDATA/%08lx", s_drive.game, s_titleId);
-	snprintf(s_drive.titles, sizeof s_drive.titles, "%.4000s/TDATA/%08lx", s_drive.game, s_titleId);
-	/* (a folder made on Windows may have these in another case) */
+	snprintf(s_drive.saves, sizeof s_drive.saves, "%.4000s/Savegame", s_drive.game);
+	/* (one brought from elsewhere may be in another case) */
 	find_case(s_drive.saves, n);
-	find_case(s_drive.titles, n);
 	make_dirs(s_drive.cache);
-	make_dirs(s_drive.saves);
-	make_dirs(s_drive.titles);
 }
 
 /* Whether the game's files are there: nothing can run without them, so the player is told */

@@ -2,8 +2,7 @@
      D:\ (and A:\)  the game folder (the disc's files)
      Z:\            the cache drive: <game>\cache; a read-only open of a file the game folder has
                     is served from the game folder, so the game finds its "cached" copies there
-     U:\            saves: <game>\UDATA\<title id>      (partition 1's UDATA, as XAPI maps it)
-     T:\            title data: <game>\TDATA\<title id>
+     U:\            saves: <game>\Savegame (host/saves.cpp makes it and fills it)
    The game calls Win32's file functions by name; here they are given in place of kernel32's
    (both the direct name and the import slot), translate the path and call the wide versions.
    The game folder is the program's folder, or JSRF_GAME_DIR. */
@@ -17,8 +16,7 @@
 
 static char g_gameDir[MAX_PATH];
 static char g_cacheDir[MAX_PATH];
-static char g_udataDir[MAX_PATH];
-static char g_tdataDir[MAX_PATH];
+static char g_savesDir[MAX_PATH];
 static DWORD g_titleId;
 
 const char *host_game_dir(void) { return g_gameDir; }
@@ -76,11 +74,8 @@ void host_paths_init(void) {
 	const char *cache = getenv("RECOMP_CACHE_DIR");
 	if (cache && *cache) snprintf(g_cacheDir, sizeof g_cacheDir, "%s", cache);
 	else snprintf(g_cacheDir, sizeof g_cacheDir, "%s\\cache", g_gameDir);
-	snprintf(g_udataDir, sizeof g_udataDir, "%s\\UDATA\\%08lx", g_gameDir, (unsigned long)g_titleId);
-	snprintf(g_tdataDir, sizeof g_tdataDir, "%s\\TDATA\\%08lx", g_gameDir, (unsigned long)g_titleId);
+	snprintf(g_savesDir, sizeof g_savesDir, "%s\\Savegame", g_gameDir);
 	MakeDirs(g_cacheDir);
-	MakeDirs(g_udataDir);
-	MakeDirs(g_tdataDir);
 	port_log("game folder: %s (%s, title id %08lx)\n", g_gameDir, Exists(xbe) ? xbe : "no XBE found", (unsigned long)g_titleId);
 	if (!Exists(xbe)) port_log("  the game's files are not here: put jsrf_rewired.exe in the game folder or set JSRF_GAME_DIR\n");
 }
@@ -136,8 +131,7 @@ static int Translate(const char *xbox, int readOnly, WCHAR *out, int outLen) {
 			base = g_cacheDir;
 			break;
 		}
-		case 'U': base = g_udataDir; break;
-		case 'T': base = g_tdataDir; break;
+		case 'U': base = g_savesDir; break;
 		default: base = NULL;
 		}
 	}

@@ -5,6 +5,7 @@
 extern "C" {
 #endif
 void host_paths_init(void);
+void host_saves_init(void);      /* the Savegame folder, once the game's files are found (saves.cpp) */
 void host_settings_init(void);   /* jsrf_rewired.ini: scale, full screen, volume (settings.cpp) */
 void host_crash_init(void);
 void host_thread_load_init(void);   // thread_load.cpp

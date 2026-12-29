@@ -2407,6 +2407,14 @@ a time, each checked against the old output:
   line now waits for the one before when that has 2 seconds or less left (`Event/PortEventVoices.cpp`); here the
   second and third start 40 frames late and the fourth on time. Subtitles and picture are not moved. Each wait is
   logged. The other cutscenes' timings were not looked at (their files are needed).
+- (2026-12-29) p297, the saves in one folder (asked): `Savegame\JSRFDATA.SAV`, and `Savegame\GRAFFITInnn\save.dat`
+  for each graffiti made. Before, as the Xbox has them: `UDATA\<title id>\<hash>` with SaveMeta.xbx and SaveImage.xbx,
+  so each region had its own though the files are the same. `host/saves.cpp` has XCreateSaveGame and
+  XDeleteSaveGame now. The .xbx files are not made any more, nor `TDATA`, which nothing used.
+  - Without a Savegame folder at the start, the old saves are copied there (of several regions' the set saved last)
+    and left where they are; a save deleted from the new folder doesn't come back.
+  - No longer shared with JSRF-Recomp or older versions of the port, which use `UDATA`.
+  - Checked with the Linux file code on made-up folders and a real JSRFDATA.SAV; not in the game, nor on Windows.
 
 ## Native Linux: the plan (2026-12-27)
 

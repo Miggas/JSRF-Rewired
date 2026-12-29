@@ -105,7 +105,11 @@ Follow the Linux steps in Desktop Mode, then:
 > └── jsrf_rewired.exe       (Windows)
 >     jsrf_rewired           (Linux, with libSDL2-2.0.so.0)
 > ```
-> Windows and Linux can share one folder, along with its saves and settings. Saves are in `UDATA`.
+> Windows and Linux can share one folder, along with its saves and settings.
+>
+> Your progress is `Savegame/JSRFDATA.SAV`, and graffiti you made are in folders beside it. Saves work with every
+> region: to move them, copy the `Savegame` folder. Saves from older versions (in `UDATA`) are copied over the
+> first time you start the game.
 
 ## Controls
 
