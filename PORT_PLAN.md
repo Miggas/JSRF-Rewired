@@ -538,9 +538,9 @@ As of p296 (2026-12-29). Stages 1 to 4 are done, and the native Linux program is
 
 Open faults:
 1. The barrels in the sewers, too loud: many hits pile up in the long echo and the mix is cut at full scale. Likely
-   the headroom: the Xbox's mix bins leave some, the port's `SetMixBinHeadroom` does nothing and every voice gets 600 cB
-   (there 600 for 2D, 0 for 3D). To be measured first, on recordings of the console and of the port. A limiter (p294)
-   was tried and sounded worse.
+   the headroom: DirectSound's own on the Xbox leaves the mix bins some (the game never sets it), and a voice has 600 cB
+   there in 2D, 0 in 3D; the port gives every voice 600 and the bins none. To be measured first, on recordings of
+   the console and of the port. A limiter (p294) was tried and sounded worse.
 2. Vulkan: black and white borders on logos and 2D pictures, OpenGL fine (issue 3). Needs the graphics card, the
    driver and a picture.
 3. People behind glass, and OpenGL's late frames: open at p274, to be looked at again.
@@ -2415,6 +2415,13 @@ a time, each checked against the old output:
     and left where they are; a save deleted from the new folder doesn't come back.
   - No longer shared with JSRF-Recomp or older versions of the port, which use `UDATA`.
   - Checked with the Linux file code on made-up folders and a real JSRFDATA.SAV; not in the game, nor on Windows.
+- (2026-12-29) The Xbox functions still stubbed, looked through (`host/xbox_stubs.cpp`, nine): nothing is missing in play.
+  Seven are called by nothing (XGetLaunchInfo, XLoadSection, XFreeSection, XGIsSwizzledFormat,
+  XGBytesPerPixelFromFormat, XGSwizzleRect, XGUnswizzleRect).
+  - XLaunchNewImage: the way to the Xbox's dashboard, from the messages about a full disk. The button does nothing.
+  - XGCompressRect: textures compressed as they load. None of the 206 logs kept has it called.
+  - DirectSound's functions that do nothing (Doppler, cones, filters, LFO, envelopes): the game doesn't ask for
+    them. It sets a listener's speed, always 0, and a sound's Doppler factor, 0.
 
 ## Native Linux: the plan (2026-12-27)
 
