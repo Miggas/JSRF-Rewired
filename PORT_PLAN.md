@@ -540,8 +540,8 @@ Open faults:
 1. The barrels in the sewers, too loud: many hits pile up in the long echo and the mix is cut at full scale. Likely
    the headroom: DirectSound's own on the Xbox leaves the mix bins some (the game never sets it), and a voice has 600 cB
    there in 2D, 0 in 3D; the port gives every voice 600 and the bins none. To be measured first, on recordings of
-   the console and of the port. A limiter (p294) was tried and sounded worse. p298's distances may change
-   it: to be heard again first.
+   the console and of the port. A limiter (p294) was tried and sounded worse. Heard again with p298's
+   distances: still too loud. Waiting for the recordings.
 2. Vulkan: black and white borders on logos and 2D pictures, OpenGL fine (issue 3). Needs the graphics card, the
    driver and a picture.
 3. People behind glass, and OpenGL's late frames: open at p274, to be looked at again.
