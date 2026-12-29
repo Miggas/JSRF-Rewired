@@ -10,6 +10,17 @@ Save data and closely-related runtime data.
 #include "../Menu/RoboyMenuFull.hpp" // resetHighScores
 #include "../../MUSASHI/MMath.hpp" // Random
 
+#ifdef JSRF_PORT
+// port: the volumes, shared by Roboy's menu and the port's settings (host/settings_menu.cpp)
+extern "C" void __cdecl port_volumes_changed(float music, float effects);
+extern "C" void __cdecl port_volumes_kept(float * music, float * effects);
+#define PORT_KEEP_VOLUMES() port_volumes_kept(&m_SaveData.m_Settings.m_fVolumeMusic, &m_SaveData.m_Settings.m_fVolumeSfx)
+extern "C" void __cdecl port_game_volumes_get(float * music, float * effects) { g_SaveData.GetVolumeSettings(music, effects); }
+extern "C" void __cdecl port_game_volumes_set(float music, float effects) { g_SaveData.SetVolumeSettings(music, effects); }
+#else
+#define PORT_KEEP_VOLUMES()
+#endif
+
 // The 0x50-byte key in front of the scrambled save data. The checksum counts
 // the set bits of the scrambled bytes in each of the eight lanes. The rotate
 // bytes (sign is the direction, the low three bits of the magnitude the
@@ -509,6 +520,9 @@ void CSaveData::SetTagCovered(DWORD dwStageId, DWORD dwTagIndex, BOOL bRivalTag,
 void CSaveData::SetVolumeSettings(float fVolMusic, float fVolSfx) {
 	this->m_SaveData.m_Settings.m_fVolumeMusic = fVolMusic;
 	this->m_SaveData.m_Settings.m_fVolumeSfx = fVolSfx;
+#ifdef JSRF_PORT
+	port_volumes_changed(fVolMusic, fVolSfx);
+#endif
 
 }
 
@@ -787,6 +801,7 @@ BOOL CSaveData::Decode(void * lpvSaveData) {
 
 	// Load in from scratch space
 	m_SaveData = g_scratchPad.saveData;
+	PORT_KEEP_VOLUMES();
 
 	// Unpack selected tags
 	for (i = 0; i < 5; i++) {
@@ -1009,6 +1024,7 @@ void CSaveData::Reset() {
 	*(DWORD *)&m_SaveData.m_Settings.m_fVolumeMusic = *(DWORD *)&fVolume;
 	fVolume = 1.0f;
 	*(DWORD *)&m_SaveData.m_Settings.m_fVolumeSfx = *(DWORD *)&fVolume;
+	PORT_KEEP_VOLUMES();
 	m_SaveData.m_Settings.m_bRumbleEnabled = TRUE;
 	m_SaveData.m_dwGarageMusic = 0x1e;
 
@@ -1141,6 +1157,7 @@ void CSaveData::SaveDataRestoreTutorial() {
 
 	// Restore from stashed
 	m_SaveData = m_SaveBack;
+	PORT_KEEP_VOLUMES();
 
 	// Restore special flags from backup
 	sdData * lpSaved = &g_scratchPad.saveData;
@@ -1162,6 +1179,7 @@ void CSaveData::SaveDataRestoreTestRun() {
 
 	// Restore from stashed
 	m_SaveData = m_SaveBack;
+	PORT_KEEP_VOLUMES();
 
 	// Restore high scores
 	sdData * lpSaved = &g_scratchPad.saveData;
@@ -1185,6 +1203,7 @@ void CSaveData::SaveDataRestoreUnused() {
 
 	// Restore from stashed
 	m_SaveData = m_SaveBack;
+	PORT_KEEP_VOLUMES();
 }
 
 // The destructor and the constructor of the one object, g_SaveData. Both are

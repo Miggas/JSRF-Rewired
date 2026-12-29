@@ -196,6 +196,7 @@ the defaults back.
 | Setting | Values | Default | |
 |---|---|---|---|
 | `volume` (`[sound]`) | `0.0`–`4.0` | `0.5` | Overall volume |
+| `music_volume`, `effects_volume` (`[sound]`) | `0.0`–`1.0` | the save's | The same settings as in Roboy's menu. Changing them in either menu changes both |
 | `output` (`[sound]`) | `auto`, `speakers`, `headphones`, `surround` | `auto` | What you listen on, for directional sound. `auto` uses surround if your system has it, otherwise speakers |
 | `skip_intro` | `0`, `1` | `0` | Straight to the title screen |
 | `pause_menu` | `0`, `1` | `1` | The pause menu on Back |

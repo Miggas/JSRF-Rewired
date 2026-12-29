@@ -2440,6 +2440,11 @@ a time, each checked against the old output:
     Surround not heard on real speakers.
   - The European cutscenes' subtitles stayed up too long since p295: their pages' frames count from the first letter,
     the others' from the last. Letters times 2 taken off, e043's, e045's and PTE067's are the American ones.
+- (2026-12-29) p299, Music Volume and Effects Volume in the port's Sound settings (asked), the same settings as Roboy's
+  menu has: both write the game's own (`CSaveData::SetVolumeSettings`). Once changed in either they are also in the ini
+  (`[sound] music_volume`, `effects_volume`), and the game is given those when it loads a save, begins a new one or
+  puts back an older state (test runs, the tutorial). Until then the save's are used. The step from one menu to the
+  other checked off the game (`KeepVolumes`, settings_menu.cpp).
 
 ## Native Linux: the plan (2026-12-27)
 

@@ -33,6 +33,8 @@ void __cdecl port_camera_set(int on, int invertX, int invertY, float speed);   /
 void __cdecl port_boost_set(int mode, float strength);              // boost.cpp
 void port_sound_set_gain(float gain);                                // sound_out.c
 void port_sound_set_output(int chosen);
+void __cdecl port_game_volumes_get(float *music, float *effects);    // the game's own (JSRF/Files/SaveData.cpp)
+void __cdecl port_game_volumes_set(float music, float effects);
 void window_set_fullscreen(int on);                                  // render/window.c
 int  window_is_fullscreen(void);
 void rb_set_aa(const char *name);                                    // render/present_options.c
@@ -50,7 +52,7 @@ namespace {
 enum Id {
 	CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, BOOST, BOOST_STRENGTH, OBJ_DIST, POP_IN, HUD_SCALE, MENU_CLEAR, LETTERBOX, TEST_RUNS,
 	RENDERER, SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN,
-	VOLUME, OUTPUT,
+	VOLUME, MUSIC, EFFECTS, OUTPUT,
 	COUNT
 };
 
@@ -110,6 +112,8 @@ Setting g_set[COUNT] = {
 	{ "video", "vsync", "V-Sync", LIST(kOffOn), 1 },
 	{ "video", "widescreen", "Widescreen", LIST(kWide), 0 },
 	{ "sound", "volume", "Volume", NULL, 0, 0.0f, 4.0f, 0.05f, "%.0f%%", 100.0f, 1 },
+	{ "sound", "music_volume", "Music Volume", NULL, 0, 0.0f, 1.0f, 0.05f, "%.0f%%", 100.0f, 1 },
+	{ "sound", "effects_volume", "Effects Volume", NULL, 0, 0.0f, 1.0f, 0.05f, "%.0f%%", 100.0f, 1 },
 	{ "sound", "output", "Sound Output", LIST(kOutput), 1 },
 };
 
@@ -136,6 +140,8 @@ const char *const kHelp[COUNT] = {
 	"Waits for the screen's refresh: no tearing, a little more input delay.",
 	"Auto: the game fills your screen's shape. Off: the original 4:3 picture.",
 	"The game's overall volume.",
+	"The music alone. The same setting as in Roboy's menu.",
+	"The sound effects and voices alone. The same setting as in Roboy's menu.",
 	"What you listen on, so sounds come from the right place. Auto: surround if your system has it, otherwise speakers. Pick Headphones yourself.",
 };
 
@@ -146,7 +152,7 @@ const char *const kHeadings[] = { "Camera", "Boost", "Draw Distance", "Menus", "
 const int kGameplay[] = { -1, CAMERA, CAM_INVERT_X, CAM_INVERT_Y, CAM_SPEED, -2, BOOST, BOOST_STRENGTH,
                           -3, OBJ_DIST, POP_IN, -5, HUD_SCALE, -6, LETTERBOX, -7, TEST_RUNS, -4, MENU_CLEAR };
 const int kVideo[] = { RENDERER, SCALE, WINDOW, AA, MSAA, ANISO, VSYNC, WIDESCREEN };
-const int kSound[] = { VOLUME, OUTPUT };
+const int kSound[] = { VOLUME, MUSIC, EFFECTS, OUTPUT };
 struct Tab { const char *name; const int *rows; int count; };
 const Tab kTabs[] = {
 	{ "Gameplay", kGameplay, (int)(sizeof kGameplay / sizeof *kGameplay) },
@@ -156,6 +162,26 @@ const Tab kTabs[] = {
 const int kTabCount = (int)(sizeof kTabs / sizeof *kTabs);
 
 int g_loaded, g_tab, g_sel;
+
+/* Music Volume and Effects Volume are the game's own settings, which Roboy's menu changes too. The game keeps
+   them in the save, so a change would be lost with a game not saved, or undone as it puts an older state back (after a
+   test run or the tutorial). Once changed in either menu they are in the ini, and the game is given those
+   whenever it has loaded, begun or put back its data. */
+int g_volumesKept;
+
+void KeepVolumes(float music, float effects) {
+	const float now[2] = { music, effects };
+	for (int i = 0; i < 2; i++) {
+		Setting &s = g_set[MUSIC + i];
+		if (g_volumesKept && now[i] == s.value) continue;
+		char v[16];
+		s.value = now[i];
+		_snprintf(v, sizeof v, "%.2f", now[i]);
+		v[sizeof v - 1] = 0;
+		os_ini_set(s.section, s.key, v);
+	}
+	g_volumesKept = 1;
+}
 
 // the file's value: trailing blanks and a comment taken off
 void Read(const Setting &s, char *out, int n) {
@@ -208,7 +234,10 @@ void Load() {
 		s.started = s.choice;
 	}
 	// camera and boost: the defaults when the file has nothing
-	char c[8];
+	char c[8], e[8];
+	Read(g_set[MUSIC], c, sizeof c);
+	Read(g_set[EFFECTS], e, sizeof e);
+	g_volumesKept = c[0] && e[0];
 	Read(g_set[CAMERA], c, sizeof c);
 	if (!c[0]) g_set[CAMERA].choice = g_set[CAMERA].started = 1;
 	Read(g_set[POP_IN], c, sizeof c);
@@ -231,6 +260,7 @@ void Apply(int id) {
 		break;
 	}
 	case VOLUME: port_sound_set_gain(s.value); break;
+	case MUSIC: case EFFECTS: port_game_volumes_set(g_set[MUSIC].value, g_set[EFFECTS].value); break;
 	case OUTPUT: port_sound_set_output(s.choice); break;
 	case OBJ_DIST: port_obj_dist_set(s.value); break;
 	case POP_IN: port_stage_fix_set(s.choice == 1); break;
@@ -261,6 +291,18 @@ void host_settings_load(void) {
 	Apply(OUTPUT);   // (the device opens later, with it)
 }
 
+// the game's volumes were changed, in Roboy's menu or here
+void __cdecl port_volumes_changed(float music, float effects) {
+	if (g_loaded) KeepVolumes(music, effects);
+}
+
+// the game has other data now (loaded, begun, put back): the volumes kept, if any were
+void __cdecl port_volumes_kept(float *music, float *effects) {
+	if (!g_loaded || !g_volumesKept) return;
+	*music = g_set[MUSIC].value;
+	*effects = g_set[EFFECTS].value;
+}
+
 // the menus' boxes' fill (render/overlay.h): opaque less Menu Transparency
 float xbox_MenuOpacity(void) {
 	return g_loaded ? 1.0f - g_set[MENU_CLEAR].value : 0.95f;
@@ -270,6 +312,7 @@ float xbox_MenuOpacity(void) {
 void host_settings_enter(void) {
 	if (!g_loaded) Load();
 	g_set[WINDOW].choice = window_is_fullscreen() ? 1 : 0;
+	port_game_volumes_get(&g_set[MUSIC].value, &g_set[EFFECTS].value);
 	if (!Selectable(g_tab, g_sel)) FirstRow();
 }
 
@@ -308,7 +351,8 @@ void host_settings_change(int d) {
 		_snprintf(v, sizeof v, "%s", s.options[c].ini);
 	}
 	v[sizeof v - 1] = 0;
-	Write(s, v);
+	if (id == MUSIC || id == EFFECTS) g_volumesKept = 0;   // (KeepVolumes writes both)
+	else Write(s, v);
 	if (s.live) Apply(id);
 	port_log("settings: %s %s%s\n", s.name, v, s.live ? "" : " (from the next start)");
 }
