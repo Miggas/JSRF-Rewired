@@ -29,6 +29,7 @@ this. The same holds for PointsBounds, GrowSphere and the other helpers here.
 #include "../../MUSASHI/MMath.hpp"
 #include "../../MUSASHI/MMatrix.hpp"
 #include "../Files/SaveData.hpp" // g_scratchPad
+#include "PortCollisionTables.hpp" // port: the tables' sizes
 
 float __cdecl IntersectPlanes(float * out, float * planeA, float * planeB);
 float __fastcall vNormalizedEx(D3DVECTOR * out, D3DVECTOR * v);
@@ -57,15 +58,15 @@ extern UINT g_boxEdgeCorners[24];
 // Status: matching
 // Allocates the result and trace buffers and sets the empty lists.
 CSysColiManager::CSysColiManager() {
-	this->stageCollisionQueryResults = new StageCollisionQueryResult[1500];
-	this->grindPathQueryResults = new GrindPath *[600];
-	this->objectQueryResults = new ObjectCollisionTriangle[600];
-	this->objectGrindPathQueryResults = new ObjectGrindPathEntry[600];
-	this->stageCollisionTraces = new SegmentStageHit[600];
-	this->grindPathTraces = new GrindPathHit[600];
-	this->objectTraces = new SegmentObjectHit[600];
-	this->objectGrindPathTraces = new ObjectGrindPathHit[600];
-	this->colliderResults = new ColliderResult[1000];
+	this->stageCollisionQueryResults = new StageCollisionQueryResult[STAGE_FACES + 1];
+	this->grindPathQueryResults = new GrindPath *[STAGE_RAILS];
+	this->objectQueryResults = new ObjectCollisionTriangle[OBJECT_FACES + 1];
+	this->objectGrindPathQueryResults = new ObjectGrindPathEntry[OBJECT_RAILS];
+	this->stageCollisionTraces = new SegmentStageHit[STAGE_HITS];
+	this->grindPathTraces = new GrindPathHit[STAGE_RAIL_HITS];
+	this->objectTraces = new SegmentObjectHit[OBJECT_HITS];
+	this->objectGrindPathTraces = new ObjectGrindPathHit[OBJECT_RAIL_HITS];
+	this->colliderResults = new ColliderResult[COLLIDER_HITS];
 	for (int i = 0; i < 256; i++) {
 		this->objectCollisionLists[i] = NULL;
 		this->objectCollisionListEnds[i] = &this->objectCollisionLists[i];
@@ -291,6 +292,7 @@ void CSysColiManager::RunQueries() {
 									if (!(bounds->min.x > query->bounds.max.x || bounds->max.x < query->bounds.min.x ||
 									      bounds->min.z > query->bounds.max.z || maxZ < query->bounds.min.z ||
 									      bounds->min.y > query->bounds.max.y || bounds->max.y < query->bounds.min.y)) {
+										if (TABLE_FULL(this->stageResultCnt, STAGE_FACES)) continue;
 										StageCollisionQueryResult * result = &this->stageCollisionQueryResults[this->stageResultCnt];
 										if (query->results.stageResults == NULL) {
 											query->results.stageResults = result;
@@ -336,6 +338,7 @@ void CSysColiManager::RunQueries() {
 								if (!(path->bounds.min.x > query->bounds.max.x || path->bounds.max.x < query->bounds.min.x ||
 								      path->bounds.min.z > query->bounds.max.z || path->bounds.max.z < query->bounds.min.z ||
 								      path->bounds.min.y > query->bounds.max.y || path->bounds.max.y < query->bounds.min.y)) {
+									if (TABLE_FULL(this->stageGrindPathResultCnt, STAGE_RAILS)) continue;
 									GrindPath * * slot = &this->grindPathQueryResults[this->stageGrindPathResultCnt];
 									if (query->results.stageGrindPathResults == NULL) {
 										query->results.stageGrindPathResults = slot;
@@ -351,6 +354,9 @@ void CSysColiManager::RunQueries() {
 			}
 		}
 	}
+#ifdef JSRF_PORT
+	PortCollisionCount(this->stageResultCnt, this->stageGrindPathResultCnt);   // port: PortCollisionTables.cpp
+#endif
 }
 
 // Address: 0x000169D0
@@ -1121,6 +1127,7 @@ BOOL CSysColiManager::TraceSegment(CollisionQueryResults * candidates, D3DVECTOR
 			}
 			TrianglePlane * plane = &candidates->stageResults[i].trianglePlane;
 			if (IntersectLinePlane((float *)&hit, (float *)&line, (float *)plane) && IsPointBetween((float *)&line, (float *)&hit) && IsInTriangle((float *)plane, (float *)&hit) && vDot((D3DVECTOR *)&plane->normal, (D3DVECTOR *)&line.direction) <= 0.0f) {
+				if (TABLE_FULL(this->stageTraceCnt, STAGE_HITS)) continue;
 				SegmentStageHit * out = (SegmentStageHit *)this->stageCollisionTraces + this->stageTraceCnt;
 				result = TRUE;
 				if (hits->stage == NULL) {
@@ -1168,6 +1175,7 @@ BOOL CSysColiManager::TraceSegment(CollisionQueryResults * candidates, D3DVECTOR
 			}
 			TrianglePlane * plane = &candidates->objectResults[i].plane;
 			if (IntersectLinePlane((float *)&hit, (float *)&line, (float *)plane) && IsPointBetween((float *)&line, (float *)&hit) && IsInTriangle((float *)plane, (float *)&hit) && vDot((D3DVECTOR *)&plane->normal, (D3DVECTOR *)&line.direction) < 0.0f) {
+				if (TABLE_FULL(this->objectTraceCnt, OBJECT_HITS)) continue;
 				SegmentObjectHit * out = (SegmentObjectHit *)this->objectTraces + this->objectTraceCnt;
 				result = TRUE;
 				if (hits->object == NULL) {
@@ -1421,6 +1429,7 @@ BOOL CSysColiManager::FindRails(CollisionQueryResults * candidates, D3DVECTOR * 
 				LineSegment edge;
 				D3DVECTOR   hitOnEdge;
 				if (stagePieceHit(this, path, k, &line, &queryBounds, extent, allowBack, toCorner, &edge, &hitOnEdge)) {
+					if (TABLE_FULL(this->grindPathTraceCnt, STAGE_RAIL_HITS)) continue;
 					GrindPathHit * out = (GrindPathHit *)this->grindPathTraces + this->grindPathTraceCnt;
 					result = TRUE;
 					if (hits->stage == NULL) {
@@ -1479,6 +1488,7 @@ BOOL CSysColiManager::FindRails(CollisionQueryResults * candidates, D3DVECTOR * 
 								LineSegment     edge;
 								D3DVECTOR       hitOnEdge;
 								if (objectPieceHit(this, nodes, k, &line, &queryBounds, extent, allowBack, toCorner, &edge, &hitOnEdge)) {
+									if (TABLE_FULL(this->objectGrindPathTraceCnt, OBJECT_RAIL_HITS)) continue;
 									ObjectGrindPathHit * out = (ObjectGrindPathHit *)this->objectGrindPathTraces + this->objectGrindPathTraceCnt;
 									result = TRUE;
 									if (hits->object == NULL) {
@@ -1728,6 +1738,7 @@ void CSysColiManager::CollectObjectTriangles(CollisionQuery * query, ObjectModel
 					AABB * bounds = &((ObjectCollisionTriangle *)((BYTE *)this->objectQueryResults + this->objectResultCnt * sizeof(ObjectCollisionTriangle)))->bounds;
 					this->TriangleBounds(bounds, &current[a], &current[b], &current[c]);
 					if (this->AxisBoxesOverlap(bounds, &query->bounds)) {
+						if (TABLE_FULL(this->objectResultCnt, OBJECT_FACES)) continue;
 						ObjectCollisionTriangle * result = (ObjectCollisionTriangle *)((BYTE *)this->objectQueryResults + this->objectResultCnt * sizeof(ObjectCollisionTriangle));
 						if (query->results.objectResults == NULL) {
 							query->results.objectResults = result;
@@ -2283,6 +2294,7 @@ BOOL CSysColiManager::TraceSphere(CollisionQueryResults * candidates, D3DVECTOR 
 						continue;
 					}
 stageHit:
+					if (TABLE_FULL(this->stageTraceCnt, STAGE_HITS)) continue;
 					SegmentStageHit * out = (SegmentStageHit *)this->stageCollisionTraces + this->stageTraceCnt;
 					result = TRUE;
 					if (hits->stage == NULL) {
@@ -2366,6 +2378,7 @@ stageHit:
 						continue;
 					}
 objectHit:
+					if (TABLE_FULL(this->objectTraceCnt, OBJECT_HITS)) continue;
 					SegmentObjectHit * out = (SegmentObjectHit *)this->objectTraces + this->objectTraceCnt;
 					result = TRUE;
 					if (hits->object == NULL) {
@@ -2627,6 +2640,7 @@ BOOL CSysColiManager::TraceSweptSphere(CollisionQueryResults * candidates, D3DVE
 					continue;
 				}
 stageHit:
+				if (TABLE_FULL(this->stageTraceCnt, STAGE_HITS)) continue;
 				result = TRUE;
 				SegmentStageHit * out = (SegmentStageHit *)this->stageCollisionTraces + this->stageTraceCnt;
 				if (hits->stage == NULL) {
@@ -2830,6 +2844,7 @@ stageHit:
 					continue;
 				}
 objectHit:
+				if (TABLE_FULL(this->objectTraceCnt, OBJECT_HITS)) continue;
 				result = TRUE;
 				SegmentObjectHit * out = (SegmentObjectHit *)this->objectTraces + this->objectTraceCnt;
 				if (hits->object == NULL) {
@@ -2894,6 +2909,7 @@ void CSysColiManager::QueryObjects() {
 			    !(rail->bounds.min.x > query->bounds.max.x || rail->bounds.max.x < query->bounds.min.x ||
 			      rail->bounds.min.z > query->bounds.max.z || rail->bounds.max.z < query->bounds.min.z ||
 			      rail->bounds.min.y > query->bounds.max.y || rail->bounds.max.y < query->bounds.min.y)) {
+				if (TABLE_FULL(this->objectGrindPathResultCnt, OBJECT_RAILS)) continue;
 				ObjectGrindPathEntry * result = (ObjectGrindPathEntry *)this->objectGrindPathQueryResults + this->objectGrindPathResultCnt;
 				if (query->results.objectGrindPathResults == NULL) {
 					query->results.objectGrindPathResults = result;

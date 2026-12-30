@@ -2445,6 +2445,12 @@ a time, each checked against the old output:
   (`[sound] music_volume`, `effects_volume`), and the game is given those when it loads a save, begins a new one or
   puts back an older state (test runs, the tutorial). Until then the save's are used. The step from one menu to the
   other checked off the game (`KeepVolumes`, settings_menu.cpp).
+- (2026-12-30) p300, a crash on a stage made with the mod tool: `FindRails` read a coordinate (1139.85) as a rail's
+  address. The collision manager gathers the faces near everyone who asks in a table of 1500 it never checks, and the
+  rails' table lies after it (Stg11 has 350 faces at most in one place). Off the game, the old code overwrites a rail
+  at 2916 faces; that the crash was this is inferred from the log. The tables are larger (65536 faces, 16384 rails;
+  `PortCollisionTables.hpp`) and a full one takes no more. Past the game's own room the log says how many. Off the
+  game: 14400 faces gathered in 1.1 ms, 65536 in 6.4 ms, so a very dense stage gets slow before it runs out.
 
 ## Native Linux: the plan (2026-12-27)
 
