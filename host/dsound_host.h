@@ -116,8 +116,8 @@ void     dsh_stream_mark(uint32_t handle, uint32_t end_offset);
  * density in percent, HF reference in Hz); off until set, and room -10000 is
  * off. A voice feeds it when it is 3D on the default mix bins (DirectSound's
  * carry the send) or its mix bins name DSH_MIXBIN_I3DL2, at its own level and
- * its DSI3DL2BUFFER room level, falling off with distance by the room rolloff
- * factors; the buffer's direct level scales what it sends to the speakers. */
+ * its DSI3DL2BUFFER room level, falling off with distance as the sound
+ * itself does, and by the room rolloff factors; the buffer's direct level scales what it sends to the speakers. */
 #define DSH_MIXBIN_I3DL2 10u
 typedef struct dsh_i3dl2 {
     int32_t room, room_hf;
@@ -137,8 +137,9 @@ void     dsh_get_current_position(uint32_t handle, uint32_t *play, uint32_t *wri
 
 /* Mix `frames` frames at the output rate into `out`, interleaved, advancing
  * every playing voice. `output` is spatial.h's, and says how many channels a
- * frame has; what isn't 3D plays in the first two. Overwrites `out`. */
-void     dsh_mix(int16_t *out, uint32_t frames, int output);
+ * frame has; what isn't 3D plays in the first two. `volume` is applied before
+ * the cut to 16 bits: 0.5 leaves 6 dB for loud moments. Overwrites `out`. */
+void     dsh_mix(int16_t *out, uint32_t frames, int output, float volume);
 
 /* Xbox ADPCM, one block: 4-byte header per channel, then 4-byte chunks of 8
  * samples alternating channels. Produces 65 frames per block, interleaved.

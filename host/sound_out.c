@@ -24,18 +24,11 @@ static int s_channels;
 static void mix(int16_t *out, uint32_t frames, int channels)
 {
 	const int output = (int)s_output;
-	const uint32_t count = frames * (uint32_t)channels;
-	uint32_t i;
 	if (g_xbox_game_held || spatial_channels(output) != channels) {   /* the game held: silence, and its buffers wait where they are */
-		memset(out, 0, count * sizeof *out);
+		memset(out, 0, frames * (uint32_t)channels * sizeof *out);
 		return;
 	}
-	dsh_mix(out, frames, output);
-	if (g_gain != 1.0f)
-		for (i = 0; i < count; i++) {
-			float x = (float)out[i] * g_gain;
-			out[i] = (int16_t)(x > 32767.0f ? 32767.0f : x < -32768.0f ? -32768.0f : x);
-		}
+	dsh_mix(out, frames, output, g_gain);
 }
 
 /* ud: the device's channels, as it was opened */

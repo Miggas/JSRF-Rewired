@@ -537,11 +537,8 @@ Changes inside `port/jet2/` (all marked `// port:`):
 As of p296 (2026-12-29). Stages 1 to 4 are done, and the native Linux program is out; stage 6 is not started.
 
 Open faults:
-1. The barrels in the sewers, too loud: many hits pile up in the long echo and the mix is cut at full scale. Likely
-   the headroom: DirectSound's own on the Xbox leaves the mix bins some (the game never sets it), and a voice has 600 cB
-   there in 2D, 0 in 3D; the port gives every voice 600 and the bins none. To be measured first, on recordings of
-   the console and of the port. A limiter (p294) was tried and sounded worse. Heard again with p298's
-   distances: still too loud. Waiting for the recordings.
+1. The barrels in the sewers, too loud: two causes found and mended in p301 (below), to be heard. If the deep end is
+   still too much: a recording of p301, one barrel pushed once, next to the console's.
 2. Vulkan: black and white borders on logos and 2D pictures, OpenGL fine (issue 3). Needs the graphics card, the
    driver and a picture.
 3. People behind glass, and OpenGL's late frames: open at p274, to be looked at again.
@@ -2451,6 +2448,18 @@ a time, each checked against the old output:
   at 2916 faces; that the crash was this is inferred from the log. The tables are larger (65536 faces, 16384 rails;
   `PortCollisionTables.hpp`) and a full one takes no more. Past the game's own room the log says how many. Off the
   game: 14400 faces gathered in 1.1 ms, 65536 in 6.4 ms, so a very dense stage gets slow before it runs out.
+- (2026-12-30) p301, the barrels in the sewers, from a recording of the console (four hits after a jump) next to the
+  port's of 2026-12-28. The hits are as loud in both; the port's echo of them was 8 dB louder or more at every pitch,
+  and its mix was cut flat. The jump's echo had matched: it is not a 3D sound.
+  - The echo's send of a 3D sound left out its distance. DirectSound takes both from one 3D volume (`l3dReverbSend`,
+    `ConvertVolumeValues` in mcpvoice.cpp). Off the game, 40 min distances away: the echo was 5 dB over the hit, now
+    6 under it as it is near; a 2D sound's is unchanged.
+  - The mix was cut at 16 bits and only then turned down by the volume, so the 6 dB that 50% leaves were lost
+    (reported from the recordings). `dsh_mix` takes the volume and applies it first. The console's peak is -0.03 dB,
+    uncut. Above 50% there is less room than on the console.
+  - Not changed, the echo's feed (`s_in`): DirectSound's table gives each line two inputs (1 -1, -1 1, 1 1, -1 -1:
+    `m_aflShortReverbInputFactor`), the port has 1 0 -1 0. The console's notes under 400 Hz fit the table better
+    (7.5 dB off on average, 10.8 now), but which signs and delays is not settled.
 
 ## Native Linux: the plan (2026-12-27)
 

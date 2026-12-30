@@ -525,7 +525,7 @@ static float room_falloff(const voice *v)
     return powf(mn / dc, roll);
 }
 
-void dsh_mix(int16_t *out, uint32_t frames, int output)
+void dsh_mix(int16_t *out, uint32_t frames, int output, float volume)
 {
     static float bus[4096], one[4096];
     static float acc[SPATIAL_CHANNELS * 4096];
@@ -548,12 +548,14 @@ void dsh_mix(int16_t *out, uint32_t frames, int output)
             const float g = gain_of(v) * (v->src_direct ? mb_gain((float)v->src_direct) : 1.0f);
             float dir[3];
             /* a 3D voice is one sound at a place: mixed on its own first, at its two sides' mean level */
-            const float g3 = v->is3d ? g * hear_3d(v, dir) * 0.5f * (v->mat[0][0] + v->mat[0][1]) : 0.0f;
+            const float level3d = v->is3d ? hear_3d(v, dir) : 1.0f;
+            const float g3 = v->is3d ? g * level3d * 0.5f * (v->mat[0][0] + v->mat[0][1]) : 0.0f;
             uint32_t got = 0;
-            /* the I3DL2 send: bin 10 named, or a 3D voice on the default mix bins */
+            /* the I3DL2 send: bin 10 named, or a 3D voice on the default mix bins. As far as the sound itself:
+             * DirectSound takes both from one 3D volume (l3dReverbSend, ConvertVolumeValues in mcpvoice.cpp) */
             float send = 0.0f;
             if (rv_on && (v->send_set || (v->is3d && !v->bins_set))) {
-                send = gain_of(v) * room_falloff(v) * mb_gain((float)(v->src_room > 0 ? 0 : v->src_room));
+                send = gain_of(v) * level3d * room_falloff(v) * mb_gain((float)(v->src_room > 0 ? 0 : v->src_room));
                 if (v->send_set) send *= mb_gain((float)v->send_cb);
                 if (v->fmt.channels == 2) send *= 0.5f;
                 g_st.reverb_sends++;
@@ -616,8 +618,11 @@ void dsh_mix(int16_t *out, uint32_t frames, int output)
             }
         g_st.frames_mixed += n;
         unlock();
-        for (uint32_t i = 0; i < ch * n; ++i)
-            out[i] = (int16_t)(acc[i] > 32767.0f ? 32767.0f : acc[i] < -32768.0f ? -32768.0f : acc[i]);
+        /* the volume first, so that what it takes off is room for loud moments before the cut at 16 bits */
+        for (uint32_t i = 0; i < ch * n; ++i) {
+            const float x = acc[i] * volume;
+            out[i] = (int16_t)(x > 32767.0f ? 32767.0f : x < -32768.0f ? -32768.0f : x);
+        }
         out += ch * n;
         frames -= n;
     }
