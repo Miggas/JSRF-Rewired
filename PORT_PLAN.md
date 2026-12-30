@@ -2446,6 +2446,8 @@ a time, each checked against the old output:
   at 2916 faces; that the crash was this is inferred from the log. The tables are larger (65536 faces, 16384 rails;
   `PortCollisionTables.hpp`) and a full one takes no more. Past the game's own room the log says how many. Off the
   game: 14400 faces gathered in 1.1 ms, 65536 in 6.4 ms, so a very dense stage gets slow before it runs out.
+  p301's run: confirmed. The place that crashed asks for 3114 faces or more in one frame, and plays on (0.7 ms of
+  work a frame).
 - (2026-12-30) p301, the barrels in the sewers, from a recording of the console (four hits after a jump) next to the
   port's of 2026-12-28. The hits are as loud in both; the port's echo of them was 8 dB louder or more at every pitch,
   and its mix was cut flat. The jump's echo had matched: it is not a 3D sound.
