@@ -537,11 +537,9 @@ Changes inside `port/jet2/` (all marked `// port:`):
 As of p296 (2026-12-29). Stages 1 to 4 are done, and the native Linux program is out; stage 6 is not started.
 
 Open faults:
-1. The barrels in the sewers, too loud: two causes found and mended in p301 (below), to be heard. If the deep end is
-   still too much: a recording of p301, one barrel pushed once, next to the console's.
-2. Vulkan: black and white borders on logos and 2D pictures, OpenGL fine (issue 3). Needs the graphics card, the
+1. Vulkan: black and white borders on logos and 2D pictures, OpenGL fine (issue 3). Needs the graphics card, the
    driver and a picture.
-3. People behind glass, and OpenGL's late frames: open at p274, to be looked at again.
+2. People behind glass, and OpenGL's late frames: open at p274, to be looked at again.
 
 To test:
 - p296's cutscene voices: the terror drones' cutscene, and the others (the log names each line that waited).
@@ -2460,6 +2458,7 @@ a time, each checked against the old output:
   - Not changed, the echo's feed (`s_in`): DirectSound's table gives each line two inputs (1 -1, -1 1, 1 1, -1 -1:
     `m_aflShortReverbInputFactor`), the port has 1 0 -1 0. The console's notes under 400 Hz fit the table better
     (7.5 dB off on average, 10.8 now), but which signs and delays is not settled.
+  p301's run: the barrels are right.
 
 ## Native Linux: the plan (2026-12-27)
 
