@@ -224,7 +224,7 @@ the defaults back.
 | Setting | Default | |
 |---|---|---|
 | `menu` | `0` | Adds a **Debug** page to the pause menu |
-| `info` | `0` | A box with the frame rate, the time each frame takes to prepare and to draw, stage, mission, position, state and surface |
+| `info` | `0` | A box with the frame rate, the work each frame takes in milliseconds, stage, mission, position, state and surface |
 | `check_files` | `1` | Tells you at the start if any of the game's files are missing; `0` if you removed some on purpose |
 | `named_logs` | `0` | Keeps the log of every run instead of only the last |
 

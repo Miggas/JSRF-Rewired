@@ -2474,6 +2474,8 @@ a time, each checked against the old output:
   the game reads its first file (`CMusashi::Init`), as without Media\Font it ends there. The message for a folder
   without default.xbe is the same box now; `os_tell` is gone.
   Run on Linux (OpenGL, stand-in files): one file, half a copy, no Media, no default.xbe; the key for A closes it.
+- (2026-12-31) p304, the information box's work as p263 had it, on the frame rate's line ("60.0 fps  longest 16.9
+  work 0.6 ms"); p302's other layout and the graphics card's time are out.
 
 ## Native Linux: the plan (2026-12-27)
 

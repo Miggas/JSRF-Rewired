@@ -16,7 +16,6 @@
 #include "../include/port_collision.h"
 #include "../include/port_info.h"
 #include "../include/port_play.h"
-#include "../render/spent.h"
 #include "frame_load.h"
 
 enum { LINES = 10, WIDTH = 40 };
@@ -53,22 +52,18 @@ static void ZoneNames(unsigned zones, char *out, size_t n) {
 		}
 }
 
-// the last half second's frames: how many a second, the longest, and what one took on average, in ms: the main
-// thread's work without its waits, and the graphics card's (0: not measured, with OpenGL)
-struct Half { double fps, longest, work, gpu; };
+// the last half second's frames: how many a second, the longest, and the main thread's work in one on average,
+// without its waits, in ms
+struct Half { double fps, longest, work; };
 
-static void Averages(Half *half) {
+static double Work(double before) {
 	static unsigned s_frames;
-	static double s_work, s_gpu;
+	static double s_work;
 	const unsigned frames = g_frame_load.frames - s_frames;
-	const double work = g_frame_load.work, gpu = g_render_spent.gpu;
-	if (frames) {
-		half->work = (work - s_work) / frames;
-		half->gpu = (gpu - s_gpu) / frames;
-	}
+	const double work = g_frame_load.work - s_work;
 	s_frames += frames;
-	s_work = work;
-	s_gpu = gpu;
+	s_work += work;
+	return frames ? work / frames : before;   // (none: a load, or the game held)
 }
 
 // that, and the draws of the last frame
@@ -89,7 +84,7 @@ static Half Pace(unsigned long *draws) {
 		if (span >= 0.5) {
 			shown.fps = frames / span;
 			shown.longest = most;
-			Averages(&shown);
+			shown.work = Work(shown.work);
 			frames = 0;
 			most = 0;
 			since = now;
@@ -190,9 +185,8 @@ void host_info_frame(void) {
 	const char *renderer = getenv("RECOMP_RENDERER");
 	memset(s_lines, 0, sizeof s_lines);
 	s_count = 0;
-	Line("%s  %s  %.1f fps", host_version(), renderer && !_stricmp(renderer, "vulkan") ? "Vulkan" : "OpenGL", half.fps);
-	if (half.gpu > 0.0) Line("Work %.1f  GPU %.1f  longest %.1f ms", half.work, half.gpu, half.longest);
-	else Line("Work %.1f  longest %.1f ms", half.work, half.longest);
+	Line("%s  %s", host_version(), renderer && !_stricmp(renderer, "vulkan") ? "Vulkan" : "OpenGL");
+	Line("%.1f fps  longest %.1f  work %.1f ms", half.fps, half.longest, half.work);
 	Line("%lu draws  %u new shaders", draws, shaders);
 	if (s_fresh <= 2) {
 		Line("Stage %d  Mission %04u", stage, s_info.mission);
