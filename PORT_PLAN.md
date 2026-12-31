@@ -2476,6 +2476,7 @@ a time, each checked against the old output:
   Run on Linux (OpenGL, stand-in files): one file, half a copy, no Media, no default.xbe; the key for A closes it.
 - (2026-12-31) p304, the information box's work as p263 had it, on the frame rate's line ("60.0 fps  longest 16.9
   work 0.6 ms"); p302's other layout and the graphics card's time are out.
+- (2026-12-31) p305, Skip Logos in the settings (Gameplay, last): `skip_intro`, which was the ini's alone.
 
 ## Native Linux: the plan (2026-12-27)
 

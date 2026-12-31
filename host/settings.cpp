@@ -158,6 +158,7 @@ extern "C" void host_info_toggle(void) {
 
 static int g_skipIntro;
 extern "C" int port_skip_intro(void) { return g_skipIntro; }
+extern "C" void port_skip_intro_set(int on) { g_skipIntro = on; }   // the settings menu
 extern "C" int g_port_intro_skipping;
 int g_port_intro_skipping;
 
