@@ -119,8 +119,10 @@ static const char g_default[] =
 	"[debug]\r\n"
 	"; 1: the pause menu has a Debug page, with views of the collision, rails and zones\r\n"
 	"menu=0\r\n"
-	"; 1: the information box, top left: frame rate, stage, mission, place, state and surface\r\n"
+	"; 1: the information box, top left: frame rate, work, stage, mission, place, state and surface\r\n"
 	"info=0\r\n"
+	"; 0: the game's files aren't looked over at the start, for ones that are missing\r\n"
+	"check_files=1\r\n"
 	"; 1: each run's log is kept, named by the renderer and when it started (0: jsrf_rewired.log, replaced\r\n"
 	"; by each run)\r\n"
 	"named_logs=0\r\n";
@@ -272,6 +274,7 @@ void host_settings_init(void) {
 	AddMissing("debug", "info", "0");
 	Get("debug", "info", "0", v, sizeof v);
 	g_info = v[0] == '1';
+	AddMissing("debug", "check_files", "1");   // (file_check.cpp)
 	AddMissing("debug", "named_logs", "0");
 	Get("debug", "named_logs", "0", v, sizeof v);
 	g_namedLogs = v[0] == '1';

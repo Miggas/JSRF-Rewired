@@ -2461,6 +2461,13 @@ a time, each checked against the old output:
     `m_aflShortReverbInputFactor`), the port has 1 0 -1 0. The console's notes under 400 Hz fit the table better
     (7.5 dB off on average, 10.8 now), but which signs and delays is not settled.
   p301's run: the barrels are right.
+- (2026-12-31) p302, missing files named (a player's game waited for ever on `Z_ADX\BGM\title.adx`, which wasn't there).
+  `host/file_check.cpp` looks over Media before the game starts, for the 3219 files all six releases have
+  (`host/game_files.h`, names only, made by `tools/file_list.py`): what is missing or empty is told in a message, whole
+  folders by name, and all of it is in the log. The game goes on after it. `[debug] check_files=0` leaves it out.
+  Run on Linux with stand-in files: a whole folder (either case) says nothing; one file, half a copy and no Media do.
+  - The information box has each frame's work again, and the graphics card's time (Vulkan), as the average of half a
+    second (asked). They were counted already; the box still has 10 lines.
 
 ## Native Linux: the plan (2026-12-27)
 

@@ -1,6 +1,6 @@
 /* host/info_view.cpp -- the debug menu's information box, at the window's top left (the renderer's
    legend box, render/overlay.h, as photo mode's controls, which come before it): the build and the
-   renderer, the frame rate, the stage and the mission, and the first player's place, speed, state,
+   renderer, the frame rate, each frame's work, the stage and the mission, and the first player's place, speed, state,
    surface or rail, and zones. The game's part comes each frame from JSRF/Player/PortInfo.cpp; while
    none does (menus, scripted cutscenes) only the rest shows. Not in photos.
 
@@ -16,6 +16,8 @@
 #include "../include/port_collision.h"
 #include "../include/port_info.h"
 #include "../include/port_play.h"
+#include "../render/spent.h"
+#include "frame_load.h"
 
 enum { LINES = 10, WIDTH = 40 };
 extern "C" char g_xbox_legend[LINES][WIDTH];
@@ -51,11 +53,30 @@ static void ZoneNames(unsigned zones, char *out, size_t n) {
 		}
 }
 
-// the frame rate over the last half second, its longest frame, and the draws of the last frame
-static void Pace(double *fps, double *longest, unsigned long *draws) {
+// the last half second's frames: how many a second, the longest, and what one took on average, in ms: the main
+// thread's work without its waits, and the graphics card's (0: not measured, with OpenGL)
+struct Half { double fps, longest, work, gpu; };
+
+static void Averages(Half *half) {
+	static unsigned s_frames;
+	static double s_work, s_gpu;
+	const unsigned frames = g_frame_load.frames - s_frames;
+	const double work = g_frame_load.work, gpu = g_render_spent.gpu;
+	if (frames) {
+		half->work = (work - s_work) / frames;
+		half->gpu = (gpu - s_gpu) / frames;
+	}
+	s_frames += frames;
+	s_work = work;
+	s_gpu = gpu;
+}
+
+// that, and the draws of the last frame
+static Half Pace(unsigned long *draws) {
 	static LARGE_INTEGER freq, last, since;
 	static unsigned frames;
-	static double most, shownFps, shownMost;
+	static double most;
+	static Half shown;
 	static unsigned long lastDraws;
 	LARGE_INTEGER now;
 	if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
@@ -66,8 +87,9 @@ static void Pace(double *fps, double *longest, unsigned long *draws) {
 		if (ms > most) most = ms;
 		frames++;
 		if (span >= 0.5) {
-			shownFps = frames / span;
-			shownMost = most;
+			shown.fps = frames / span;
+			shown.longest = most;
+			Averages(&shown);
 			frames = 0;
 			most = 0;
 			since = now;
@@ -77,10 +99,9 @@ static void Pace(double *fps, double *longest, unsigned long *draws) {
 	}
 	last = now;
 	unsigned long d = d3dn_draw_count();
-	*fps = shownFps;
-	*longest = shownMost;
 	*draws = d - lastDraws;
 	lastDraws = d;
+	return shown;
 }
 
 // shaders made since the stage was
@@ -152,11 +173,10 @@ void __cdecl port_info_set(const PortInfo *info) {
 }
 
 void host_info_frame(void) {
-	double fps, longest;
 	unsigned long draws;
 	int stage = host_stage_index();
 	unsigned shaders = NewShaders(stage);
-	Pace(&fps, &longest, &draws);
+	const Half half = Pace(&draws);
 	if (s_fresh < 100) s_fresh++;
 	if (port_photo_want()) {   // the box is photo mode's
 		s_ours = 0;
@@ -170,8 +190,9 @@ void host_info_frame(void) {
 	const char *renderer = getenv("RECOMP_RENDERER");
 	memset(s_lines, 0, sizeof s_lines);
 	s_count = 0;
-	Line("%s  %s", host_version(), renderer && !_stricmp(renderer, "vulkan") ? "Vulkan" : "OpenGL");
-	Line("%.1f fps  longest %.1f ms", fps, longest);
+	Line("%s  %s  %.1f fps", host_version(), renderer && !_stricmp(renderer, "vulkan") ? "Vulkan" : "OpenGL", half.fps);
+	if (half.gpu > 0.0) Line("Work %.1f  GPU %.1f  longest %.1f ms", half.work, half.gpu, half.longest);
+	else Line("Work %.1f  longest %.1f ms", half.work, half.longest);
 	Line("%lu draws  %u new shaders", draws, shaders);
 	if (s_fresh <= 2) {
 		Line("Stage %d  Mission %04u", stage, s_info.mission);
