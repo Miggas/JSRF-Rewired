@@ -242,7 +242,7 @@ The Debug page has:
 | Problem | What to try |
 |---|---|
 | *The game's files are not in this folder* | The program must be next to `default.xbe` (or `SegaJSRF.xbe`) and `Media` |
-| *… of the game's files are missing or empty* | Copy the whole `Media` folder from your disc again. The full list is in `jsrf_rewired.log` |
+| *… game files are missing or empty* | Copy the whole `Media` folder from your disc again. The full list is in `jsrf_rewired.log` |
 | Linux: it doesn't start | Run it from a terminal to see the error. A missing library or graphics driver must be the **32-bit** one |
 | Steam Deck: an old version still starts | Remove it from Steam and add `jsrf_rewired` again |
 | Wrong or missing graphics | Set `renderer=opengl` and see whether it's still there |

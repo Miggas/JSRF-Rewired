@@ -27,11 +27,6 @@ void os_start(void)
 	if (chdir(os_program_dir()) != 0)     /* the shaders and photos kept go beside the program, wherever it is started */
 		port_log("the program's folder can't be entered\n");
 }
-void os_tell(const char *title, const char *text)
-{
-	port_log("%s\n", text);
-	SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, text, NULL);
-}
 int os_screen_size(int *w, int *h)
 {
 	SDL_DisplayMode m;

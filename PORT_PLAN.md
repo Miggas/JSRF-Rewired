@@ -2468,6 +2468,12 @@ a time, each checked against the old output:
   Run on Linux with stand-in files: a whole folder (either case) says nothing; one file, half a copy and no Media do.
   - The information box has each frame's work again, and the graphics card's time (Vulkan), as the average of half a
     second (asked). They were counted already; the box still has 10 lines.
+- (2026-12-31) p303, the missing files told in the game's own window, not a message box (asked: the Steam Deck's Game
+  Mode): a box in the middle with their names and "Press A to close the game" (`host/message.cpp`, drawn by overlay.h).
+  The game no longer goes on past it; `[debug] check_files=0` is the way to play without some files. It is shown before
+  the game reads its first file (`CMusashi::Init`), as without Media\Font it ends there. The message for a folder
+  without default.xbe is the same box now; `os_tell` is gone.
+  Run on Linux (OpenGL, stand-in files): one file, half a copy, no Media, no default.xbe; the key for A closes it.
 
 ## Native Linux: the plan (2026-12-27)
 
