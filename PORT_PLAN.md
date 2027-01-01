@@ -2477,6 +2477,10 @@ a time, each checked against the old output:
 - (2026-12-31) p304, the information box's work as p263 had it, on the frame rate's line ("60.0 fps  longest 16.9
   work 0.6 ms"); p302's other layout and the graphics card's time are out.
 - (2026-12-31) p305, Skip Logos in the settings (Gameplay, last): `skip_intro`, which was the ini's alone.
+- (2027-01-01) p306, no sound on Batocera (a player's log: PipeWire "can't make support.system handle", then no audio
+  device): its 32-bit PipeWire plugins are in /lib32, where a 32-bit program doesn't look. `SPA_PLUGIN_DIR` and
+  `PIPEWIRE_MODULE_DIR`, as Batocera sets them for Wine, brought the sound back for the player; the port sets them
+  itself now where those folders are and nothing else has (`os_start`, os/linux/misc.c). p306 itself not tried there.
 
 ## Native Linux: the plan (2026-12-27)
 
